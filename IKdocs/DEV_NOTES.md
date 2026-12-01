@@ -374,6 +374,7 @@ sympy solving:
     freeze th_4                   0/10/54    <- dropped, restocks nothing
 
 C-Arm then solves 6 of its 6 remaining variables in 33 s, in 7 passes, on the FIRST candidate.
+(2026-11-21: the equation set has grown to 0/9/105; th_6 now ranks first, 4/33/77, over th_2's 4/32/78.)
 
 **What it moved, measured 2026-09-21.** Every robot that had no exact answer, and the gate's
 two hybrid arms:

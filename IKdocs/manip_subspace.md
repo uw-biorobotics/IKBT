@@ -11,7 +11,7 @@ should IK mean for a target T that is not on it?
 
 **Decision (summary):** for **every** arm whose subspace has dimension m < 6 (section 1.1: m is
 the generic Jacobian rank, which can be less than n even when n = 6), IK returns the **closest
-reachable end-effector-pose** to the target T under one metric, `||dp|| + r*theta`. There is no
+reachable end-effector-pose** to the target T under one metric, `||dp|| + L_reach*theta`. There is no
 special case for 5-DOF arms. A user who wants a tool frame adds their own 6th DH row.
 
 ## 1. The subspace in symbolic form
@@ -189,7 +189,7 @@ So the current contract is "valid only if you somehow generate T on the subspace
 
 ## 3. Design: closest solution for every arm with m < 6
 
-`q* = argmin_q  d(FK(q), T)`, with `d = ||dp|| + r*theta`.
+`q* = argmin_q  d(FK(q), T)`, with `d = ||dp|| + L_reach*theta`.
 
 ### Rotation representation: angle-axis (already standard)
 
@@ -206,33 +206,33 @@ from `atan2`, not `acos`. Not RPY or Euler angles, because:
 
 For small errors, the components of `theta*axis` are approximately the roll/pitch/yaw differences.
 
-### The length r: one scalar, one function
+### The length L_reach: one scalar, one function
 
 **One magnitude weight on `theta`, no per-axis weights.** `theta` is the same in every frame, so
-a scalar r needs no frame and the residual can stay in the base frame, as `pose_error` builds it.
+a scalar L_reach needs no frame and the residual can stay in the base frame, as `pose_error` builds it.
 
-    r = 0.5 * sum_i ( |a_i| + |d_i| )
+    L_reach = 0.5 * sum_i ( |a_i| + |d_i| )
 
 summed over the **constant** a and d cells only (a prismatic joint's d is its variable and is
 excluded). Absolute values, because DH a and d can be negative. Roughly the mean reach: the lever
-arm that converts a rotation error into a length, so `||dp|| + r*theta` is correct in any model
+arm that converts a rotation error into a length, so `||dp|| + L_reach*theta` is correct in any model
 unit (ICP5p5_A21 is in millimetres). **Fallback when the sum is 0:** 1 model unit, and the
 choice is harmless in both pure cases. A pure wrist (`Wrist`) cannot displace the end-effector,
 so `dp` is the same at every joint-pose and only orientation is compared; an all-prismatic arm
-cannot rotate it, so `theta` is the same everywhere. In both, r changes only the reported distance,
+cannot rotate it, so `theta` is the same everywhere. In both, L_reach changes only the reported distance,
 never which joint-pose is closest. Only a mixed arm with zero constant lengths (e.g. an R-P polar
 arm with no offsets) makes the fallback a real choice; no current robot has a zero sum (the
-smallest is Brad, 0.18). Exposed as a method the user can override with their own r.
+smallest is Brad, 0.18). Exposed as a method the user can override with their own L_reach.
 
 **Prismatic stroke is left out, and that under-weights orientation on prismatic-heavy arms.**
 About 15 of the 32 robots have a prismatic joint. On an arm like Stanford, the stroke of `d_3` is
 much of the reach, and it is what turns a rotation at the shoulder into displacement at the hand,
-so r underestimates the real lever arm. The right fix is to count half the stroke, which needs
+so L_reach underestimates the real lever arm. The right fix is to count half the stroke, which needs
 joint limits, and IKBT has none yet (`M.jlims` is a ±π placeholder nothing sets per robot). Plan:
 
-1. **Now:** accept and document the underestimate; prismatic-heavy arms can override r.
+1. **Now:** accept and document the underestimate; prismatic-heavy arms can override L_reach.
 2. **When joint limits are added** to `ik_robots.py` (range-checking solutions needs them too):
-   include half each prismatic joint's stroke in r.
+   include half each prismatic joint's stroke in L_reach.
 
 This **replaces both existing defaults**, which are both live today:
 
@@ -243,9 +243,9 @@ This **replaces both existing defaults**, which are both live today:
 
 ### Work list
 
-1. **The r function** above, and every caller moved onto it.
+1. **The L_reach function** above, and every caller moved onto it.
 2. **Step and stopping test must minimise the same thing.** The DLS step minimises the squared
-   residual `||e||^2`; acceptance (`m_try < m`) and the stopping test use `||dp|| + r*theta`.
+   residual `||e||^2`; acceptance (`m_try < m`) and the stopping test use `||dp|| + L_reach*theta`.
    With an exact target they agree; at an unreachable target their minima are at different
    joint-poses. Simplest fix: make the scalar metric the weighted 2-norm of the residual vector.
    This touches `Cpp_src/ikbt_pose_error.h` and the `--dls` pin.

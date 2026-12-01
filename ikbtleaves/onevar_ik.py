@@ -83,13 +83,13 @@ class onevar_rank(b3.Action):
        For C-Arm, which has no 1-unknown equation at all and so cannot even
        start: ('freeze' means select as the 'known' variable.)
 
-           freeze th_2    L1/L2/L3p = 4/25/34        <- ranked first
-           freeze th_6                4/20/39
-           freeze th_34               4/24/36
-           freeze th_5                3/23/37
-           freeze th_3                2/9/53
-           freeze d_1                 1/9/53
-           freeze th_4                0/10/54        <- dropped
+           freeze th_6    L1/L2/L3p = 4/33/77        <- ranked first
+           freeze th_2                4/32/78
+           freeze th_34               4/31/80
+           freeze th_5                3/32/79
+           freeze th_3                2/10/103
+           freeze d_1                 1/9/104
+           freeze th_4                0/12/103       <- dropped
 
        SUM-OF-ANGLES VARIABLES are ordinary candidates (th_34 above).
        Assuming th_3 + th_4 known is as legitimate a one-parameter family as

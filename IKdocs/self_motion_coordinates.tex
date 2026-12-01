@@ -1,0 +1,874 @@
+%  Coordinates on the self-motion manifold:  joint charts, the pseudoinverse,
+%  and where a merit is maximised.  A note for outside review.
+%
+%  Build from the repo root:
+%
+%     pdflatex -output-directory=/tmp IKdocs/self_motion_coordinates.tex
+%     cp /tmp/self_motion_coordinates.pdf IKdocs/
+%
+%  Companion to IKdocs/redundancy_design.md (sections 0 and 4.3), which is the
+%  design this note argues for.
+
+\documentclass[11pt]{article}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage[margin=1in]{geometry}
+\usepackage{amsmath,amssymb,amsthm}
+\usepackage{booktabs}
+\usepackage{enumitem}
+\usepackage{xcolor}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta}
+\usepackage[colorlinks=true, linkcolor=blue!50!black, citecolor=blue!50!black,
+            urlcolor=blue!50!black]{hyperref}
+
+\newtheorem{proposition}{Proposition}
+\theoremstyle{definition}
+\newtheorem{definition}{Definition}
+\theoremstyle{remark}
+\newtheorem*{remark}{Remark}
+
+\newcommand{\R}{\mathbb{R}}
+\newcommand{\FK}{\mathrm{FK}}
+\newcommand{\Jm}{J_m}
+\newcommand{\Js}{J_s}
+\newcommand{\Jp}{J_p}
+
+%  \jshapes{n}{m}{k_r}:  one row of Figure~\ref{fig:dims}.  One grid cell per matrix entry:
+%  J (6 x n), its row-space restriction J_m (m x n) with its columns ordered free-first,
+%  and the null-space basis Pi_p N (n x k_r).  k_r = 0 draws no free block and no N.
+\newcommand{\jshapes}[3]{%
+\begin{tikzpicture}[x=0.28cm, y=0.28cm, font=\footnotesize, baseline=(top)]
+  \coordinate (top) at (0,-3);
+  \pgfmathsetmacro{\Xa}{int(#1+4)}
+  \pgfmathsetmacro{\Xb}{int(\Xa+#1+4)}
+  % J
+  \fill[gray!15] (0,0) rectangle (#1,-6);
+  \draw[gray!50, very thin, step=0.28cm] (0,0) grid (#1,-6);
+  \draw (0,0) rectangle (#1,-6);
+  \node[above] at (#1/2,0) {$J$};
+  \node[below] at (#1/2,-6) {$6\times#1$};
+  % J -> J_m
+  \ifnum#2<6
+    \draw[-{Stealth}] (#1+0.5,-3) -- node[above] {$U_m^{\mathsf T}$} (\Xa-0.5,-3);
+  \else
+    \node at ({(#1+\Xa)/2},-3) {$=$};
+  \fi
+  % J_m Pi_p^T = [J_p  J_s]
+  \ifnum#3>0
+    \fill[blue!25] (\Xa,0) rectangle (\Xa+#3,-#2);
+    \node[above, blue!60!black] at (\Xa+#3/2,0) {$\Jp$};
+  \fi
+  \fill[orange!30] (\Xa+#3,0) rectangle (\Xa+#1,-#2);
+  \node[above, orange!60!black] at ({\Xa+(#3+#1)/2},0) {$\Js$};
+  \draw[gray!50, very thin, step=0.28cm] (\Xa,0) grid (\Xa+#1,-#2);
+  \draw (\Xa,0) rectangle (\Xa+#1,-#2);
+  \ifnum#3>0 \draw[thick] (\Xa+#3,0) -- (\Xa+#3,-#2); \fi
+  \node[below, align=center] at (\Xa+#1/2,-#2) {$\Jm\Pi_p^{\mathsf T}$\\ $#2\times#1$};
+  % Pi_p N = [I ; -J_s^{-1} J_p]
+  \ifnum#3>0
+    \fill[green!20] (\Xb,-#3) rectangle (\Xb+#3,-#1);
+    \draw[gray!50, very thin, step=0.28cm] (\Xb,0) grid (\Xb+#3,-#1);
+    \draw (\Xb,0) rectangle (\Xb+#3,-#1);
+    \draw[thick] (\Xb,-#3) -- (\Xb+#3,-#3);
+    \node[above] at (\Xb+#3/2,0) {$\Pi_p N$};
+    \node[right] at (\Xb+#3,-#3/2) {$I_{#3}$};
+    \node[right] at (\Xb+#3,{-(#3+#1)/2}) {$-\Js^{-1}\Jp$};
+    \node[below] at (\Xb+#3/2,-#1) {$#1\times#3$};
+  \else
+    \node[right, align=left] at (\Xb,-3) {no free joints:\\ $\Js = J$, no $N$};
+  \fi
+\end{tikzpicture}}
+
+\setlist{itemsep=2pt}
+
+\title{Coordinates on the Self-Motion Manifold:\\
+       Joint Charts, the Pseudoinverse, and Where a Merit Is Maximized}
+\author{Blake Hannaford with help from Claude Opus 5.5\\
+        BioRobotics Lab, University of Washington}
+\date{November 2026 \quad--- draft for comment}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+IKBT computes closed-form inverse kinematics (IK) of serial arms symbolically.  To extend it to
+kinematically redundant arms, we declare $k_r = n - m$ joints to be known parameters, solve the
+remaining $m$ joints in closed form, and choose the free joints by maximizing a merit such as
+manipulability.  This note asks whether that strategy is merely expedient.  We argue that
+declaring joints free is a choice of \emph{coordinates} on the self-motion manifold, not a
+restriction of which joints move; that the pseudoinverse method frees no joints but pays for its
+coordinate-freedom by working at the rate level; and that the constrained optimum of a merit over
+all $n$ joints is independent of the chosen coordinates wherever they are valid.  This suggests a
+two-stage design: use the joint chart for its global view (every branch, every piece of the
+manifold, exact seeds), then polish each seed without coordinates by gradient projection.  We
+list the questions on which we would most value expert comment.
+\end{abstract}
+
+%---------------------------------------------------------------------------
+\section{Setting}
+
+A serial arm has $n$ joint variables $q \in \R^n$ and forward kinematics $T = \FK(q) \in SE(3)$.
+Let $J(q) \in \R^{6\times n}$ be its geometric Jacobian, and let
+\[
+  m = \max_q \operatorname{rank} J(q)
+\]
+be its \emph{generic} rank, the dimension of the set of end-effector-poses it can reach (its
+manipulator subspace).  The arm is redundant when $n > m$, with degree of redundancy
+$k_r = n - m$.  This covers a 7-joint spatial arm ($m = 6$) and a planar 4R arm ($m = 3$) alike.
+Where $m < 6$, write $\Jm$ for $J$ restricted to its $m$-dimensional row space (for example
+$U_m^{\mathsf T} J$ from the SVD $J = U S V^{\mathsf T}$); when $m = 6$, $\Jm = J$.  Throughout,
+a \emph{joint-pose} is a point $q$ in joint space and an \emph{end-effector-pose} is a transform
+$T$.
+
+\paragraph{Generic.}  A property holds \emph{generically} if it holds at every joint-pose except
+those in a set of measure zero.  Every quantity this note tests (the rank of the Jacobian, or the
+determinant of a square block of it) is built from polynomials in the sines and cosines of the
+revolute joints and in the prismatic variables, so each such function of $q$ is either
+identically zero or zero only on a lower-dimensional subset of joint space.  A generic property
+therefore fails only on such a subset (singularities are the typical example), and a joint-pose
+drawn at random has it with probability one.  The generic rank $m$ is the rank at such a
+joint-pose, which is also the maximum of the rank over all $q$; it can be computed exactly at a few
+random rational joint-poses.
+
+For a reachable $T$ at which $\Jm$ has full rank, the solution set
+\[
+  S_T = \{\, q : \FK(q) = T \,\}
+\]
+is locally a smooth $k_r$-dimensional manifold, the \emph{self-motion manifold}, with tangent
+space $\ker \Jm(q)$.  It may have several connected components; Burdick~\cite{burdick89}
+characterized these and bounded their number.  Distinct components are genuinely distinct
+postures: no motion with $T$ held fixed connects them.
+
+\paragraph{Null-space basis.}  The joint velocities that keep the hand still are those with
+$\Jm\dot q = 0$, the null space $\ker\Jm(q)$, which has dimension $k_r$ wherever $\Jm$ has full
+rank.  A \emph{null-space basis} is any matrix $N(q) \in \R^{n\times k_r}$ whose columns span
+$\ker\Jm(q)$:
+\[
+  \Jm N = 0, \qquad \operatorname{rank} N = k_r .
+\]
+Every self-motion velocity is then $\dot q = N u$ for some $u \in \R^{k_r}$.  The basis is not
+unique: $N R$ is another for any invertible $k_r\times k_r$ matrix $R$.  Section~\ref{sec:charts}
+constructs the particular basis a joint chart provides, equation~\eqref{eq:N}; the pseudoinverse
+provides instead the projector $P = I - \Jm^{+}\Jm$ onto the same subspace
+(Section~\ref{sec:pinv}).
+
+IKBT's symbolic solver~\cite{zhang19} needs a square system: as many independent equations as unknowns.  A
+redundant arm offers $n$ unknowns and $m$ equations, so as posed it cannot be solved.
+
+%---------------------------------------------------------------------------
+\section{Joint charts}
+\label{sec:charts}
+
+\paragraph{Free and solved joints.}
+Choose an index set $p = \{p_1,\dots,p_{k_r}\} \subset \{1,\dots,n\}$ of $k_r$ joints to be
+\emph{free}, and let $s$ be the remaining $m$ indices, the \emph{solved} joints.  Let $\Pi_p$ be the $n\times n$ permutation
+matrix that lists the free joints first,
+\[
+  \Pi_p\, q = \begin{bmatrix} \psi \\ q_s \end{bmatrix}, \qquad
+  \psi = (q_{p_1},\dots,q_{p_{k_r}}) \in \R^{k_r}, \qquad q_s \in \R^m .
+\]
+Split the columns of $\Jm$ to match,
+\[
+\Jm\,\Pi_p^{\mathsf T} = [\,\Jp \;\; \Js\,]
+\]
+with $\Jp \in \R^{m\times k_r}$ and $\Js \in \R^{m\times m}$.
+
+The choice of free joints, $p$,
+is \emph{admissible} if $\Js$ is generically non-singular, that is, if $\det\Js(q)$ is not
+identically zero.  $\Js$ is then singular only on a lower-dimensional set of joint-poses, the chart
+singularities discussed below.
+
+\paragraph{The closed form.}
+With $\psi$ declared known, the remaining system $\FK(q) = T$ has $m$ independent equations in the
+$m$ unknowns $q_s$.  IKBT's symbolic solver returns its solutions in closed form as a finite set of
+branches $q_s = f_b(T,\psi)$, $b = 1,\dots,B$.
+Even for a reachable $T$, a branch need not exist at every value of the free joints: branch $b$
+exists at $\psi$ when $f_b(T,\psi)$ is real.  The set of such values is the branch's
+\emph{domain} $D_b(T) \subset \R^{k_r}$, a set of free-joint values, not of joint-poses.  Outside it,
+the solved joints cannot reach $T$ on that branch with the free joints set to $\psi$.
+
+Each branch gives the map
+\begin{equation}
+  q_b : D_b(T) \to \R^n, \qquad
+  q_b(\psi) = \Pi_p^{\mathsf T} \begin{bmatrix} \psi \\ f_b(T,\psi) \end{bmatrix},
+  \label{eq:qb}
+\end{equation}
+and by construction $\FK(q_b(\psi)) = T$, so $q_b$ maps into $S_T$.
+
+\paragraph{When the reduced system has no closed form.}
+The choice of free joints is IKBT's to make, and it can try again.  It ranks the admissible
+choices by how easy the remaining equations look to solve (Section~\ref{sec:choose}), and tries
+them in order.  If none
+yields a closed form, two fallbacks remain.
+\begin{itemize}
+\item \textbf{Declare one more joint known}: $k_r$ free joints plus one \emph{assumed} joint, whose
+      value is not free but has to be found.  This is the method IKBT already applies to 6-DOF arms
+      it cannot solve symbolically~\cite{friedman10}: solve the rest in closed form with the
+      assumed joint as a parameter, then find its true values by a one-dimensional search for the
+      zeros of the end-effector-pose error.
+\item \textbf{Go fully numerical}: gradient projection with a damped-least-squares correction
+      (Section~\ref{sec:method}) from multistart seeds.
+\end{itemize}
+Proposition~\ref{prop:equiv} does not depend on any chart, so either way the optimum is
+characterized the same way.  What is lost is the closed form's global view: the list of branches
+and pieces, and seeds that satisfy $\FK(q) = T$ exactly.
+
+\begin{definition}[Joint chart]
+For a reachable $T$, an admissible index set $p$ and a branch $b$, let
+\[
+  U_{p,b} = \bigl\{\, q_b(\psi) \;:\; \psi \in D_b(T),\ \det \Js\bigl(q_b(\psi)\bigr) \ne 0 \,\bigr\}
+  \;\subset\; S_T .
+\]
+The \emph{joint chart} of $S_T$ with free joints $p$ on branch $b$ is the pair
+$(U_{p,b},\, \varphi_p)$, where
+\begin{equation}
+  \varphi_p : U_{p,b} \to \R^{k_r}, \qquad \varphi_p(q) = (q_{p_1},\dots,q_{p_{k_r}}) = \psi ,
+  \label{eq:chart}
+\end{equation}
+is the coordinate projection onto the free joints.
+Its inverse is the branch map,
+$\varphi_p^{-1} = q_b$ restricted to $\varphi_p(U_{p,b})$.
+\end{definition}
+
+The chart map $\varphi_p$ itself is trivial: it returns the $k_r$ free joint values, $\psi$.  All the
+content is in its inverse $q_b$, which is what IKBT generates.  $(U_{p,b},\varphi_p)$ is a chart in
+the sense of differential geometry: on $U_{p,b}$ the implicit function theorem (below) makes
+$\varphi_p$ a diffeomorphism onto an open subset of $\R^{k_r}$.  The same $\varphi_p$ serves every
+branch.  It is not one-to-one on all of $S_T$, because the $B$ branches put up to $B$ points over
+each $\psi$, and that is exactly why a chart is needed per branch.  Excluding the points where
+$\det\Js = 0$ is what makes $U_{p,b}$ open, and those points are the subject of the chart
+singularities paragraph below.
+
+This is the joint-parameterized analogue of the ``arm angle'' (the swivel angle of the elbow about the line from shoulder to wrist) used for
+some 7-DOF arms with a
+spherical shoulder and wrist~\cite{kreutz92,shimizu08} (Figure~\ref{fig:armangle}).
+
+\begin{figure}[t]
+\centering
+\begin{tikzpicture}[x={(1cm,-0.35cm)}, y={(0cm,1cm)}, z={(-0.75cm,-0.3cm)}, scale=1.35,
+                    font=\small, >={Stealth}]
+  \def\elbC{2.24}  \def\elbR{1.32}  \def\elbPsi{100}
+  \coordinate (S)  at (0,0,0);
+  \coordinate (W)  at (4,0,0);
+  \coordinate (C)  at (\elbC,0,0);
+  \coordinate (E0) at (\elbC,\elbR,0);
+  \coordinate (E)  at ({\elbC},{\elbR*cos(\elbPsi)},{\elbR*sin(\elbPsi)});
+  % base
+  \draw[thick] (S) -- ++(0cm,-0.9cm) coordinate (B);
+  \draw[thick] ([xshift=-0.5cm]B) -- ([xshift=0.5cm]B);
+  \foreach \i in {-0.4,-0.2,...,0.5}
+    \draw ([xshift=\i cm]B) -- ([xshift=\i cm-0.2cm, yshift=-0.25cm]B);
+  % reference plane and arm plane
+  \fill[gray!22] (S) -- (E0) -- (W) -- cycle;
+  \fill[blue!15, opacity=0.85] (S) -- (E) -- (W) -- cycle;
+  % circle of elbow positions
+  \draw[gray] plot[domain=0:360, samples=90, smooth]
+    ({\elbC},{\elbR*cos(\x)},{\elbR*sin(\x)});
+  % shoulder-wrist line
+  \draw[dashed] (S) -- (W);
+  % reference arm, radii, and the arm
+  \draw[gray, dashed, thick] (S) -- (E0) -- (W);
+  \draw[thin] (C) -- (E0);
+  \draw[thin] (C) -- (E);
+  \draw[line width=2.4pt, line cap=round] (S) -- (E) -- (W);
+  % hand
+  \draw[line width=2.4pt, line cap=round] (W) -- (4.6,0,0);
+  \draw[very thick] (4.6,-0.3,0) -- (4.6,0.3,0);
+  \draw[very thick] (4.6,0.3,0) -- (5.0,0.3,0);
+  \draw[very thick] (4.6,-0.3,0) -- (5.0,-0.3,0);
+  % arm angle
+  \draw[->, thick, red!70!black]
+    plot[domain=0:\elbPsi, samples=30, smooth] ({\elbC},{0.55*cos(\x)},{0.55*sin(\x)});
+  \node[red!70!black] at ({\elbC},{0.85*cos(\elbPsi/2)},{0.85*sin(\elbPsi/2)}) {$\psi$};
+  % joints
+  \filldraw[fill=white, thick] (S) circle (4pt);
+  \filldraw[fill=white, thick] (E) circle (3pt);
+  \filldraw[fill=white, thick] (W) circle (4pt);
+  \fill (C) circle (1.2pt);
+  % labels
+  \node[left=6pt, align=right] at (S) {shoulder $S$\\ joints 1--3};
+  \node[below left=2pt, align=right] at (E) {elbow $E$\\ joint 4};
+  \node[above=2pt] at (E0) {$E_0$};
+  \node[above=5pt, align=center] at (W) {wrist $W$\\ joints 5--7};
+  \node[right=2pt, align=left] at (5.0,0,0) {hand:\\ $T$ fixed};
+  \node[gray!50!black, align=center, font=\footnotesize] at (1.75,0.55,0) {reference\\ plane};
+  \node[below right=1pt] at (C) {$C$};
+\end{tikzpicture}
+\caption{The arm angle of a 7-DOF arm with a spherical shoulder (joints 1--3 intersecting at $S$)
+and a spherical wrist (joints 5--7 intersecting at $W$).  The base fixes $S$, and the hand's
+end-effector-pose $T$ fixes $W$, so with $T$ held fixed the elbow $E$ can only swing on a circle
+about the line $SW$, centred at $C$.  This circle is the self-motion ($k_r = 1$).  The arm angle
+$\psi$ is the angle between the plane $S E W$ (blue) and a reference plane through $SW$ (gray, with
+reference elbow position $E_0$).  It is a chart whose coordinate is a geometric angle; a joint
+chart uses one of the joint angles instead.}
+\label{fig:armangle}
+\end{figure}
+
+\paragraph{Every joint moves.}
+A natural reading of ``free joints'' is that the self-motion is carried by $\psi$ alone: the free
+joints move and the solved joints stay put.  This paragraph shows that is not so, and constructs
+the null-space basis $N$ that a joint chart provides.  It is the basis used in the rest of the note.
+Differentiating $\FK(q_b(\psi)) = T$ gives $\Jp\,d\psi + \Js\,dq_s = 0$, so by the implicit function
+theorem
+\begin{equation}
+  N(q) \;=\; \frac{\partial q_b}{\partial \psi}
+       \;=\; \Pi_p^{\mathsf T}\begin{bmatrix} I_{k_r} \\[2pt] -\Js^{-1}\Jp \end{bmatrix}
+       \;\in\; \R^{n \times k_r},
+  \label{eq:N}
+\end{equation}
+whose columns span $\ker \Jm$ wherever $\Js$ is invertible.  The lower block $-\Js^{-1}\Jp$ is
+generically dense, so a change in $\psi$ moves every joint.  \textbf{Declaring the free joints
+$\psi$ known at the symbolic stage therefore does not choose which joints move.}  It chooses how
+the points of $S_T$ are labelled: each point gets the label $\psi$, its free-joint values.  A
+different admissible choice of $p$ labels the same points differently, and $S_T$ itself is
+unchanged.  For example, on a planar 4R arm with $\theta_1$ free, holding $T$ fixed and changing
+$\theta_1$ changes $\theta_2$, $\theta_3$ and $\theta_4$ as well.  Choosing $\theta_3$ free instead
+describes the same motions, labelled by $\theta_3$.  Figure~\ref{fig:dims} shows the shapes of
+$\Jm$, its split, and $N$ for four arms.
+
+\begin{figure}[t]
+\centering
+\renewcommand{\arraystretch}{1.3}
+\begin{tabular}{@{}l@{\hspace{1.5em}}l@{}}
+\begin{tabular}[t]{@{}l@{}}\textbf{(a)} 6-DOF spatial arm\\ $n = m = 6$, $k_r = 0$\end{tabular}
+  & \jshapes{6}{6}{0} \\[1.2em]
+\begin{tabular}[t]{@{}l@{}}\textbf{(b)} 7-DOF spatial arm\\ $n = 7$, $m = 6$, $k_r = 1$\end{tabular}
+  & \jshapes{7}{6}{1} \\[1.2em]
+\begin{tabular}[t]{@{}l@{}}\textbf{(c)} planar 4R arm\\ $n = 4$, $m = 3$, $k_r = 1$\end{tabular}
+  & \jshapes{4}{3}{1} \\[1.2em]
+\begin{tabular}[t]{@{}l@{}}\textbf{(d)} planar 6R arm\\ $n = 6$, $m = 3$, $k_r = 3$\end{tabular}
+  & \jshapes{6}{3}{3} \\
+\end{tabular}
+\caption{Matrix shapes, one grid cell per entry.  Left: the Jacobian $J$, always $6\times n$.
+Middle: its restriction $\Jm$ to the $m$-dimensional row space ($\Jm = J$ when $m = 6$), with the
+columns of the free joints moved first; the split gives $\Jp$ ($m\times k_r$, blue) and the square
+$\Js$ ($m\times m$, orange).  Right: the null-space basis~\eqref{eq:N}, rows permuted free-first,
+$n\times k_r$; its lower block is generically dense, which is why every joint moves.  In (a)
+there is nothing to free, which is today's IKBT.  In (d) the rank-3 Jacobian of a planar arm
+with six joints leaves three free joints.}
+\label{fig:dims}
+\end{figure}
+
+\paragraph{Chart singularities.}
+Where $\det \Js = 0$ but $\Jm$ keeps full rank, the manifold is smooth but turns back with respect
+to $\psi$.  There $N \to \infty$ and two branches $f_b$ merge.  The unit circle shows the same
+thing: in the coordinate $x$ it is $y = \pm\sqrt{1-x^2}$, and at $x = \pm 1$ the two branches meet
+and $dy/dx \to \infty$, although the circle itself is perfectly smooth.  Table~\ref{tab:sing}
+contrasts this with an arm singularity.  Because $\Js$ is a subset of the columns of $\Jm$, every
+arm singularity is also a chart singularity, but not the reverse.  A different choice of $\psi$
+has its chart singularities in different places, and a single chart may not cover all of $S_T$;
+covering it in general takes an atlas of several charts.  In the redundancy literature these are
+\emph{algorithmic singularities}~\cite{baillieul85,klein95}: singularities of the resolution
+scheme rather than of the arm.  Freeing $\psi$ is the extended Jacobian with the constraint
+$\psi = \text{const}$, whose augmented matrix $\left[\begin{smallmatrix}\Jm\\ E_p\end{smallmatrix}\right]$
+($E_p$ selects the free joints) has determinant $\pm\det\Js$.
+
+\begin{table}[h]
+\centering
+\small
+\begin{tabular}{@{}llll@{}}
+\toprule
+            & what loses rank            & meaning                                   & seen by $\operatorname{cond}(\Jm)$? \\
+\midrule
+arm singularity   & $\Jm$ ($m\times n$)  & the hand cannot move in some direction    & yes \\
+chart singularity & $\Js$ ($m\times m$) only & $\psi$ is a bad coordinate here        & no \\
+\bottomrule
+\end{tabular}
+\caption{Two kinds of singularity on a redundant arm.}
+\label{tab:sing}
+\end{table}
+
+\paragraph{What the chart buys and what it costs.}
+It buys a closed form: exact solutions with no iteration and no drift, every branch at once, and
+therefore a view of the whole manifold (its branches and the pieces where each branch exists).
+Because $q$ is a function of $(T, \psi)$, any rule that picks $\psi$ as a function of $T$ is
+\emph{repeatable}: a closed end-effector path gives a closed joint path.  It costs chart
+singularities, which limit how far a search in $\psi$ can travel.  They do not, as
+Section~\ref{sec:merit} shows, change which point is optimal.
+
+%---------------------------------------------------------------------------
+\section{Choosing the free joints}
+\label{sec:choose}
+
+An arm with $n$ joints and redundancy $k_r$ offers $\binom{n}{k_r}$ candidate sets $p$: 7 for a
+7-DOF arm, 4 for a planar 4R arm, 20 for a planar 6R arm.  IKBT chooses among them automatically,
+in three stages ordered cheapest first, all of them before any symbolic solving.
+
+\paragraph{1. Admissibility (a filter).}  $p$ is admissible if $\det\Js(q)$ is not identically
+zero (Section~\ref{sec:charts}).  This is tested exactly.  $J$ is evaluated at 3--4 random
+joint-poses chosen so that every entry is rational: each revolute joint is given a random
+rational $t = \tan(\theta/2)$, which makes $\cos\theta = (1-t^2)/(1+t^2)$ and
+$\sin\theta = 2t/(1+t^2)$ rational, and each prismatic joint a random rational value.  The
+columns $p$ are deleted, and the rank of the remaining $m\times m$ matrix is computed in exact
+rational arithmetic.  Rank $m$ at any one sample proves admissibility.  A sample can understate
+the rank only if it lands on the zero set of a nonzero polynomial, which by the Schwartz--Zippel
+lemma has negligible probability, and repeated samples make it more so.  The samples are the ones
+that computed $m$, so the test costs almost nothing.
+
+\paragraph{2. Solvability (the ranking).}  For each admissible $p$, the equations of the matrix
+equations are sorted by how many unknowns each contains once $\psi$ is declared known, without
+solving anything.  Let $n_1(p)$ and $n_2(p)$ be the numbers of equations in exactly one and
+exactly two unknowns, and $c(p)$ their total expression size.  Candidates are ranked
+lexicographically: $n_1$ largest first, then $n_2$ largest, then $c$ smallest.  A candidate with
+$n_1(p) = 0$ is dropped.  The reason is how IKBT solves: every solver rule starts from an
+equation in one unknown, and each unknown it solves turns further equations into one-unknown
+equations.  So $n_1$ is the best cheap predictor of whether a solve will start, and of whether it
+will finish.  The measurement is one scan of the equations per candidate, milliseconds in all.
+IKBT already uses it to choose the assumed joint of its one-variable method~\cite{friedman10}.
+
+\emph{Example: the C-arm.}  The arm of Friedman et al.~\cite{friedman10} is not redundant, but it
+shows why the choice matters.  It has no closed form, and with nothing assumed, not one of its
+114 scalar equations has a single unknown, so a symbolic solver cannot even start.
+Table~\ref{tab:carm} gives the counts for each joint declared known, measured by IKBT on the
+current version of its equation set.  IKBT declares $\theta_6$ known and solves the remaining five
+joints in closed form on the first attempt, in about 35\,s.  Friedman et al.\ swept $d_1$, the
+prismatic rail, which unlocks a single one-unknown equation and ranks sixth of seven; their
+method treats the choice as free (``solve the inverse kinematics in terms of any one joint'').
+Choosing the variable that unlocks the most solvable equations is what turns that free choice
+into a step an automated solver can take reliably.
+
+\begin{table}[h]
+\centering
+\small
+\begin{tabular}{@{}lrrrl@{}}
+\toprule
+declared known & $n_1$ & $n_2$ & 3+ unknowns & \\
+\midrule
+(none)        & 0 &  9 & 105 & cannot start \\
+$\theta_6$    & 4 & 33 &  77 & \textbf{ranked first}; solved on the first attempt \\
+$\theta_2$    & 4 & 32 &  78 & \\
+$\theta_{34}$ & 4 & 31 &  80 & sum of angles $\theta_3+\theta_4$, an ordinary candidate \\
+$\theta_5$    & 3 & 32 &  79 & \\
+$\theta_3$    & 2 & 10 & 103 & \\
+$d_1$         & 1 &  9 & 104 & swept by Friedman et al. \\
+$\theta_4$    & 0 & 12 & 103 & dropped: unlocks nothing \\
+\bottomrule
+\end{tabular}
+\caption{The C-arm: how many of the 114 scalar equations have one, two, or more unknowns when each
+variable is declared known.}
+\label{tab:carm}
+\end{table}
+
+\paragraph{3. Chart quality (a tie-break; proposed, not yet measured).}  Between candidates that
+rank equally, prefer the chart whose singularities are rarest.  Over $K$ random joint-poses
+$q^{(i)}$,
+\[
+  \kappa(p) \;=\; \operatorname*{median}_{i}\; \log_{10} \operatorname{cond}\bigl(\tilde J_s(q^{(i)})\bigr),
+\]
+where $\tilde J$ is the Jacobian with its rotation rows scaled to length units (below), so that
+the number does not depend on the units of the arm.  A small $\kappa$ means $\Js$ is well
+conditioned over most of joint space.  An alternative is the factorization of $\det\Js$, when it
+is cheap to obtain: its factors name the geometric conditions under which the chart fails, such
+as a factor $\sin\theta_5$.
+
+\medskip
+IKBT then attempts the symbolic solve for the candidates in rank order, up to a fixed number
+(three in the current one-variable method), and keeps the first that succeeds.
+
+\paragraph{Contrast with IKFast.}  The thesis describing IKFast~\cite[§4.1.7]{diankov10} says
+that ``we pick a joint that has the least importance and assume that it is set by the user before
+running the IK.''  It adds one sentence of heuristic: ``The general heuristic we use for
+automatically choosing free joints is to start from the joints farthest from the base and continue
+to choose closer until a solution is found,'' subject to keeping translation and rotation
+separable (the first three or the last three active joints must intersect).  No algorithm or
+evaluation is given, and the sentence reads equally well as advice to the user: if the solve
+fails, try a joint closer to the base.  The worked examples point the same way.  For the PR2,
+``we assume that the value of the first joint $j_0$ is set by the user'' and ``we treat $j_0$ as
+the free parameter''; a later example on the same arm says ``this time choose $j_2$ to be the free
+parameter''; and the results report a choice per robot, the third joint for the WAM, PA10 and
+HRP2 and the first joint for the PR2~\cite[§4.1.3, §4.1.8]{diankov10}.  The PR2's free joint is
+the one \emph{closest} to the base, the opposite of the heuristic.  The only criterion stated anywhere is position along the
+chain, judged by whether the solver eventually succeeds.  The free joint's \emph{value} is supplied by
+the caller, or, during planning,
+its range is discretized (0.1\,rad in the thesis's experiments) and the first value that meets the
+joint limits, collisions and planning constraints is accepted.  There is no test that the
+remaining joints keep full rank, no ranking by how solvable the remaining equations are, no
+measure of chart quality, and the value is chosen by feasibility rather than by a merit.  The
+thesis reports that discretizing the free joint costs completeness: success rates of 98.2\% for the
+PR2 at 0.1\,rad and 99.2\% at 0.02\,rad, and 99.5\% for the HRP2, attributed to the discretization
+being too coarse.  The 6-joint arms, and the 7-joint WAM and PA10 with their wide joint ranges,
+reached 100\%.
+
+%---------------------------------------------------------------------------
+\section{Comparison with the pseudoinverse}
+\label{sec:pinv}
+
+Resolved-rate control~\cite{whitney69} with the pseudoinverse,
+\begin{equation}
+  \dot q = \Jm^{+}\dot x + \bigl(I - \Jm^{+}\Jm\bigr) z ,
+  \label{eq:pinv}
+\end{equation}
+treats all $n$ joints symmetrically.  The projector $P = I - \Jm^{+}\Jm$ onto $\ker\Jm$ acts on
+every joint, and no coordinates on $S_T$ are chosen.  The method pays for this in other ways:
+
+\begin{itemize}
+\item \textbf{It is a rate law.}  Joint-poses come from integrating~\eqref{eq:pinv}, which
+      drifts off $S_T$.  Practical controllers add feedback on the end-effector-pose error
+      (closed-loop IK).
+\item \textbf{It is not repeatable.}  The minimum-norm solution generally maps a closed
+      end-effector path to a joint path that does not close~\cite{klein83}.
+\item \textbf{It carries a hidden metric.}  ``Minimum norm'' presumes a Euclidean metric on
+      $\dot q$.  On an arm with both revolute and prismatic joints, that metric adds radians to
+      lengths.
+\item \textbf{It is local.}  It follows the component of $S_T$ it starts on, and cannot list the
+      components or branches.
+\end{itemize}
+
+Neither approach is more general than the other.  The pseudoinverse is coordinate-free and
+local.  The joint chart is global within its domain and needs coordinates.
+
+%---------------------------------------------------------------------------
+\section{Maximizing a merit over all joints}
+\label{sec:merit}
+
+Once the free joints are chosen, their values are chosen by a merit $H(q)$, higher being better.
+IKBT's default combines two standard terms.
+
+\paragraph{Manipulability.}  The top three rows of $J$ have units of length and the bottom three
+are dimensionless, so the Jacobian is first scaled,
+\[
+  \tilde J = \begin{bmatrix} I_3 & 0 \\ 0 & L\, I_3 \end{bmatrix} J ,
+  \qquad L = \tfrac12 \textstyle\sum_i \bigl(\lvert a_i\rvert + \lvert d_i\rvert\bigr),
+\]
+with the sum over the constant DH lengths, roughly the arm's mean reach.  Then $\tilde J_m$ is
+$\tilde J$ restricted to its row space, and the manipulability~\cite{yoshikawa85} is
+\[
+  w(q) = \sqrt{\det\bigl(\tilde J_m \tilde J_m^{\mathsf T}\bigr)} ,
+\]
+the product of the $m$ nonzero singular values.  ($\sqrt{\det(JJ^{\mathsf T})}$ itself is
+identically zero when $m < 6$.)  Without the scaling, $w$ would change with the choice of metres
+or millimetres.
+
+\paragraph{Joint limits.}  When limits $[q_{\min,i}, q_{\max,i}]$ are known, each joint is
+normalized and given a merit $\mu_i$,
+\[
+  u_i = \frac{q_i - q_{\min,i}}{q_{\max,i} - q_{\min,i}} \in [0,1], \qquad
+  \mu_i = \begin{cases}
+          s(u_i/\beta)       & u_i < \beta, \\
+          1                  & \beta \le u_i \le 1-\beta, \\
+          s((1-u_i)/\beta)   & u_i > 1-\beta,
+        \end{cases}
+  \qquad s(t) = 6t^5 - 15t^4 + 10t^3 ,
+\]
+with band width $\beta = 0.1$.  The smoothstep $s$ rises from 0 at the limit to 1 at the edge of
+the band with zero first and second derivatives at both ends, so $\mu_i$ is flat over the middle
+80\% of the range and smooth everywhere.  The product $M = \prod_i \mu_i$ is 0 if any joint is at a
+limit and 1 if all are clear of their bands.
+
+The default merit is $H = w$, or $H = w\,M$ when limits are given.  Whatever $H$ is, the problem
+stated without coordinates is
+\begin{equation}
+  \max_{q \in \R^n} H(q) \quad \text{subject to} \quad \FK(q) = T .
+  \label{eq:opt}
+\end{equation}
+
+\begin{proposition}[The optimum does not depend on the chart]
+\label{prop:equiv}
+Let $q^\ast \in S_T$ with $\Jm(q^\ast)$ of full rank.  The following are equivalent:
+\begin{enumerate}[label=(\alph*)]
+\item $q^\ast$ is a stationary point of~\eqref{eq:opt}: $\nabla H(q^\ast) = \Jm^{\mathsf T}\lambda$
+      for some multiplier $\lambda \in \R^m$;
+\item $P\,\nabla H(q^\ast) = 0$, with $P = I - \Jm^{+}\Jm$;
+\item $N^{\mathsf T}\nabla H(q^\ast) = 0$ for any matrix $N$ whose columns span $\ker\Jm(q^\ast)$.
+\end{enumerate}
+If in addition $\det\Js(q^\ast) \ne 0$ for some admissible chart $\psi$, each is equivalent to
+\begin{enumerate}[label=(\alph*),resume]
+\item $\psi^\ast$ is a stationary point of the unconstrained function
+      $\tilde H(\psi) = H(q_b(\psi))$ on the branch through $q^\ast$.
+\end{enumerate}
+\end{proposition}
+
+\begin{proof}
+(a)$\Leftrightarrow$(b): $\nabla H \in \operatorname{range}\Jm^{\mathsf T}
+= (\ker\Jm)^{\perp}$ exactly when its orthogonal projection onto $\ker\Jm$ vanishes.
+(b)$\Leftrightarrow$(c): both say that $\nabla H$ is orthogonal to $\ker\Jm$; testing it
+against any basis of that subspace is equivalent to projecting onto it.  (c)$\Leftrightarrow$(d): by the chain rule,
+$\nabla_\psi \tilde H = (\partial q_b/\partial\psi)^{\mathsf T}\nabla H = N^{\mathsf T}\nabla H$
+with $N$ from~\eqref{eq:N}, whose columns span $\ker\Jm$ when $\det\Js \ne 0$.
+\end{proof}
+
+\begin{remark}
+Condition (c), appended to the $m$ equations $\FK(q) = T$, gives $n$ equations in $n$ unknowns.
+This is Baillieul's extended Jacobian~\cite{baillieul85}.  Its own singularities are where the
+augmented system loses rank, the algorithmic singularities mapped by Klein et
+al.~\cite{klein95}.
+\end{remark}
+
+\begin{remark}[Metric]
+The stationarity conditions are free of any metric on joint space: (a) says that the derivative
+of $H$ vanishes on $\ker\Jm$.  A metric enters only the \emph{direction} of steepest ascent, and so
+the path an iterative method takes, never its fixed points.  Mixing revolute and prismatic joints
+therefore needs no weighting for correctness, only possibly for speed.
+\end{remark}
+
+So the answer to ``why not maximize the merit over all joints subject to the end-effector-pose
+constraint?'' is that the chart-based search \emph{is} that maximization, written in particular
+coordinates.  The free joints decide how the search moves, not what it finds.  The one practical
+difference is near a chart singularity: there $N \to \infty$, $\nabla_\psi\tilde H$ is badly
+scaled, and steps in $\psi$ shrink, so a search in $\psi$ may struggle to reach an optimum that
+lies close to one.
+
+%---------------------------------------------------------------------------
+\section{Proposed method: chart for the global view, projection for the optimum}
+\label{sec:method}
+
+Each tool is used where it is strong:
+
+\begin{enumerate}
+\item \textbf{Sample $\psi$} on a grid ($k_r \le 2$) or at random ($k_r \ge 3$), and evaluate the
+      closed form for every branch.  A branch that has no real solution at a sample is recorded
+      as absent there.
+\item \textbf{Group} each branch's feasible samples into connected pieces (intervals when
+      $k_r = 1$).
+\item \textbf{Polish without a chart} from the best sample of each piece by gradient
+      projection~\cite{liegeois77},
+      \[
+        q \leftarrow q + \alpha\,P\,\nabla H ,
+      \]
+      followed by a damped-least-squares correction back onto $\FK(q) = T$.  Stop when
+      $\lVert P\nabla H\rVert$ is small.  This step does not notice chart singularities.
+\item \textbf{De-duplicate.}  Pieces on different branches that join at a chart singularity
+      belong to one component of $S_T$, and their polishes typically converge to the same $q$.
+      Report each distinct optimum together with the pieces that led to it.
+\end{enumerate}
+
+IKBT does not choose among the distinct optima: they are different postures, and the choice
+depends on obstacles, task and history, which IKBT does not know.
+
+%---------------------------------------------------------------------------
+\section{Questions for reviewers}
+
+\begin{enumerate}
+\item Is the combination (joint chart for global enumeration and seeding, then chart-free
+      gradient projection) established in the literature under another name?  Pointers to
+      prior work would be very welcome.
+\item Is there a good criterion for choosing the chart: which $k_r$ joints to free so that
+      $\det\Js$ vanishes as rarely as possible over the workspace?  Is a cheap generic measure,
+      such as the factorization of $\det\Js$, likely to be useful?
+\item Can the pieces be assembled into components of $S_T$ reliably from samples, or is a
+      guaranteed method (for example, tracing through the chart singularities) needed?
+\item Is manipulability, on a Jacobian whose rotation rows are scaled by a characteristic length,
+      a sensible default merit, combined multiplicatively with a smooth joint-limit term?
+\item For $k_r \ge 2$, sampling $\psi$ becomes expensive.  Is the global view still worth having,
+      or should the method fall back to multistart gradient projection alone?
+\end{enumerate}
+
+%---------------------------------------------------------------------------
+\appendix
+\section{Related work}
+\label{app:related}
+
+This appendix comes from a short web search (November 2026) on top of the references already
+cited.  It is not a systematic review.  Where only an abstract or title was seen, the text says so.
+
+\paragraph{Freeing a joint to obtain a closed form.}
+This is the standard route to analytical IK for 7-DOF arms: one redundant variable is fixed as a
+parameter, which turns the redundant arm into a non-redundant one.  The parameter is either a
+joint or a geometric \emph{arm angle}, as in Kreutz-Delgado et al.~\cite{kreutz92} and Shimizu
+et al.~\cite{shimizu08} for arms with a spherical shoulder and wrist.  Analytical solvers for the
+Franka Panda have mostly fixed the last joint, $q_7$.  GeoFIK~\cite{geofik25} instead allows
+several different joints to serve as the redundancy parameter, and observes that fixing the last
+joint is easier but less robust.  That is the chart-choice point of Section~2.  All of this work
+is \emph{derived by hand for one arm geometry} (spherical wrist, link offsets, and so on), and the
+results do not transfer between geometries.
+
+\paragraph{Choosing the free parameter.}
+Shimizu et al.~\cite{shimizu08} compute the range of the arm angle allowed by the joint limits and
+use it for redundancy resolution.  A recent closed-form solution for a humanoid 7-DOF
+arm~\cite{humanoid7} (abstract seen) extends the arm-angle framework with global configuration
+parameters, giving explicit control of the shoulder--elbow--wrist configuration without numerical
+search.  Both work in the chart coordinate only.
+
+\paragraph{Automatic symbolic IK.}
+IKFast~\cite[§4.1]{diankov10}, part of OpenRAVE, generates closed-form IK as compiled C++.  It
+orders its search by \emph{solution complexity} (the number of discrete solutions, so $\arcsin$,
+$\arccos$ and square roots come last) and then by \emph{numerical complexity}, and branches the
+generated code explicitly at every potential division by zero.  It solves four task types: 6D
+transformation, 3D translation, 3D rotation and a 4D ray.  The user chooses the task type, which
+fixes the dimension of the task; it is not derived from the arm.  An arm with more joints than its
+task type has dimensions is handled by free joints.  Which joints are free is set by the user,
+guided by a one-sentence heuristic (work inward from the far end of the chain until the solver
+succeeds), and their values are supplied by the caller or found by discretizing the free range
+(Section~\ref{sec:choose}).  A target the arm cannot reach is not
+treated.  The MoveIt IKFast plugin supports one free joint.
+
+\paragraph{Sweeping a joint declared known (2010).}
+In the same year as Diankov's thesis, Friedman et al.~\cite{friedman10} published the
+one-variable method, for a 6-DOF arm with no closed form: the C-arm, designed for surgery, whose
+safety requirements ruled out a joint order with three intersecting axes.  The method solves the
+inverse kinematics in terms of any one joint $\theta^\ast$, whose value is unknown; evaluates the
+remaining joints at values of $\theta^\ast$ spread evenly over its range; scores each by a weighted
+position and orientation error; and refines around the best points at successively finer
+resolution (10\,mm down to 0.001\,mm on the C-arm's rail).  It finds all solutions, at most four on
+the C-arm, and leaves the choice among them to the application.  The two methods arrived
+independently at the same move, declaring one joint known and sweeping it, for opposite reasons.
+In IKFast the arm is redundant and the swept joint is \emph{free}: any feasible value will do, and
+the first is taken.  In Friedman et al.\ the arm is not redundant and the swept joint is
+\emph{assumed}: it has true values, found as the zeros of the error.  IKBT's one-variable branch
+automates the latter: it chooses the joint itself, by how many solvable equations each choice
+unlocks (Section~\ref{sec:choose}; on the C-arm it picks $\theta_6$ where Friedman et al.\ swept
+$d_1$, Table~\ref{tab:carm}), derives the closed
+form symbolically, and replaces the grid refinement with root-finding that is checked for
+completeness.  The redundant case of this note is the former, with the free values chosen by a
+merit instead of by feasibility.
+IKBT~\cite{zhang19} solves 5- and 6-DOF arms from a DH table without a free joint.  Ostermeier et al.\ automate a
+geometric decomposition of the arm into subproblems for analytical IK~\cite{eaik24} (abstract
+seen).
+
+\paragraph{Gradient projection and hybrid methods.}
+Gradient projection onto the null space is due to Li\'egeois~\cite{liegeois77}.  Seeding a
+numerical refinement with an analytical or geometric solution is common.  The closest example
+found is a 2026 hybrid method for offset redundant arms seeded from a conformal-geometric
+solution~\cite{conformal26} (title only).
+
+\paragraph{Algorithmic singularities and degenerate cases.}
+Singularities introduced by a redundancy-resolution scheme, where the augmented system loses rank
+while the arm's Jacobian does not, are \emph{algorithmic singularities}; Klein et
+al.~\cite{klein95} map them for the extended Jacobian~\cite{baillieul85}.  The chart singularities
+of Section~2 are the case of the constraint $\psi = \text{const}$.  A closed form has a
+counterpart even without redundancy: a denominator, or both arguments of an $\operatorname{atan2}$,
+can vanish at a joint-pose where the arm is regular, because of which equations the solution was
+taken from.  Diankov~\cite[§4.1]{diankov10} calls these \emph{degenerate cases}, warns that
+ignoring them is ``a common mistake'', and has IKFast emit ``an explicit branch \ldots\ that sets
+all the instances of the condition to zero and re-analyzes the equations'', including special
+cases at degenerate values of the free joints.  IKBT~3.0 does not yet treat them: on several 6R
+arms its formula for $\theta_6$ reads only $r_{31}, r_{32}$, which both vanish when the tool
+points exactly straight down.  The present plan follows IKFast where the degenerate condition is a
+clean joint value and adds a numerical polish on the true arm as the general fallback.  It differs
+in finding the conditions by sampling the denominators in joint space and in classifying each by
+$\operatorname{cond}(\Jm)$ at a zero, which separates an arm singularity from one of the method;
+whether IKFast's compile-time analysis already does the equivalent has not been checked.
+
+\paragraph{Self-motion manifolds.}
+Burdick~\cite{burdick89} showed that the infinity of solutions of a redundant arm falls into a
+finite, bounded set of disjoint manifolds (abstract seen), and Burdick and
+Seraji~\cite{burdick90} review their number, geometry and homotopy class.
+
+\paragraph{What appears to be new.}
+None of the components above is new.  What was not found:
+\begin{enumerate}
+\item computing $m$ and $k_r$ from the DH table and treating redundancy as $n > m$ rather than
+      $n > 6$, so that a planar 4R arm and a 7-DOF arm go through the same machinery.  IKFast
+      measures redundancy against a task type the user declares;
+\item choosing the free joints by criteria computed from the arm: rank admissibility, the
+      solvability of the remaining equations, and chart conditioning
+      (Section~\ref{sec:choose}).  In IKFast the user sets the free joints, guided by a heuristic
+      based on position along the chain; hand derivations choose per arm;
+\item choosing the free-joint values by maximizing a merit, using the joint chart only for the
+      global view (every branch and piece, and exact seeds) and then polishing without a chart,
+      justified by Proposition~\ref{prop:equiv}.  IKFast accepts the first feasible value of a
+      discretized range; arm-angle methods optimize in the chart coordinate only.  The
+      mathematics is standard Lagrange theory and hybrid seeding is common, so this is the
+      weakest of the four claims;
+\item responding to a target which is out of the manipulator subspace ($m < 6$) with the closest reachable
+      end-effector-pose, within the same framework.
+\end{enumerate}
+Taken together, this is a contribution in automation and generality, in the tradition of IKBT,
+rather than new theory.
+
+\paragraph{To check before claiming any of this.}
+\begin{itemize}
+\item The OpenRAVE source and documentation, for whether the released IKFast chooses free joints
+      itself or requires them from the user (the thesis is ambiguous; see
+      Section~\ref{sec:choose}), and for any task types added since the 2010 thesis (later versions are recalled, from memory, to
+      add reduced types such as a 5D translation-and-direction).
+\item Ostermeier et al.~\cite{eaik24} in full: whether it treats redundancy, for example by
+      locking joints.
+\item GeoFIK~\cite{geofik25} in full, including its statement that most Panda solvers fix $q_7$.
+\item The conformal-seeded hybrid paper~\cite{conformal26} in full, and its author list, which
+      comes from a secondary index.
+\item The humanoid-arm paper~\cite{humanoid7} in full: how it chooses the arm angle.
+\item Burdick and Seraji~\cite{burdick90}: the actual bound on the number of self-motion
+      manifolds.
+\item Klein et al.~\cite{klein95} in full (only the title and an abstract were seen): the
+      formal definition of an algorithmic singularity.
+\item The OpenRAVE source, for how IKFast finds its degenerate conditions and whether it
+      separates them from arm singularities.
+\item Claims 1 and 2 above: a targeted search for any tool that computes the rank $m$ from the
+      arm, or chooses the free joints itself.
+\end{itemize}
+
+%---------------------------------------------------------------------------
+\begin{thebibliography}{99}
+
+\bibitem{baillieul85}
+J.~Baillieul, ``Kinematic programming alternatives for redundant manipulators,''
+\emph{Proc.\ IEEE Int.\ Conf.\ Robotics and Automation}, pp.~722--728, 1985.
+
+\bibitem{burdick89}
+J.~W.~Burdick, ``On the inverse kinematics of redundant manipulators: characterization of the
+self-motion manifolds,'' \emph{Proc.\ IEEE Int.\ Conf.\ Robotics and Automation}, pp.~264--270,
+1989.
+
+\bibitem{klein83}
+C.~A.~Klein and C.-H.~Huang, ``Review of pseudoinverse control for use with kinematically
+redundant manipulators,'' \emph{IEEE Trans.\ Systems, Man, and Cybernetics},
+13(2):245--250, 1983.
+
+\bibitem{klein95}
+C.~A.~Klein, C.~Chu-Jenq and S.~Ahmed, ``A new formulation of the extended Jacobian method and
+its use in mapping algorithmic singularities for kinematically redundant manipulators,''
+\emph{IEEE Trans.\ Robotics and Automation}, 11:50--55, 1995.
+
+\bibitem{kreutz92}
+K.~Kreutz-Delgado, M.~Long, and H.~Seraji, ``Kinematic analysis of 7-DOF manipulators,''
+\emph{Int.\ J.\ Robotics Research}, 11(5):469--481, 1992.
+
+\bibitem{liegeois77}
+A.~Li\'egeois, ``Automatic supervisory control of the configuration and behavior of multibody
+mechanisms,'' \emph{IEEE Trans.\ Systems, Man, and Cybernetics}, 7(12):868--871, 1977.
+
+\bibitem{shimizu08}
+M.~Shimizu, H.~Kakuya, W.-K.~Yoon, K.~Kitagaki, and K.~Kosuge, ``Analytical inverse kinematic
+computation for 7-DOF redundant manipulators with joint limits and its application to redundancy
+resolution,'' \emph{IEEE Trans.\ Robotics}, 24(5):1131--1142, 2008.
+
+\bibitem{whitney69}
+D.~E.~Whitney, ``Resolved motion rate control of manipulators and human prostheses,''
+\emph{IEEE Trans.\ Man-Machine Systems}, 10(2):47--53, 1969.
+
+\bibitem{yoshikawa85}
+T.~Yoshikawa, ``Manipulability of robotic mechanisms,''
+\emph{Int.\ J.\ Robotics Research}, 4(2):3--9, 1985.
+
+\bibitem{zhang19}
+D.~Zhang and B.~Hannaford, ``IKBT: solving symbolic inverse kinematics with behavior tree,''
+\emph{J.\ Artificial Intelligence Research}, 65:457--486, 2019.
+
+\bibitem{burdick90}
+J.~W.~Burdick and H.~Seraji, ``Characterization and control of self-motions in redundant
+manipulators,'' \emph{Proc.\ NASA Conf.\ Space Telerobotics}, vol.~2, pp.~3--14, Pasadena, 1989.
+
+\bibitem{conformal26}
+D.~C.~Vu, V.~T.~Nguyen, D.~H.~Nguyen, M.~C.~Nguyen, V.~T.~Tran, and M.~N.~Vu, ``Real-time
+conformal-seeded hybrid inverse kinematics for offset redundant manipulators,''
+arXiv:2610.04266, 2026.
+
+\bibitem{diankov10}
+R.~Diankov, \emph{Automated Construction of Robotic Manipulation Programs}, Ph.D.\ thesis,
+Carnegie Mellon University, Tech.\ Rep.\ CMU-RI-TR-10-29, 2010.
+
+\bibitem{eaik24}
+D.~Ostermeier, J.~K\"ulz, and M.~Althoff, ``Automatic geometric decomposition for analytical
+inverse kinematics,'' \emph{IEEE Robotics and Automation Letters}, 10:9964--9971, 2025
+(arXiv:2409.14815).
+
+\bibitem{friedman10}
+D.~C.~W.~Friedman, T.~Kowalewski, R.~Jovanovic, J.~Rosen, and B.~Hannaford, ``Freeing the serial
+mechanism designer from inverse kinematic solvability constraints,'' \emph{Applied Bionics and
+Biomechanics}, 7(3):209--216, 2010.
+
+\bibitem{geofik25}
+P.~C.~Lopez-Custodio, Y.~Gong, and L.~F.~C.~Figueredo, ``GeoFIK: a fast and reliable geometric
+solver for the IK of the Franka arm based on screw theory enabling multiple redundancy
+parameters,'' arXiv:2503.03992, 2025.
+
+\bibitem{humanoid7}
+G.~Zhao, B.~Ye, Y.~Tian, J.~Yun, D.~Jiang, and B.~Tao, ``A closed-form inverse kinematic
+analytical method for a humanoid seven-DOF redundant manipulator,'' \emph{Machines}, 14(4):395,
+2026, doi:10.3390/machines14040395.
+
+\end{thebibliography}
+
+\end{document}

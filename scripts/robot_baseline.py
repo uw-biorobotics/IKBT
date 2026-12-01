@@ -375,7 +375,7 @@ def solve_one(name, codegen=False):
         #  Same for the one-variable branch:  its equations describe the TRUE
         #  arm, but only where the assumed value of one variable is right, and
         #  `n_solved` counts the REDUCED unknown list -- C-Arm's 6 of 6 is 6 of
-        #  7 real unknowns, with th_2 assumed.  Recording that as plain 'solved'
+        #  7 real unknowns, with th_6 assumed.  Recording that as plain 'solved'
         #  would claim an unconditional closed form.
         os_ = bb.get('onevar_source')
         hs = bb.get('hybrid_source')

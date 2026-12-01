@@ -529,8 +529,8 @@ others cannot. The ladder is the general one and is *not* proof — two successi
 the same pair. The twin hunt catches close pairs (e.g. C-Arm has roots 0.045 rad apart against a 0.049
 sample spacing). The edge probe catches spikes narrower than any affordable grid: approaching from
 inside, the curve *rises* first, so the nearest sample is a local maximum and the ordinary scan
-never brackets it at any resolution. C-Arm has poses with a root within 1e-3 of `th_2 = ±pi/2`, in a
-spike of slope 1000.
+never brackets it at any resolution. C-Arm with `th_2` assumed has roots within 1e-3 of `th_2 = ±pi/2`,
+in a spike of slope 1000 (a pole, which stays finite, is not probed: CLAUDE.md, Still open 2).
 
 ---
 

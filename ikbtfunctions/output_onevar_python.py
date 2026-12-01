@@ -11,7 +11,7 @@
 #   WHAT THE USER GETS, for a one-variable robot called C-Arm:
 #
 #       IK_onevarC-Arm.py                <- the top level, the search
-#         loads IK_conditionalC-Arm.py     closed form, th_2 as an argument
+#         loads IK_conditionalC-Arm.py     closed form, th_6 as an argument
 #         loads FK_numericC-Arm.py         the TRUE arm's FK
 #
 #   THREE FILES, NOT ONE, for the reason the hybrid method has four:  the thing
@@ -438,8 +438,8 @@ def _hunt_edges_**IDENT**(T, values, curve, b, cache, tol, refine_iters,
        where the closed form's denominators vanish and its arcsines leave
        range, so it is where the joint values, and the pose error built from
        them, move fastest.  Measured on C-Arm, the arm this method comes
-       from:  its d_1 goes as 1 / cos(th_2), and it has poses whose third and
-       fourth solutions sit within 1e-3 of th_2 = +/- pi/2, in a spike whose
+       from:  with th_2 assumed, its d_1 goes as 1 / cos(th_2), with poses whose
+       third and fourth solutions sit within 1e-3 of th_2 = +/- pi/2, a spike whose
        sides rise at a slope of 1000.  A uniform grid would need
        about six thousand points to see one, and approaching it from inside the
        curve RISES first, so the nearest sample is a local maximum and the
@@ -897,8 +897,8 @@ def ikin_**IDENT**_given(T, th_1):
     #  1000, with a HILL between it and the rest of the domain -- so approaching
     #  from inside, the curve RISES, and the grid sample nearest the root is a
     #  local maximum that no scan will ever bracket.  This is C-Arm's third and
-    #  fourth solutions at a pose where they sit against th_2 = pi/2, where
-    #  d_1 = (...)/cos(th_2) blows up.  A uniform grid needs ~6000 points.
+    #  fourth solutions, th_2 assumed, at a pose where they sit against
+    #  th_2 = pi/2, where d_1 = (...)/cos(th_2) blows up.  A uniform grid needs ~6000 points.
     IK_TOY_EDGE = '''
 import numpy as np
 

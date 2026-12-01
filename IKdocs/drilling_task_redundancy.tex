@@ -1,0 +1,297 @@
+%  A drilling task as task-declared redundancy:  a 6-DOF arm whose tool spins
+%  about its own axis, treated as n = 6, m = 5.  A note for outside review,
+%  companion to IKdocs/self_motion_coordinates.tex.
+%
+%  Build from the repo root:
+%
+%     pdflatex -output-directory=/tmp IKdocs/drilling_task_redundancy.tex   (run twice)
+%     cp /tmp/drilling_task_redundancy.pdf IKdocs/
+
+\documentclass[11pt]{article}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage[margin=1in]{geometry}
+\usepackage{amsmath,amssymb,amsthm}
+\usepackage{booktabs}
+\usepackage{enumitem}
+\usepackage{xcolor}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta}
+\usepackage[colorlinks=true, linkcolor=blue!50!black, citecolor=blue!50!black,
+            urlcolor=blue!50!black]{hyperref}
+
+\theoremstyle{remark}
+\newtheorem*{remark}{Remark}
+
+\newcommand{\R}{\mathbb{R}}
+\newcommand{\FK}{\mathrm{FK}}
+\newcommand{\Js}{J_s}
+
+\setlist{itemsep=2pt}
+
+\title{A Drilling Task as Task-Declared Redundancy}
+\author{Blake Hannaford with help from Claude Opus 5.5\\
+        BioRobotics Lab, University of Washington}
+\date{November 2026 \quad--- draft for comment}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+A 6-DOF arm holding a spinning drill does not care about the roll of its tool about the drill
+axis.  Against the 5-D task of placing the drill tip and pointing the drill, the arm is redundant
+by one.  This note works through that case with the joint-chart method of the companion
+note~\cite{smc}.  When the drill is colinear with the last joint axis, the self-motion is trivial:
+every solution of the ordinary 6-DOF inverse kinematics (IK) extends to a circle on which only the
+last joint moves.  When the drill is angled or offset, rolling the target reconfigures the whole
+arm, and the case is structurally the same as a 7-DOF arm sweeping its elbow (arm) angle.  Both
+cases fit the framework as $n = 6$, $m = 5$, provided the task declares which dimension it gives
+up and the unknown roll is carried as an extra unknown.  Choosing that roll as the free variable
+then reuses the arm's existing closed-form IK as a chart, with no new symbolic solve.
+\end{abstract}
+
+%---------------------------------------------------------------------------
+\section{The task}
+
+A 6-DOF arm has joints $q = (\theta_1,\dots,\theta_6)$ and forward kinematics
+\[
+  \FK(q) = A(\theta_1,\dots,\theta_5)\; R_z(\theta_6)\; T_{\mathrm{tool}} ,
+\]
+where $R_z(\theta_6)$ is the rotation of the last joint about its axis $z_6$ and
+$T_{\mathrm{tool}}$ is the constant transform to a tool frame at the drill tip, with its $z$ axis
+along the drill.  The drilling task specifies the tip position $P$ and the drill direction, a unit
+vector $d$: five numbers.  Any rotation of the tool about $d$ leaves the task satisfied, because
+the drill is spinning about that axis anyway.
+
+To build a target end-effector-pose, complete $(P, d)$ to a frame: take any unit vector $x \perp d$,
+set $y = d \times x$, and
+\[
+  T_0 = \begin{bmatrix} x & y & d & P \\ 0 & 0 & 0 & 1 \end{bmatrix}.
+\]
+A product of yaw and pitch rotations is one such completion, but it has a gimbal singularity when
+$d$ lies along the yaw axis; choosing $x$ directly avoids it.  Every pose that satisfies the task is
+then
+\begin{equation}
+  T(\rho) = T_0\, R_z(\rho), \qquad \rho \in S^1 ,
+  \label{eq:family}
+\end{equation}
+a rotation by the \emph{roll} $\rho$ about the drill axis, expressed in the tool frame.
+
+%---------------------------------------------------------------------------
+\section{Drill colinear with the last joint axis}
+\label{sec:colinear}
+
+Suppose the drill axis is the last joint axis: $T_{\mathrm{tool}}$ is a translation along $z_6$,
+possibly with a fixed rotation about it.  Then $T_{\mathrm{tool}}$ commutes with $R_z$, and for any
+joint-pose $q$,
+\[
+  \FK(\theta_1,\dots,\theta_5,\; \theta_6 + \rho)
+  = A\, R_z(\theta_6)\, R_z(\rho)\, T_{\mathrm{tool}}
+  = \FK(q)\, R_z(\rho) .
+\]
+So if $q_b$, $b = 1,\dots,B$, are the finitely many solutions of the ordinary 6-DOF IK for $T_0$,
+the complete solution set of the drilling task is
+\begin{equation}
+  \bigcup_{b=1}^{B} \bigl\{\, (\theta_{1,b},\dots,\theta_{5,b},\; \theta_{6,b} + \rho) \;:\;
+  \rho \in S^1 \,\bigr\} ,
+  \label{eq:circles}
+\end{equation}
+one circle per branch.  Today's 6-DOF solve gives one slice of each circle, the one at the roll
+that $T_0$ happened to fix.  Sweeping the roll only adds a constant to $\theta_6$; joints 1--5 do
+not move.
+
+In the language of~\cite{smc}:
+\begin{itemize}
+\item The free joint is $\psi = \theta_6$, and the null-space basis is the constant vector
+      $N = e_6$.
+\item The chart has no singularities of its own.  It is singular only where joints 1--5 lose rank
+      for the 5-D task, which is a singularity of the task itself.
+\item Manipulability for the 5-D task depends only on $\theta_1,\dots,\theta_5$, so it is constant
+      along each circle.  Only $\theta_6$'s own joint-limit term varies.  If the spindle \emph{is}
+      joint 6, $\theta_6$ is simply the spin.
+\item Without joint limits, every roll is reachable whenever one is.  A bounded window of
+      reachable roll can come only from limits on $\theta_6$.
+\end{itemize}
+
+%---------------------------------------------------------------------------
+\section{Angled or offset drill: a genuine self-motion}
+\label{sec:angled}
+
+If the drill axis is not $z_6$ (an angled bit, or a tip offset from the axis), then
+$T_{\mathrm{tool}}$ does not commute with $R_z(\theta_6)$, and rolling the target changes
+$\theta_1,\dots,\theta_5$ as well (Figure~\ref{fig:drills}).  For example, with a spherical wrist and an offset tip, the wrist
+centre must move on a circle around the drill axis as $\rho$ changes, and the arm reconfigures to
+follow it.  Parts of that circle can lie outside the arm's reach, so the reachable rolls can form
+bounded windows even with no joint limits.
+
+Suppose a window of, say, $30^\circ$ is reachable everywhere, and the roll is varied sinusoidally
+within it.  The tip stays on the hole, the drill keeps its direction, and the whole arm moves.
+This is the same structure as a 7-DOF arm sweeping its arm angle (Table~\ref{tab:analogy}): a
+one-dimensional self-motion, labelled by a geometric coordinate rather than by a joint angle, with
+feasible intervals of that coordinate.
+
+\begin{table}[h]
+\centering
+\small
+\begin{tabular}{@{}lll@{}}
+\toprule
+                         & 7-DOF arm                          & 6-DOF arm, drilling \\
+\midrule
+task                     & full end-effector-pose, 6-D        & tip position and drill direction, 5-D \\
+redundancy               & $7 - 6 = 1$                        & $6 - 5 = 1$ \\
+coordinate on the self-motion & arm angle, geometric~\cite{kreutz92,shimizu08} & roll $\rho$ about the drill axis, geometric \\
+what moves               & elbow swings; whole arm moves      & whole arm moves; tip stays on the hole \\
+feasible set             & intervals of arm angle             & intervals of $\rho$ \\
+\bottomrule
+\end{tabular}
+\caption{The angled-drill case and the 7-DOF arm angle.}
+\label{tab:analogy}
+\end{table}
+
+\begin{figure}[t]
+\centering
+\begin{tikzpicture}[scale=1.0, font=\small, >={Stealth}]
+  % (a) colinear
+  \begin{scope}
+    \draw[line width=2.4pt, line cap=round] (-1.6,-0.9) -- (0,0);
+    \filldraw[fill=white, thick] (0,0) circle (4pt);
+    \draw[dashed] (0,0) -- (2.9,0);
+    \draw[line width=3.2pt, gray!70!black] (0.25,0) -- (1.6,0);
+    \draw[line width=1.2pt] (1.6,0) -- (2.3,0);
+    \fill (2.3,0) circle (1.5pt);
+    \draw[->, thick, red!70!black] (1.0,0.45) arc[start angle=90, end angle=400, x radius=0.18, y radius=0.45];
+    \node[red!70!black] at (1.0,0.75) {$\theta_6$, $\rho$};
+    \node[below] at (2.3,-0.05) {tip};
+    \node[above right] at (2.9,0) {$z_6 = d$};
+    \node at (0.5,-1.5) {(a) colinear: only $\theta_6$ moves};
+  \end{scope}
+  % (b) angled
+  \begin{scope}[xshift=7.2cm]
+    \draw[line width=2.4pt, line cap=round] (-1.6,-0.9) -- (0,0);
+    \filldraw[fill=white, thick] (0,0) circle (4pt);
+    \draw[dashed] (0,0) -- (1.6,0);
+    \node[above] at (1.6,0) {$z_6$};
+    \draw[line width=3.2pt, gray!70!black] (0.25,0) -- (0.9,0);
+    \draw[line width=3.2pt, gray!70!black] (0.9,0) -- (1.55,-0.75);
+    \draw[line width=1.2pt] (1.55,-0.75) -- (2.0,-1.27);
+    \fill (2.0,-1.27) circle (1.5pt);
+    \draw[dashed] (0.6,0.4) -- (2.5,-1.8);
+    \node[right] at (2.5,-1.8) {$d$};
+    \draw[->, thick, red!70!black] (1.55,-0.1) arc[start angle=60, end angle=380, x radius=0.35, y radius=0.2];
+    \node[red!70!black] at (2.15,-0.05) {$\rho$};
+    \node[below left] at (2.0,-1.3) {tip};
+    \node at (0.5,-2.2) {(b) angled: rolling about $d$ moves the wrist};
+  \end{scope}
+\end{tikzpicture}
+\caption{(a) With the drill along $z_6$, a roll about the drill axis is a turn of joint 6 alone.
+(b) With an angled drill, a roll about $d$ swings the wrist around the drill axis, and joints
+1--5 must move to follow it.}
+\label{fig:drills}
+\end{figure}
+
+%---------------------------------------------------------------------------
+\section{Formulation as $n = 6$, $m = 5$}
+\label{sec:formulation}
+
+Both cases are redundant by one against the task, and the framework of~\cite{smc} handles them
+directly, with two additions.
+
+\paragraph{The task declares $m$.}  In~\cite{smc}, $m$ is the generic rank of the full
+$6\times n$ Jacobian, a property of the arm alone; for a 6-DOF arm it is 6.  Nothing in a DH table
+says the tool spins.  The drilling task is what removes a dimension, so it must be declared: a
+selection $S \in \R^{5\times 6}$ that drops the roll row of the Jacobian written in the tool
+frame (roll is a rotation about the drill axis, so it is a tool-frame quantity).  Then
+\[
+  m = \operatorname{rank}(S\,J) = 5, \qquad k_r = n - m = 1 .
+\]
+This is the idea behind IKFast's declared task types~\cite{diankov10}.  Everything downstream
+(admissibility, the choice of free variable, the closed form, the merit) is still computed from
+the arm.
+
+\paragraph{The roll becomes an unknown.}  The target is not fully known: the $x$ and $y$ columns of
+$T(\rho)$ depend on $\rho$.  IKBT derives its equations from the whole matrix equation, including
+the splits $({}^0T_i)^{-1}\, T_d\, ({}^jT_6)^{-1} = {}^iT_j$ that multiply the target on the right
+and so mix its columns, which is why simply discarding the roll-dependent elements does not work.
+Instead, carry $\rho$ as a seventh unknown:
+\begin{equation}
+  \FK(\theta_1,\dots,\theta_6) = T_0\, R_z(\rho) .
+  \label{eq:augmented}
+\end{equation}
+This is 6 independent equations in 7 unknowns, redundant by one, just as $m = 5$, $n = 6$ is.
+Differentiating, with the Jacobian's linear rows referred to the drill tip,
+\[
+  J\,\dot q - t_\rho\,\dot\rho = 0, \qquad
+  t_\rho = \begin{bmatrix} 0 \\ d \end{bmatrix},
+\]
+since rolling about the drill axis turns the tool about $d$ without moving the tip.  The augmented
+Jacobian $[\,J \;\; -t_\rho\,]$ is $6\times 7$ with generic rank 6.
+
+\paragraph{Any admissible member of $\{\theta_1,\dots,\theta_6,\rho\}$ can be the free variable.}
+\begin{itemize}
+\item \textbf{$\psi = \rho$.}  The remaining unknowns are $\theta_1,\dots,\theta_6$, and the
+      remaining system is exactly the arm's ordinary 6-DOF IK.  Its inverse map is
+      \[
+        q_b(\rho) = \mathrm{ikin}_b\bigl(T_0\, R_z(\rho)\bigr),
+      \]
+      so this chart costs no new symbolic solve.  It is a coordinate taken from the task, like the
+      arm angle, rather than a joint chart.  Branch $b$'s domain is where $\mathrm{ikin}_b$ stays
+      real.  The chart is singular where $dq/d\rho = J^{-1} t_\rho$ blows up, which is where the
+      full $6\times 6$ Jacobian is singular.  That need not be a singularity of the task: $S J$ can
+      keep rank 5 while $J$ loses rank 6.  Those points are this chart's chart singularities, in
+      the sense of~\cite[§2]{smc}.
+\item \textbf{$\psi = \theta_k$, a joint.}  A joint chart: declare $\theta_k$ known and solve the
+      other five joints together with $\rho$ symbolically, as in~\cite[§2--3]{smc}.
+\end{itemize}
+
+\paragraph{Admissibility finds the colinear case by itself.}  When the drill is along $z_6$ and
+the tip lies on that axis, joint 6's column of $J$ is
+$[\,z_6 \times (p_{\mathrm{tip}} - o_6) ;\; z_6\,] = [\,0 ;\; d\,] = t_\rho$, so the augmented
+Jacobian has two parallel columns.  Freeing $\theta_6$ or $\rho$ leaves a full-rank $\Js$, so both
+are admissible.  Freeing any other joint leaves both parallel columns in $\Js$, which is then
+singular, so it is rejected.  The rank test of~\cite[§3]{smc} discovers without being told that the
+drill spin is the only freedom, and Section~\ref{sec:colinear} follows.
+
+\begin{remark}
+The general pattern is: a task that leaves some coordinates of the end-effector-pose unspecified
+appends those coordinates to the target as extra unknowns, and declares them.  Nothing else in the
+method changes.  The redundancy is then $k_r = n - m$ with $m = \operatorname{rank}(S J)$, and
+both kinds of chart are available: joint charts, and charts in the unspecified task coordinates,
+which reuse an existing non-redundant closed form when the arm has one.
+\end{remark}
+
+%---------------------------------------------------------------------------
+\section{Questions for reviewers}
+
+\begin{enumerate}
+\item Is the roll chart, which uses an arm's non-redundant closed-form IK parameterized by the
+      task coordinates the task leaves free, established under another name?
+\item For a task chart, the chart singularities are the singularities of the full arm that are not
+      singularities of the task.  Is there a standard treatment of choosing between a task chart
+      and a joint chart on that basis?
+\item Should the task selection $S$ be restricted to a few standard types (as IKFast does), or
+      left general (any subset of tool-frame rows)?
+\end{enumerate}
+
+%---------------------------------------------------------------------------
+\begin{thebibliography}{9}
+
+\bibitem{smc}
+B.~Hannaford, ``Coordinates on the self-motion manifold: joint charts, the pseudoinverse, and
+where a merit is maximized,'' draft note, November 2026 (\texttt{IKdocs/self\_motion\_coordinates.tex}).
+
+\bibitem{diankov10}
+R.~Diankov, \emph{Automated Construction of Robotic Manipulation Programs}, Ph.D.\ thesis,
+Carnegie Mellon University, Tech.\ Rep.\ CMU-RI-TR-10-29, 2010.
+
+\bibitem{kreutz92}
+K.~Kreutz-Delgado, M.~Long, and H.~Seraji, ``Kinematic analysis of 7-DOF manipulators,''
+\emph{Int.\ J.\ Robotics Research}, 11(5):469--481, 1992.
+
+\bibitem{shimizu08}
+M.~Shimizu, H.~Kakuya, W.-K.~Yoon, K.~Kitagaki, and K.~Kosuge, ``Analytical inverse kinematic
+computation for 7-DOF redundant manipulators with joint limits and its application to redundancy
+resolution,'' \emph{IEEE Trans.\ Robotics}, 24(5):1131--1142, 2008.
+
+\end{thebibliography}
+
+\end{document}

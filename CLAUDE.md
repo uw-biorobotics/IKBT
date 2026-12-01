@@ -290,30 +290,25 @@ FAILing when the list is exhausted — which is what closes the retry loop.  Eac
 solution lists and `R.solveN` behind.
 
 **WHAT COMES OUT IS A CONDITIONAL CLOSED FORM**, exact only where the assumed value is right.  C-Arm solves
-all remaining variables in 33 s with `th_2` assumed known, on the first candidate, with th_2 riding
-through the equations as a parameter (for example: `0 = Px*sin(th_2) - Pz*cos(th_2) + d_1*cos(th_2)` is the one that
-gives `d_1`).  It must
+all remaining variables in ~35 s with `th_6` assumed known, on the first candidate, with th_6 riding
+through the equations as a parameter (e.g. `th_2 = atan2(r_31*s6 + r_32*c6, r_11*s6 + r_12*c6)`).  It must
 never be written out as `IK_equations<Robot>.py`, which means an unconditional IK for that robot —
 `report_gen` refuses on `onevar_source`, the same naming discipline the hybrid branch follows.
  
-**What a one-variable solve delivers**, for e.g. `C-Arm` with `th_2` assumed known:
+**What a one-variable solve delivers**, for e.g. `C-Arm` with `th_6` assumed known:
 
 | file | describes | written by |
 |---|---|---|
 | `LaTex/ik_solution_C-Arm.tex` | the equations **and the assumption** | `output_latex_solution(..., onevar=)` |
 | `CodeGen/Python/IK_onevarC-Arm.py` | the 1-D search — **the entry point** | `output_onevar_python.write_onevar_top()` |
-| `CodeGen/Python/IK_conditionalC-Arm.py` | the closed form, `th_2` an argument | `output_python.output_python_code(..., known=)` |
+| `CodeGen/Python/IK_conditionalC-Arm.py` | the closed form, `th_6` an argument | `output_python.output_python_code(..., known=)` |
 | `CodeGen/Python/FK_numericC-Arm.py` | this arm's FK **and Jacobian** | `output_numeric_common.write_fk_module()` |
 
 `IK_conditional`, never `IK_equations`: that name means an unconditional inverse kinematics for the
-robot, and these equations hold only where the assumed value is right. `ikin_C_Arm_given(T, th_2)`
+robot, and these equations hold only where the assumed value is right. `ikin_C_Arm_given(T, th_6)`
 takes the assumed value as an **argument**, not a module constant — it is not a property of the arm,
-it is what the search sweeps — and returns a **complete** joint vector with `th_2` in its own chain
+it is what the search sweeps — and returns a **complete** joint vector with `th_6` in its own chain
 position, so it can go straight into FK. There is no C++ yet, for the same reason as the hybrid path.
-
-`write_fk_module` and the emitted pose-error code moved to `ikbtfunctions/output_numeric_common.py`.
-They were in `output_hybrid_python.py`, and this branch is not hybrid; that module re-exports them,
-so every existing caller still works.
 
 **The search** (`SEARCH_CORE` in `output_onevar_python.py`, emitted verbatim — a generated module
 stands on numpy alone). Sampling is a **uniform grid**. **One error curve per solution branch** — the
@@ -339,18 +334,17 @@ three mechanisms — one general and two targeted at *where* narrow features act
   A basin can be narrower than any affordable grid, and when it is, it is pressed against the edge of
   the branch's domain — because that edge is where the closed form's denominators vanish and its
   arcsines leave range, so it is where the joint values, and the pose error built from them, move
-  fastest. C-Arm's `d_1` goes as `1/cos(th_2)`, and it has poses whose third and fourth solutions sit
-  within **1e-3 of `th_2 = ±π/2`** in a spike of slope 1000. Approaching from inside, the curve
-  *rises* first, so the nearest sample is a local **maximum** and the ordinary scan never brackets it
-  at any resolution; a uniform grid would need ~6000 points, and the twin hunt cannot see it because
-  it is nowhere near a root that was found. So: bisect every finite/infinite transition down to the
+  fastest. With `th_2` assumed, C-Arm's `d_1` went as `1/cos(th_2)`, with roots within **1e-3 of the
+  edge `th_2 = ±π/2`** in a spike of slope 1000. Approaching from inside, the curve *rises* first, so
+  the nearest sample is a local **maximum** that no scan brackets at any resolution (a uniform grid
+  would need ~6000 points), and the twin hunt cannot see it. So: bisect every finite/infinite transition down to the
   edge, then walk back inward in **halving steps**. A geometric ladder resolves a feature at any scale
   for the price of its logarithm — 40 samples reach 1e-12 of the edge.
 
 A returned solution carries the resolution it settled at in its `n_samples` field; reaching
 `MAX_SAMPLES` means the answer was still changing, and says so.
 
-Measured on C-Arm over 160 random reachable poses (three seeds), against an independent multistart
+Measured on C-Arm with `th_2` assumed (not yet with `th_6`: Still open, 2), over 160 random reachable poses (three seeds), against an independent multistart
 least-squares enumeration of the true arm's FK: **888 of 888 true solutions found, none spurious**,
 worst round-trip pose error 2.4e-12, at 0.14 s per pose.
 The count per pose is legitimately 4 **or** 8 — real branches go complex as the pose moves, and that
@@ -637,7 +631,14 @@ Please keep commit messages to 5 lines or less.
    in python and gives `inf` in C++, and it is an OPERATOR, so the `acos_dc` treatment does not
    reach it. The one-variable search already catches it (`branches_at_*` swallows the
    exception and reads the value as "no solution here"), so what is exposed is the
-   unconditional `ikin_*()`. Not yet seen to bite. 
+   unconditional `ikin_*()`. Not yet seen to bite.
+2. **A pole is not a domain edge.** With `th_6` assumed, C-Arm's `1/cos(th_2)` is a pole in `th_6`, finite
+   at every sample, so `_hunt_edges` never fires: the search misses q in 13 of 25 poses with `th_2` within
+   1e-3 of ±π/2 (1 of 25 within 0.1; closed form exact; 2026-11-21). The arm is not singular there
+   (cond(J) 18). Planned fix: find-then-polish, `IKdocs/redundancy_design.md` §4.6, phase P1s.
+3. **Degenerate cases (Diankov's term) give WRONG postures.** Puma, KR16, Khat6DOF, KawasakiRS007L and
+   Srisuan11 read th_6 from r31, r32 only: with the tool exactly straight down, atan2(0,0) makes every
+   returned posture wrong (1600/1600 on Puma; right after a 1e-9 tilt; cond(J) ~12). Plan: `IKdocs/degeneracy_fix_plan.md`.
 
  
 
