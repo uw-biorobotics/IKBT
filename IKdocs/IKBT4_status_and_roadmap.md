@@ -53,9 +53,20 @@ alphN-1,       aN-1,        dN,       \theta_N
  90             a4          d5      th5
 -90             a5           0      th6
  90             a6           0      th7
-}
+ 
+ 
+ Also, a 4 link planar robot e.g.:
+ 
+alphN-1,       aN-1,        dN,       \theta_N 
+0              l1,          0,         th1
+0              l2,          0,         th2
+0              l3,          0,         th3
+0              l4,          0,         th4
+0               0,          0,          0
+0               0,          0,          0
+ }
 
-1. **v3.0.1, degenerate cases** (`degeneracy_fix_plan.md`, D0–D4). Every row `ikin` returns is
+1. **v3.0.1, degenerate cases** (`degeneracy_fix_plan.md`, D0–D4). {BH: see BH comments in degeneracy_fix_plan.md. Read and fix these first before continuing here. } Every row `ikin` returns is
    checked by FK, and repaired by perturb-and-polish. It goes on `release-3.0` and merges forward.
    It comes first because it fixes wrong answers users get today, and because 4.0's search reuses
    the same polish.
@@ -66,7 +77,12 @@ alphN-1,       aN-1,        dN,       \theta_N
    - Test arms: Planar4R and Planar6R.
 
    P0 is useful on its own: a mistaken DH table gets a plain explanation instead of minutes of
-   futile search.
+   futile search. {BH: don't understand this point.}
+   
+  2a.  
+    {BH: additional objective below to enrich the output of IK for all modes}
+   - Change IK return values in general to be a list of dictionaries.  One dict for each joint-solution-vector.
+   
 3. **Chart singularities** (P1s). The catalog of degenerate forms, the joint-space classifier, and
    find-then-polish in the one-variable search. This closes the near-pole gap. It shares its code
    with step 1.

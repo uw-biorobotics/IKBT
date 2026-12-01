@@ -10,7 +10,8 @@ m is the dimension of the arm's manipulator subspace: the **generic rank** of it
 singularities). The arm is redundant when **n > m**, with degree of redundancy **kr = n − m**.
 "n > 6" is only the special case m = 6. A planar 4R arm (n = 4, m = 3) is redundant by one,
 exactly like a 7-joint spatial arm; a planar arm with 6 parallel axes (n = 6, m = 3) is redundant
-by three. Measured 2026-10-31: m = n for all 32 robots in `ROBOT_LIST`.
+by three. Measured 2026-10-31: m = n for all 32 robots in `ROBOT_LIST`. {BH: DH params for two new
+test cases are given in IKBT4_status_and_roadmap.md.}
 
 **One rule makes every formula below hold for any n > m.** Replace J by **J_m**, J restricted to
 its m-dimensional row space: m independent rows of J, or `U_m^T J` from the SVD `J = U S V^T`.
@@ -27,25 +28,19 @@ there combines the two questions.
 **Summary.** This is feasible for 7-joint arms, and most of the machinery exists. The one-variable
 branch already produces the symbolic partial IK. Once that exists, an exact null-space basis comes
 from the Jacobian with no symbolic pseudoinverse. Planned deliverables: ∂q/∂ψ, with condition-number
-guards, plus two standard cost functions for choosing ψ.
+guards, plus two standard cost functions for choosing ψ. {BH: is it also feasible for 8dof etc?}
 
 ## 1. The one-variable branch is the partial solution
 
 With n joints the redundancy is kr = n − m (§0). Every reachable end-effector-pose T is
 reached by a kr-dimensional family of joint-poses, the **self-motion manifold**. For kr = 1 it is a curve in joint
-space: the elbow swinging while the hand stays still. `onevar_ik` declares one unknown known and
+space: e.g. the elbow swinging while the hand stays still. `onevar_ik` declares one unknown known and
 solves the rest symbolically, which on a 7-joint arm gives
 
     q(ψ) = (ψ, f_b(T, ψ)),   b = branch index,  ψ = the kr free joints, declared known
 
 This is a closed-form description of the self-motion manifold. It is the joint-angle version of the
-SRS "arm angle" (Kreutz-Delgado; Shimizu) and of the analytical Panda IK that uses q7.
-
-| | C-Arm (6 joints, not symbolically solvable) | redundant (n > m) |
-|---|---|---|
-| ψ | an unknown with a true value | a free choice |
-| valid ψ | only the zeros of the error curve | every ψ in the branch's domain |
-| 1-D search | find the roots | find the feasible intervals, then optimize a cost (§6) |
+SRS "arm angle" (Kreutz-Delgado; Shimizu) and of the analytical Panda IK that uses q7. 
 
 The search over ψ is not `SEARCH_CORE`: there are no roots to find, only the pieces where each
 branch exists and a merit to maximize over them (`IKdocs/redundancy_design.md` §4.3).
@@ -84,7 +79,7 @@ self-motion curve by the value of joint p (ψ = q_p) is a chart.
 The unit circle shows how a chart fails. With x as the coordinate, y = ±√(1 − x²). The two signs are
 two branches, like the b in f_b. At x = ±1 the circle turns back in x, so dy/dx → ∞ and the
 branches merge. **The circle is smooth there; only the coordinate x has failed.** Near x = ±1 you
-switch to y, a second chart. A set of charts covering everything is an atlas.
+switch to y, a second chart. A set of charts covering everything is an **atlas**.
 
 On the arm, where joint p reaches an extreme along the self-motion curve, the tangent has no q_p
 component. At that joint-pose ∂q/∂ψ → ∞, two branches merge, and det(J_s) = 0, while J still has
@@ -130,7 +125,7 @@ be either filled or removed, so limits live in one place. Implementation is defe
 
 ## 6. Cost functions for choosing ψ
 
-There are two standard ones: joint-limit avoidance and manipulability. Both are written as
+There are two standard cost functions: joint-limit avoidance and manipulability. Both are written as
 **merits** (higher is better).
 
 ### 6.1 Joint-limit merit: flat in the middle, smooth falloff at the ends
@@ -197,7 +192,7 @@ and expanded J⁺ does not. **Unmeasured** (§10).
 | 4 | Structured symbolic J⁺ (projector × G) | 1 | factored J⁺ | Only if rate-level control is the goal. |
 | 5 | Extended Jacobian (Baillieul) | ≥1 | square inverse | Equivalent to #1 at rate level; has algorithmic singularities. |
 | 6 | Numeric SVD J⁺ + projection via `jacobian()` | any | J only | Baseline. Small addition to `ikbt_dls.h`. Test oracle for #3 and #4. Truncate the SVD at rank m. |
-| 7 | Declare kr joints known | ≥2 | as #1 | C(n,kr) candidates and a kr-D search. The grid ladder does not scale, but no root-finding is needed. |
+| 7 | Declare kr joints known | ≥2 | as #1 | C(n,kr) candidates and a kr-D search. The grid ladder does not scale, but no root-finding is needed. | {BH: what is a "grid-ladder" (define prior to use)}
 
 ## 9. Risks and blockers
 
@@ -209,7 +204,9 @@ and expanded J⁺ does not. **Unmeasured** (§10).
   `w_00..w_66` and a 6×6 `jnum`. `ik_classes.py` builds symbols only up to `th_6`, and sum-of-angles
   stops at `th_456`. `Panda` in `ik_robots.py` is the real Panda with joint 7 removed. Supporting 7+
   rows is mechanical, but it blocks only n > 6: redundant arms with n ≤ 6 (§0) fit the existing
-  machinery.
+  machinery.  {BH: let's fix the original code so that 6 rows are no longer hard coded.  Smaller 
+  robots can have < 6 rows.  Redundant arms can have >6 rows.   Small robots can still use all-zero 
+  rows if desired (for backwards compatibility)}.
 - **Testing carries over.** Soundness: FK(q(ψ)) = T for every sampled ψ. Completeness: ψ = q*_p
   reproduces a known q* on some branch. ∂q/∂ψ: J·(∂q/∂ψ) = 0, and it agrees with a finite difference
   of q(ψ) and with the numeric SVD null space (compared by angle). All fit
@@ -222,6 +219,9 @@ and expanded J⁺ does not. **Unmeasured** (§10).
    exercises the m < 6 path (§0): closest solution, then self-motion.
 1. Extend DH/FK/Jacobian to n rows, and add an unmodified 7-joint Panda.
 2. Run onevar on it unchanged. Record which joint it picks and how large the closed forms are.
+{BH: I'd like to avoid special treatment of n=7.  Can we make a general method for n>6? Maybe 
+we keep one-var as the first fallback to failed symbolic solves, but then a general method for 
+n>6}
 3. Compute the seven 6×6 minors of the symbolic Jacobian in frame 3 vs. frame 6 and record
    `count_ops`. This decides whether #3 and #4 are practical.
 4. Add `dq_dpsi` and `cond` (§4). Both need only `jacobian()`, not a symbolic solve, so they can be
