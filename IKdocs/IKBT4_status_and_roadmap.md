@@ -12,7 +12,9 @@ id, never by release.
 
 | id | stage | delivers | release | design doc |
 |---|---|---|---|---|
-| **S0** | Redundant test arms | Planar4R, Planar5R, RR7, Panda7, RailPanda8 in `ik_robots.py`, in `REDUNDANT_TEST_LIST` | — | below |
+| **S0** | Robot models and test arms | | — | below |
+| S0a | … robot models | every robot as `Robot_Models/<name>.json`, a validating loader behind `robot_params()` that stops on an invalid file, did-you-mean for a mistyped name | | `redundancy_design.md` §5.6 |
+| S0b | … test arms | Planar4R, Planar5R, RR7, Panda7, RailPanda8 as JSON, marked `redundant_test` | | below |
 | **S1** | Degenerate cases | the three IK modes, the *Degenerate conditions* report section, `cond_<R>` | **v3.0.1** | `degeneracy_fix_plan.md` |
 | S1a | … harness | degenerate-target test option; tolerances; the n < 6 residuals | | §4, §6 |
 | S1b | … python | `IK_checked<R>.py`, `watch_<R>`, `cond_<R>`, the *Degenerate conditions* and *Calling the IK* report sections, the key table, NaN-in-place `ikin_<R>` | | §3 |
@@ -30,7 +32,7 @@ id, never by release.
 | **S7** | C++ for redundant arms | `ikbt_redundant.h`, `output_cpp_redundant.py`, `--redundant` | 4.0 | `redundancy_design.md` §5.9 |
 | **S8** | Release | docs, the full baseline, tag v4.0 | **v4.0** | |
 
-Dependencies: S2 needs S1, which defines the solution dict; S3a and S3b need only the S0 arms;
+Dependencies: S0b needs S0a; S2 needs S1, which defines the solution dict; S3a and S3b need only the S0 arms;
 S3c is independent; S4 reuses S1's watch values and polish; S5 needs S2 and S3a–S3c; S6 and S7
 need S5.
 
@@ -44,7 +46,7 @@ each in its own commit with its own diff:
   answers.
 - **S4**: the one-variable search gains find-then-polish, so it can find more roots, and a robot
   given a symbolic special-case branch gains branches.
-- **S5, S6**: each test arm moves from `REDUNDANT_TEST_LIST` into `ROBOT_LIST` in the stage that
+- **S5, S6**: each test arm's `sweep` changes from `redundant_test` to `full` in the stage that
   solves it (Planar4R and Planar5R in S5; RR7, Panda7 and RailPanda8 in S6), adding entries to the
   record without changing the existing ones.
 
@@ -90,12 +92,26 @@ every piece.
 
 ## The stages in more detail
 
-The order is: set up the redundant test arms, fix what 3.0 gets wrong, build the parts that need no
+The order is: move the robots into data files and add the redundant test arms, fix what 3.0 gets wrong, build the parts that need no
 symbolic work, then the solver.
 
-**S0. Redundant test arms.** Written before any feature, so every later stage is tested on them from
-the start. All are kept out of `ROBOT_LIST` (in a separate `REDUNDANT_TEST_LIST`) until the tree can
-solve them, so `--full` does not change.
+**S0a. Robot models as data** (`redundancy_design.md` §5.6). Every robot in `ik_robots.py` moves to
+its own `Robot_Models/<name>.json`, converted by a one-time script, and `robot_params(name)` reads
+it, with the same signature and return value. A pure refactor: for every robot the old and new
+`robot_params()` return identical matrices, lists and dicts, so the FK pickles stay valid and
+`--full --diff` is clean. The loader validates each file, and **an invalid file stops the run**
+with a diagnostic that names the file, the field and the fix. Two current robots fail it:
+27W_5p3 (its DH uses `l_3`, which is in neither `params` nor `pvals`; `params` lists an unused
+`l_1` instead) and Sims11 (seven `vv` entries for six DH rows). 27W_5p3 is converted as it is
+and left for a user who needs it to fix; it is in no test and not in the baseline record. Sims11
+is in both (`dh_analysis` `test_dhF_no_triple_robots`, and `--full`), so S0a fixes it by dropping
+the unread seventh `vv` entry, which changes nothing it produces. A mistyped name prints the
+closest robot names.
+
+**S0b. Redundant test arms.** Written before any feature, so every later stage is tested on them
+from the start, and written as JSON from the start. All are marked `"sweep": "redundant_test"`,
+which keeps them out of the `--full` sweep until the tree can solve them, so `--full` does not
+change.
 
    - **Planar4R**: four parallel revolute axes, n = 4, **m = 3**, kr = 1. Three values, x, y and the
      rotation about z, define its end-effector-pose. DH, in IKBT's convention
@@ -177,7 +193,7 @@ solve them, so `--full` does not change.
    Planar4R and Planar5R fit IKBT's present 6-row kinematics (spare rows are fixed, as for the 18
    current robots with fewer than 6 joints), so S5 solves them. The arms with n > 6 wait for S6.
 
-   Once Planar4R is in `ik_robots.py`, run today's tree on it and record what it does
+   Once Planar4R exists, run today's tree on it and record what it does
    (`redundancy_design.md` §7, item 0). If the one-variable branch returns "roots" of an error
    curve that is zero everywhere, that is a 3.0 bug, and its one-line guard can ship in S1.
 

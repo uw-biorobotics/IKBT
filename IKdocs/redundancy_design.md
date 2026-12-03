@@ -113,8 +113,8 @@ python3 ikSolver.py Planar5R            # n=5, m=3, kr=2
 python3 ikSolver.py RR7                 # n=7, m=6, kr=1 (needs the n-row work, §5.8)
 ```
 
-To add a robot, the user still edits only `ik_robots.py`. An optional joint-limit table can come
-with it (§5.6). Without one, ψ is chosen by manipulability alone.
+To add a robot, the user adds one file, `Robot_Models/<name>.json` (§5.6). An optional joint-limit
+table can come with it. Without one, ψ is chosen by manipulability alone.
 
 ### 2.2 The user must be told, plainly
 
@@ -134,7 +134,7 @@ puts two joints on the same axis. So the first thing the tree does is check (§3
      the other 3 in closed form, and choose the free joint for you.
 
      If you did not intend a redundant arm, check the DH table in
-     ik_robots.py.
+     Robot_Models/Planar4R.json.
 ```
 
 The middle line names the **likely cause** when the DH table shows one:
@@ -527,10 +527,73 @@ known=)` takes a list. With one symbol it writes today's file, plus `watch_<R>_g
 `SEARCH_CORE` gains the locate-seed-polish pass and is emitted with `REFINE_CORE`, so the
 one-variable output changes on purpose.
 
-### 5.6 Changed: `ik_robots.py`
+### 5.6 Robot models: `Robot_Models/<name>.json` (stage S0)
 
-`joint_limits(name) -> (n×2 array) | None` is a separate function, so `robot_params()`'s five-element
-return value does not change. `mechanism.jlims` is filled from it or deleted. New test robots:
+**One file per robot**, named for the robot, in `Robot_Models/` at the repo root (source, like
+`LaTex_src/`). `ik_robots.py` keeps `robot_params(name)`, with the same signature and five-element
+return value, and reads the file; every caller is unchanged. What stays in code: the `_HT`
+hybrid-test alias, `number_unknowns()`, and the hybrid path's derived arms, which
+`install_simplified` builds in memory.
+
+```json
+{
+  "name": "Puma",
+  "source": "Craig, Introduction to Robotics",
+  "notes": "Used by ikbtleaves.updateL.TestSolver007: edits may break it.",
+  "sweep": "full",
+  "dh": [["0",     "0",   "d_1", "th_1"],
+         ["-pi/2", "0",   "0",   "th_2"],
+         ...],
+  "vv": [1, 1, 1, 1, 1, 1],
+  "unknowns": ["th_1", "th_2", "th_3", "th_4", "th_5", "th_6"],
+  "params": ["d_1", "a_2", "a_3", "d_3", "d_4"],
+  "pvals": {"d_1": 0.6, "a_2": 0.432, "a_3": 0.0203, "d_3": 0.1245, "d_4": 0.432},
+  "joint_limits": null
+}
+```
+
+- **DH cells are strings**, parsed by `sp.sympify` in a fixed namespace (`pi` and the file's own
+  symbols), never `eval`: cells such as `pi/2 + B` (Wrist) and `-l_3` are expressions. A `pvals`
+  entry is a number, or a string such as `"pi*75/180"` evaluated to a float. The table has as
+  many rows as the arm needs, which is what S6 builds on; until S6 the loader pads to six rows.
+- **`source` and `notes`** carry what the Python comments carried (provenance, issue numbers,
+  warnings), since JSON has no comments.
+- **`sweep`** is `full`, `excluded` or `redundant_test`, replacing `ROBOT_LIST`,
+  `EXCLUDED_FROM_SWEEP` and the planned `REDUNDANT_TEST_LIST`. `ROBOT_LIST` stays as a name,
+  computed in `ik_robots.py` from the files with `"sweep": "full"`, so `robot_baseline`,
+  `numerical_closed_loop_sol_check` and `axis_triple_check` are unchanged. Its order becomes name
+  order; S0a confirms that `--full --diff` compares the record robot by robot, not line by line.
+- **`joint_limits`** is an n×2 list or `null`. `mechanism.jlims` is filled from it or deleted.
+- **The loader validates, and an invalid file stops the run.** `robot_params()` prints every
+  problem it finds in the file, not only the first, each with the file, the field and what to
+  change, before any FK work. It does so by raising one exception type (`RobotModelError`), not
+  by `quit()`: `ikSolver.py` and `fkOnly.py` print it and exit with status 1, and a sweep records
+  that robot as invalid and goes on to the next. Invalid means the robot cannot be built as
+  written:
+  - the file is not JSON, or a required field (`dh`, `vv`, `unknowns`, `params`, `pvals`) is
+    missing;
+  - a DH cell does not parse, or a row does not have four cells;
+  - `vv` does not have one entry per DH row;
+  - a DH symbol is neither an unknown nor in `params`;
+  - an unknown appears in no DH cell;
+  - `name` differs from the file name.
+
+  A parameter listed but used nowhere, or with no `pvals` entry, is legal today (code generation
+  emits `XXXXX` for the second, on purpose) and stays a printed note, not a stop. Two current
+  robots are invalid by these rules (roadmap, S0a): Sims11, which S0a fixes by dropping its
+  unread seventh `vv` entry, and 27W_5p3, converted as it is for a user who needs it to fix.
+- **A mistyped name** prints the closest names (`difflib.get_close_matches`, standard library;
+  a different case alone, `puma`, is matched too). This is in `robot_params()`, so every script
+  that takes a robot name gets it.
+
+S0a converts every robot with a one-time script, and its test is exact equality: for every robot,
+the old and the new `robot_params()` return the same sympy matrices, lists and dicts, so the FK
+pickles stay valid (`dh_tables_match()`) and `--full --diff` is clean. Equality is checked against
+the parsed file before validation, so it covers 27W_5p3 too, and Sims11's `vv` differs only by
+the dropped entry. The script then retires
+the definition blocks in `ik_robots.py`.
+
+New test robots (S0b):
 
 - **Planar4R** (kr = 1): the test arm of every stage from S3a.
 - **Planar5R** (n = 5, m = 3, kr = 2): exercises kr = 2, the grid flood-fill of §4.3, in S5.
@@ -539,8 +602,8 @@ return value does not change. `mechanism.jlims` is filled from it or deleted. Ne
   in S6; their ranks and banners from S3a. DH tables and
   values are in the roadmap, stage S0. A Kinova Gen3 can follow (its datasheet is in `IKdocs/`).
 
-Planar4R, Planar5R, RR7, Panda7 and RailPanda8 go in `ik_robots.py` first (stage S0), listed in a separate
-`REDUNDANT_TEST_LIST` and kept out of `ROBOT_LIST` until the tree solves them.
+Planar4R, Planar5R, RR7, Panda7 and RailPanda8 are added in S0b, marked `"sweep": "redundant_test"`
+until the tree solves them.
 
 ### 5.7 Changed: `output_latex.py`
 
@@ -589,7 +652,7 @@ owns the numbering. This design is built in:
 
 | stage | delivers, from this document |
 |---|---|
-| **S0** | Planar4R, Planar5R, RR7, Panda7, RailPanda8 in `ik_robots.py` (§5.6) |
+| **S0** | S0a: every robot as `Robot_Models/<name>.json`, the validating loader, did-you-mean; S0b: Planar4R, Planar5R, RR7, Panda7, RailPanda8 (§5.6) |
 | **S3a** rank gate | `subspace.py`, `subspace_rank` and the banner, `is_square` / `is_redundant`, `load_kinematics` moved into the tree, `numeric_only` stub (§3, §5.1, §5.3). Until S5 the given slot holds today's `onevar_branch` behind `is_square`, so a redundant arm reaches the `numeric_only` stub and its message |
 | **S3b** null space | `nullspace.py`, validated on the planar arms (§4.4, §5.2) |
 | **S3c** closest | `L_reach`, DLS metric and `stationary`, `closest_<R>`, the real-part seed measurement; **declared baseline move** (§1.1, §4.5, §5.4) |
