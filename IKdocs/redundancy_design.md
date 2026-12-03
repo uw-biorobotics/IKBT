@@ -96,7 +96,7 @@ the move to `L_reach` (§5.4). Measured again 2026-11-19, from the DH tables alo
 has n > 6, and **none has m < n**, so there is no m < n < 6 arm today. The rank gate therefore sends
 every one of them down today's route. `robot_baseline --full --diff` is how to confirm it.
 
-Out of scope for 4.0: arm-angle charts (feasibility §8 #2), symbolic null vectors and structured
+Out of scope for 4.0: kr ≥ 3 (§4.3), arm-angle charts (feasibility §8 #2), symbolic null vectors and structured
 J⁺ (#3, #4), p = kr + 1 given joints (§3.4), explicitly merging pieces into components (§2.3),
 and joint limits as **hard** constraints. Joint limits are **in scope as
 a merit maximized over the self-motion** (§4.4). They take part in choosing ψ, but a solution is
@@ -110,7 +110,6 @@ vectors afterwards, as the one-variable path already does.
 ```bash
 python3 ikSolver.py Planar4R            # n=4, m=3, kr=1
 python3 ikSolver.py Planar5R            # n=5, m=3, kr=2
-python3 ikSolver.py Planar6R            # n=6, m=3, kr=3
 python3 ikSolver.py RR7                 # n=7, m=6, kr=1 (needs the n-row work, §5.8)
 ```
 
@@ -350,7 +349,7 @@ Take the maximum over 3–4 draws. An α that is not a multiple of π/2 needs hi
 
 For each candidate set of free joints: the rank of J with those columns removed, at the same
 sample points. Removing columns is free, since nothing has to be resampled. C(n, kr) sets: 7 for
-RR7, 10 for Planar5R, 20 for Planar6R.
+RR7, 10 for Planar5R.
 
 ### 4.3 Choosing a point on the self-motion manifold: one method for every kr
 
@@ -370,7 +369,8 @@ every piece, and seeds that satisfy FK exactly. **A chart-free polish gives the 
 unaffected by det(J_s) = 0. There are **no roots to find**, which is what made the one-variable
 search hard. Every feasible ψ is an exact solution.
 
-1. **Sample ψ:** a uniform grid in kr dimensions for kr ≤ 2, random points beyond. At each sample,
+1. **Sample ψ:** a uniform grid in kr dimensions for kr ≤ 2, random points beyond (kr ≥ 3 is after
+   4.0; until then such an arm gets `numeric_only`). At each sample,
    `ikin_given` gives every branch. A NaN joint-solution-vector means the branch does not exist there.
 2. **Pieces:** group each branch's feasible samples into connected runs. For kr = 1 these are
    intervals; for kr = 2, grid flood-fill. For kr ≥ 3 a whole branch counts as one piece. A run
@@ -534,13 +534,12 @@ return value does not change. `mechanism.jlims` is filled from it or deleted. Ne
 
 - **Planar4R** (kr = 1): the test arm of every stage from S3a.
 - **Planar5R** (n = 5, m = 3, kr = 2): exercises kr = 2, the grid flood-fill of §4.3, in S5.
-- **Planar6R** (n = 6, m = 3, kr = 3): exercises kr ≥ 3 and the random-sample search.
 - **RR7**, the 7-joint anthropomorphic arm of Kreutz-Delgado et al. (1990), and **Panda7**, the
   Franka Panda with all 7 joints, and **RailPanda8** (Panda7 on a linear rail, n = 8, kr = 2), solved
   in S6; their ranks and banners from S3a. DH tables and
   values are in the roadmap, stage S0. A Kinova Gen3 can follow (its datasheet is in `IKdocs/`).
 
-Planar4R, Planar5R, Planar6R, RR7, Panda7 and RailPanda8 go in `ik_robots.py` first (stage S0), listed in a separate
+Planar4R, Planar5R, RR7, Panda7 and RailPanda8 go in `ik_robots.py` first (stage S0), listed in a separate
 `REDUNDANT_TEST_LIST` and kept out of `ROBOT_LIST` until the tree solves them.
 
 ### 5.7 Changed: `output_latex.py`
@@ -590,7 +589,7 @@ owns the numbering. This design is built in:
 
 | stage | delivers, from this document |
 |---|---|
-| **S0** | Planar4R, Planar5R, Planar6R, RR7, Panda7, RailPanda8 in `ik_robots.py` (§5.6) |
+| **S0** | Planar4R, Planar5R, RR7, Panda7, RailPanda8 in `ik_robots.py` (§5.6) |
 | **S3a** rank gate | `subspace.py`, `subspace_rank` and the banner, `is_square` / `is_redundant`, `load_kinematics` moved into the tree, `numeric_only` stub (§3, §5.1, §5.3). Until S5 the given slot holds today's `onevar_branch` behind `is_square`, so a redundant arm reaches the `numeric_only` stub and its message |
 | **S3b** null space | `nullspace.py`, validated on the planar arms (§4.4, §5.2) |
 | **S3c** closest | `L_reach`, DLS metric and `stationary`, `closest_<R>`, the real-part seed measurement; **declared baseline move** (§1.1, §4.5, §5.4) |

@@ -12,7 +12,7 @@ id, never by release.
 
 | id | stage | delivers | release | design doc |
 |---|---|---|---|---|
-| **S0** | Redundant test arms | Planar4R, Planar5R, Planar6R, RR7, Panda7, RailPanda8 in `ik_robots.py`, in `REDUNDANT_TEST_LIST` | — | below |
+| **S0** | Redundant test arms | Planar4R, Planar5R, RR7, Panda7, RailPanda8 in `ik_robots.py`, in `REDUNDANT_TEST_LIST` | — | below |
 | **S1** | Degenerate cases | the three IK modes, the *Degenerate conditions* report section, `cond_<R>` | **v3.0.1** | `degeneracy_fix_plan.md` |
 | S1a | … harness | degenerate-target test option; tolerances; the n < 6 residuals | | §4, §6 |
 | S1b | … python | `IK_checked<R>.py`, `watch_<R>`, `cond_<R>`, the *Degenerate conditions* and *Calling the IK* report sections, the key table, NaN-in-place `ikin_<R>` | | §3 |
@@ -25,7 +25,7 @@ id, never by release.
 | S3b | … null space | `nullspace.py`: N, guards, merits | | §4.4, §5.2 |
 | S3c | … closest | `L_reach`, DLS `stationary` stop, `closest_<R>`, the real-part seed measurement; **declared baseline move** | | §1.1, §4.5 |
 | **S4** | Chart singularities | `watch_<R>_given`, locate-seed-polish in the one-variable search, symbolic special-case branches | 4.0 | `redundancy_design.md` §4.6 |
-| **S5** | Redundant solver | the given-variable branch with p free joints, `IK_redundant<R>.py` returning the family dict, `numeric_only` filled in; every redundant arm with n ≤ 6 (Planar4R, Planar5R, Planar6R) solved end to end | 4.0 | `redundancy_design.md` §3.4, §4.3 |
+| **S5** | Redundant solver | the given-variable branch with p free joints, `IK_redundant<R>.py` returning the family dict, `numeric_only` filled in; every redundant arm with n ≤ 6 (Planar4R, Planar5R) solved end to end; kr ≤ 2 | 4.0 | `redundancy_design.md` §3.4, §4.3 |
 | **S6** | More than six joints | kinematics for any number of DH rows n; RR7, Panda7 and RailPanda8 solved end to end | 4.0 | `redundancy_design.md` §5.8 |
 | **S7** | C++ for redundant arms | `ikbt_redundant.h`, `output_cpp_redundant.py`, `--redundant` | 4.0 | `redundancy_design.md` §5.9 |
 | **S8** | Release | docs, the full baseline, tag v4.0 | **v4.0** | |
@@ -45,10 +45,10 @@ each in its own commit with its own diff:
 - **S4**: the one-variable search gains find-then-polish, so it can find more roots, and a robot
   given a symbolic special-case branch gains branches.
 - **S5, S6**: each test arm moves from `REDUNDANT_TEST_LIST` into `ROBOT_LIST` in the stage that
-  solves it (Planar4R, Planar5R and Planar6R in S5; RR7, Panda7 and RailPanda8 in S6), adding entries to the
+  solves it (Planar4R and Planar5R in S5; RR7, Panda7 and RailPanda8 in S6), adding entries to the
   record without changing the existing ones.
 
-After 4.0: p = kr + 1 free joints, the arm-angle chart, merging pieces into components, the
+After 4.0: kr ≥ 3 (random sampling of ψ), p = kr + 1 free joints, the arm-angle chart, merging pieces into components, the
 symbolic null vector.
 
 **Not stages:** the degeneracy plan's three **IK modes** (symbolic, checked, repaired) are the ways
@@ -170,12 +170,12 @@ solve them, so `--full` does not change.
      zero, a spherical shoulder and wrist) would add the easy case, where the arm-angle chart is
      exact.
 
-   Planar6R (n = 6, m = 3, kr = 3) is the test for kr ≥ 3, where the search samples ψ at random
-   instead of on a grid (`redundancy_design.md` §4.3), from S5.
+   No test arm has kr ≥ 3, so 4.0 solves kr ≤ 2 only, and an arm with kr ≥ 3 gets `numeric_only`.
+   When one is needed, a planar 6R (n = 6, m = 3, kr = 3) is the test for the random-sample search
+   of `redundancy_design.md` §4.3.
 
-   Planar4R, Planar5R and Planar6R fit IKBT's present 6-row kinematics (spare rows are fixed, as
-   for the 18 current robots with fewer than 6 joints), so S5 solves them. Planar6R has no spare
-   row, so its tool frame is at joint 6, with no last link length. The arms with n > 6 wait for S6.
+   Planar4R and Planar5R fit IKBT's present 6-row kinematics (spare rows are fixed, as for the 18
+   current robots with fewer than 6 joints), so S5 solves them. The arms with n > 6 wait for S6.
 
    Once Planar4R is in `ik_robots.py`, run today's tree on it and record what it does
    (`redundancy_design.md` §7, item 0). If the one-variable branch returns "roots" of an error
