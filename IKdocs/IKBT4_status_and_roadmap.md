@@ -1,103 +1,244 @@
-# IKBT 4.0: where the planning stands, and the road to code
+# IKBT 4.0: implementation stages, status and roadmap
 
-*2026-11-22, branch `KinRedunancy`.*
+*2026-12-02, branch `KinRedunancy`.*
+
+**This document owns the stage numbers.** Every other planning document refers to a stage by its
+id here (S0 … S8, with sub-stages such as S1b) and points back to this list. An id names a unit of
+implementation work; it says nothing about how the finished code behaves at run time. The
+*release* column says which release ships a stage; when something is built is always said by stage
+id, never by release.
+
+## Implementation stages
+
+| id | stage | delivers | release | design doc |
+|---|---|---|---|---|
+| **S0** | Redundant test arms | Planar4R, Planar5R, Planar6R, RR7, Panda7, RailPanda8 in `ik_robots.py`, in `REDUNDANT_TEST_LIST` | — | below |
+| **S1** | Degenerate cases | the three IK modes, the *Degenerate conditions* report section, `cond_<R>` | **v3.0.1** | `degeneracy_fix_plan.md` |
+| S1a | … harness | degenerate-target test option; tolerances; the n < 6 residuals | | §4, §6 |
+| S1b | … python | `IK_checked<R>.py`, `watch_<R>`, `cond_<R>`, the *Degenerate conditions* and *Calling the IK* report sections, the key table, NaN-in-place `ikin_<R>` | | §3 |
+| S1c | … C++ | the same in `<Robot>.cpp`, `ikbt_checked.h` | | §3.7 |
+| S1d | … docs | CLAUDE.md, USER_MANUAL, CPP_API, TESTING, DEV_NOTES | | |
+| S1e | … release | tag v3.0.1 on `release-3.0`, merge forward | | |
+| **S2** | One return format | the list of joint-solution-vector dicts on the one-variable and hybrid paths | 4.0 | `degeneracy_fix_plan.md` §3.2 |
+| **S3** | Foundations, no symbolic work | | 4.0 | `redundancy_design.md` |
+| S3a | … rank gate | `subspace.py`, `subspace_rank` and the banner, `is_square` / `is_redundant`, `load_kinematics` in the tree, `numeric_only` stub | | §3, §5.1 |
+| S3b | … null space | `nullspace.py`: N, guards, merits | | §4.4, §5.2 |
+| S3c | … closest | `L_reach`, DLS `stationary` stop, `closest_<R>`, the real-part seed measurement; **declared baseline move** | | §1.1, §4.5 |
+| **S4** | Chart singularities | `watch_<R>_given`, locate-seed-polish in the one-variable search, symbolic special-case branches | 4.0 | `redundancy_design.md` §4.6 |
+| **S5** | Redundant solver | the given-variable branch with p free joints, `IK_redundant<R>.py` returning the family dict, `numeric_only` filled in; every redundant arm with n ≤ 6 (Planar4R, Planar5R, Planar6R) solved end to end | 4.0 | `redundancy_design.md` §3.4, §4.3 |
+| **S6** | More than six joints | kinematics for any number of DH rows n; RR7, Panda7 and RailPanda8 solved end to end | 4.0 | `redundancy_design.md` §5.8 |
+| **S7** | C++ for redundant arms | `ikbt_redundant.h`, `output_cpp_redundant.py`, `--redundant` | 4.0 | `redundancy_design.md` §5.9 |
+| **S8** | Release | docs, the full baseline, tag v4.0 | **v4.0** | |
+
+Dependencies: S2 needs S1, which defines the solution dict; S3a and S3b need only the S0 arms;
+S3c is independent; S4 reuses S1's watch values and polish; S5 needs S2 and S3a–S3c; S6 and S7
+need S5.
+
+Every stage ends with `robot_baseline --full --diff` clean, except for these **declared moves**,
+each in its own commit with its own diff:
+
+- **S1**: `ikin_<R>` keeps NaN joint-solution-vectors in place, `IK_checked<R>.py` is new for every
+  robot, and the degenerate-target columns are new (`degeneracy_fix_plan.md` §4).
+- **S2**: the onevar and hybrid entry points return the common dict keys.
+- **S3c**: the rotation weight becomes `L_reach`, which changes recorded error numbers but not
+  answers.
+- **S4**: the one-variable search gains find-then-polish, so it can find more roots, and a robot
+  given a symbolic special-case branch gains branches.
+- **S5, S6**: each test arm moves from `REDUNDANT_TEST_LIST` into `ROBOT_LIST` in the stage that
+  solves it (Planar4R, Planar5R and Planar6R in S5; RR7, Panda7 and RailPanda8 in S6), adding entries to the
+  record without changing the existing ones.
+
+After 4.0: p = kr + 1 free joints, the arm-angle chart, merging pieces into components, the
+symbolic null vector.
+
+**Not stages:** the degeneracy plan's three **IK modes** (symbolic, checked, repaired) are the ways
+a caller can use the generated code at run time, all built in S1. The hybrid path's **Phase I / II**
+are the two run-time steps of a hybrid solve, unrelated to these stages.
 
 ## How far ahead of the code are we?
 
-**About 2,100 lines of design and theory, and no redundancy code.** Every change to source files
+**About 2,600 lines of design and theory (1,700 in the Markdown notes, 900 in the paper), and no
+redundancy code.** Every change to source files
 so far is a comment or docstring. The design is detailed enough to implement from: it specifies
-modules, BT nodes, phases and tests. It has not yet been checked against a single redundant robot
+modules, BT nodes, stages and tests. It has not yet been checked against a single redundant robot
 in the tree.
 
 | document | role | state |
 |---|---|---|
 | `redundant_arms_feasibility.md` | the theory: null space, guards, merits | done |
 | `manip_subspace.md` | m < 6 arms, closest reachable end-effector-pose | done |
-| `redundancy_design.md` | the build plan: workflow, BT, modules, phases P0–P5, P1s | done, reviewed |
+| `redundancy_design.md` | the build plan: workflow, BT, modules, stages S3–S7 | done, reviewed |
 | `self_motion_coordinates.tex` / `.pdf` | the argument for experts: joint charts, Proposition, free-joint selection, related work | 13 pages, ready for outside review |
-| `degeneracy_fix_plan.md` | a v3.0 bug found along the way, and its fix | plan, prototype measured |
+| `degeneracy_fix_plan.md` | a v3.0 bug found along the way, and its fix (S1) | plan, prototype measured |
 
 **What has been measured, not just designed:**
 
 - m = n for all 32 current robots, computed from the DH tables alone, so 4.0 changes no existing
   robot.
 - The free-joint ranking on C-Arm (it picks th_6, not Friedman's d_1).
-- The one-variable search misses postures next to a pole of the closed form (13 of 25 targets
+- The one-variable search misses joint-solution-vectors next to a pole of the closed form (13 of 25 targets
   within 1e-3).
-- **The v3.0 symbolic IK returns wrong postures at degenerate targets**: tool straight down, joints
+- **The v3.0 symbolic IK returns wrong joint-solution-vectors at degenerate targets**: tool straight down, joints
   at multiples of π/2, axis-aligned orientations. Perturb-and-polish fixes all 6-joint arms in a
   prototype.
 
 All prototypes are throwaway scripts outside the repo.
 
 **What is still assumed:** the real-part seed for targets off the subspace (§1.1 of the design), the
-chart sampling and pieces for kr ≥ 2, 7-joint (n > 6) kinematics support, and the performance of
+chart sampling and pieces for kr ≥ 2, kinematics for n > 6, and the performance of
 every piece.
 
-## Road to 4.0
+## The stages in more detail
 
-The order is: fix what 3.0 gets wrong, build the parts that need no symbolic work, then the solver.
-Every step ends with `robot_baseline --full --diff` clean.
+The order is: set up the redundant test arms, fix what 3.0 gets wrong, build the parts that need no
+symbolic work, then the solver.
 
-{BH:  Let's first set up some test cases for redundant arms.  Specifically we should have 
-a 4-axis arm with parallel axes (m=2, n=4), and a 7-dof arm like the Robotics Research arm of the 1980's 
-(or a modern Franka etc with 7DOF.)  These will be specific test cases for the new features. 
+**S0. Redundant test arms.** Written before any feature, so every later stage is tested on them from
+the start. All are kept out of `ROBOT_LIST` (in a separate `REDUNDANT_TEST_LIST`) until the tree can
+solve them, so `--full` does not change.
 
-Robotics-Research Arm DH Parameters (Kreutz-Delgado et al. "KINEMATIC ANALYSIS OF 7 DOF ANTHROPOMORPHIC ARMS", 1990)
+   - **Planar4R**: four parallel revolute axes, n = 4, **m = 3**, kr = 1. Three values, x, y and the
+     rotation about z, define its end-effector-pose. DH, in IKBT's convention
+     (α_{i−1}, a_{i−1}, d_i, θ_i), with the last link length on a fixed fifth row so the tool sits
+     at the end of link 4:
 
-alphN-1,       aN-1,        dN,       \theta_N 
-0                0           0      th1
--90             a1           0      th2
- 90             a2          d3      th3
--90             a3           0      th4
- 90             a4          d5      th5
--90             a5           0      th6
- 90             a6           0      th7
- 
- 
- Also, a 4 link planar robot e.g.:
- 
-alphN-1,       aN-1,        dN,       \theta_N 
-0              l1,          0,         th1
-0              l2,          0,         th2
-0              l3,          0,         th3
-0              l4,          0,         th4
-0               0,          0,          0
-0               0,          0,          0
- }
+     ```
+     α_{i-1}  a_{i-1}  d_i   θ_i
+        0       0       0    th_1
+        0      l_1      0    th_2
+        0      l_2      0    th_3
+        0      l_3      0    th_4
+        0      l_4      0     0       fixed
+        0       0       0     0       fixed
+     ```
 
-1. **v3.0.1, degenerate cases** (`degeneracy_fix_plan.md`, D0–D4). {BH: see BH comments in degeneracy_fix_plan.md. Read and fix these first before continuing here. } Every row `ikin` returns is
-   checked by FK, and repaired by perturb-and-polish. It goes on `release-3.0` and merges forward.
-   It comes first because it fixes wrong answers users get today, and because 4.0's search reuses
-   the same polish.
-2. **Foundations, no symbolic work** (P0, P1, P2).
-   - The rank gate and its banner, from the DH table alone.
-   - The null-space and merit tools.
-   - The closest end-effector-pose for m < 6.
-   - Test arms: Planar4R and Planar6R.
+   - **Planar5R**: five parallel revolute axes, n = 5, m = 3, **kr = 2**: the test for kr = 2 (the
+     grid flood-fill of `redundancy_design.md` §4.3) from S5, before RailPanda8 can be solved in S6.
+     Planar4R's table with a fifth joint, the last link again on a fixed sixth row:
 
-   P0 is useful on its own: a mistaken DH table gets a plain explanation instead of minutes of
-   futile search. {BH: don't understand this point.}
-   
-  2a.  
-    {BH: additional objective below to enrich the output of IK for all modes}
-   - Change IK return values in general to be a list of dictionaries.  One dict for each joint-solution-vector.
-   
-3. **Chart singularities** (P1s). The catalog of degenerate forms, the joint-space classifier, and
-   find-then-polish in the one-variable search. This closes the near-pole gap. It shares its code
-   with step 1.
-4. **The redundant solver** (P3). The given-variable branch with p free joints, chosen by
-   admissibility and solvability. `IK_conditional` takes p arguments. The search samples the chart
-   and polishes without one. Planar4R is the first end-to-end solve.
-5. **Seven joints** (P4). Kinematics with n rows, then a real arm (Panda or Kinova Gen3) solved end
-   to end. This is the step that makes it 4.0.
-6. **C++** (P5). The generic `ikbt_redundant.h` and the generated sections, checked against python
-   as the other three paths are.
-7. **Release.** Docs (USER_MANUAL, CPP_API, TESTING, CLAUDE.md), the full baseline, tag v4.0.
+     ```
+     α_{i-1}  a_{i-1}  d_i   θ_i
+        0       0       0    th_1
+        0      l_1      0    th_2
+        0      l_2      0    th_3
+        0      l_3      0    th_4
+        0      l_4      0    th_5
+        0      l_5      0     0       fixed
+     ```
 
-**In parallel with steps 2–4:** send `self_motion_coordinates.pdf` to the expert reviewers and
-close its "to check" list (OpenRAVE source, Klein 1995, GeoFIK, Ostermeier). Their answers can
-still change step 4.
+   - **RR7**: the 7-joint anthropomorphic arm of Kreutz-Delgado et al., *Kinematic analysis of 7 DOF
+     anthropomorphic arms* (1990), Robotics Research style. n = 7, m = 6, kr = 1:
+
+     ```
+     α_{i-1}  a_{i-1}  d_i   θ_i
+        0       0       0    th_1
+      −90°     a_1      0    th_2
+       90°     a_2     d_3   th_3
+      −90°     a_3      0    th_4
+       90°     a_4     d_5   th_5
+      −90°     a_5      0    th_6
+       90°     a_6      0    th_7
+     ```
+
+     Dimensions from the paper, in cm: a_1 = 12.319, a_2 = −10.795, a_3 = −7.938, a_4 = 7.938,
+     a_5 = −4.92, a_6 = 4.92, d_3 = d_5 = 54.61. Its rank and banner work from the DH table at once
+     (S3a). Solving it needs n-row kinematics (S6).
+
+   - **Panda7**: the Franka Emika Panda (FR3 has the same kinematics) with all 7 joints, a current
+     arm with non-zero offsets at the elbow and wrist. n = 7, m = 6, kr = 1. Franka's published
+     DH, already in this convention (metres); IKBT's 6-joint `Panda` is its first six rows:
+
+     ```
+     α_{i-1}  a_{i-1}   d_i     θ_i
+        0       0       0.333   th_1
+      −90°      0       0       th_2
+       90°      0       0.316   th_3
+       90°    0.0825    0       th_4
+      −90°   −0.0825    0.384   th_5
+       90°      0       0       th_6
+       90°    0.088     0       th_7
+        0       0       0.107    0       fixed (flange)
+     ```
+
+   - **RailPanda8**: Panda7 on a linear rail, a common industrial cell. n = 8, m = 6, kr = 2: the
+     first spatial arm with two free joints, and a second value of n for S6, so that n-row
+     kinematics are tested at more than one n. Its DH (one prismatic row ahead of Panda7's) is
+     written in S0 and checked by the S3a rank gate, which must report m = 6.
+
+     RR7 has an offset at every joint; Panda7 has offsets only at the elbow and the last joint. A
+     KUKA iiwa (offsets all
+     zero, a spherical shoulder and wrist) would add the easy case, where the arm-angle chart is
+     exact.
+
+   Planar6R (n = 6, m = 3, kr = 3) is the test for kr ≥ 3, where the search samples ψ at random
+   instead of on a grid (`redundancy_design.md` §4.3), from S5.
+
+   Planar4R, Planar5R and Planar6R fit IKBT's present 6-row kinematics (spare rows are fixed, as
+   for the 18 current robots with fewer than 6 joints), so S5 solves them. Planar6R has no spare
+   row, so its tool frame is at joint 6, with no last link length. The arms with n > 6 wait for S6.
+
+   Once Planar4R is in `ik_robots.py`, run today's tree on it and record what it does
+   (`redundancy_design.md` §7, item 0). If the one-variable branch returns "roots" of an error
+   curve that is zero everywhere, that is a 3.0 bug, and its one-line guard can ship in S1.
+
+**S1. v3.0.1, degenerate cases** (`degeneracy_fix_plan.md`). Three IK modes for the caller: the pure
+symbolic `ikin_<R>` with no new guards, a checked `solve_<R>` that annotates each
+joint-solution-vector with its FK error, cond(J) and degeneracy warnings, and an opt-in repaired
+mode by perturb-and-polish. Every mode returns one joint-solution-vector per branch, a constant
+count, with NaN marking only what is undefined at the target. A new report section lists each
+robot's degenerate conditions, and every FK module gains `cond_<R>(q)`. It goes on `release-3.0`
+and merges forward. It comes first because it fixes wrong answers users get today, and because
+the searches of S4 and S5 reuse the same polish and the same watch values.
+
+**S2. One return format for every path.** Every IK entry point returns a list of B dicts, one per
+joint-solution-vector (`degeneracy_fix_plan.md` §3.2, which defines it for every path). S1 builds
+it for the symbolic path, with the common keys `q`, `branch`, `exists`, `undefined`, `source`,
+`alternates`, `fk_error`, `cond_J`, `degenerate`, `watch`, `warnings`. In S2 the one-variable and
+hybrid entry points return the same list, with their own keys beside the common ones
+(`known_value`, `n_samples`; `q_seed`, `iterations`). On the symbolic and hybrid paths B is the
+number of branches; on the one-variable path it is the number of roots found at T. A redundant arm
+has B infinite, so from S5 its `solve` returns **one family dict** (the closed form q(ψ),
+`ikin_given`, `nullspace`, and the optima, each an ordinary joint-solution-vector dict). In C++ the
+dicts are the structs `ikbt::IKSolution` and `ikbt::IKFamily`, and every report defines the keys
+its robot's code returns, in a section written from the same key table. This renames keys that
+today's callers read, which is why it waits for 4.0.
+
+**S3. Foundations, no symbolic work.** The rank gate and its banner from the DH table alone (S3a),
+the null-space and merit tools (S3b), and the closest end-effector-pose for m < 6 (S3c).
+
+S3a is useful on its own. Suppose a user types a DH table with a mistake that makes the arm
+redundant, such as two consecutive joints on one axis. Today IKBT spends minutes computing the FK,
+then the symbolic branch spends its passes and fails, and the one-variable branch either fails too
+or, worse, returns "roots" of an error curve that is zero everywhere (unmeasured;
+`redundancy_design.md` §7, item 0). Either way nothing tells the user why. The gate computes the
+rank from the DH table in about a second, before any FK, and prints the banner: this arm is
+redundant, and here is the likely cause.
+
+**S4. Chart singularities.** Find-then-polish in the one-variable search, using the watch values
+and polish from S1. This closes the near-pole gap (CLAUDE.md Still open 2).
+
+**S5. The redundant solver.** The given-variable branch with p free joints, chosen by
+admissibility and solvability. `IK_conditional` takes p arguments. The search samples the chart
+and polishes without one. Planar4R is the first end-to-end solve.
+
+**S6. More than six joints.** IKBT's kinematics are built for exactly 6 DH rows (`T_01..T_56`,
+`range(6)`, the symbols to `th_6`, the 6×6 numeric Jacobian). S6 makes every one of them take any
+number of rows n, with no special case for 7. An arm with n < 6 keeps working as today. Then RR7,
+Panda7 and RailPanda8 are solved end to end, recording which free joint `given_rank` picks and how large the closed
+forms are, and measuring the `count_ops` of the 6×6 minors of the symbolic Jacobian (seven for
+n = 7), in frame 3 and in frame 6 (which decides
+whether a symbolic null vector is practical, after 4.0). This is the stage that makes it 4.0.
+
+**S7. C++ for redundant arms.** The generic `ikbt_redundant.h` and the generated sections, checked
+against python as the other three paths are.
+
+**S8. Release.** Docs (USER_MANUAL, CPP_API, TESTING, CLAUDE.md), the full baseline, tag v4.0.
+
+**In parallel with S3–S5:** send `self_motion_coordinates.pdf` to the expert reviewers and close
+its "to check" list (OpenRAVE source, Klein 1995, GeoFIK, Ostermeier). Their answers can still
+change S5.
 
 **Housekeeping before any of this:** commit the current docs on `KinRedunancy`, and decide what
-happens to the abandoned drilling note and the reference PDFs left untracked in `IKdocs/`.
+happens to the abandoned drilling note (`drilling_task_redundancy.tex`, tracked, and its untracked
+PDF) and the untracked `self_motion_coordinates.pdf` and `self_motion_cordinates_prevVersion.pdf`
+in `IKdocs/`.

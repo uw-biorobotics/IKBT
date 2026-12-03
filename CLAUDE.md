@@ -34,6 +34,8 @@ commit messages) say which one is meant:
 
 - **joint-pose**: a joint vector `q`, a point in joint space.
 - **end-effector-pose**: a 4x4 transform `T`, where the hand is in task space. `T = FK(q)`.
+- **joint-solution-vector**: one complete joint vector `q` returned by an IK call for a given `T`
+  (one per branch of the solution). Not "row", or "solution" on its own.
 
 ## Commands
 
@@ -635,7 +637,8 @@ Please keep commit messages to 5 lines or less.
 2. **A pole is not a domain edge.** With `th_6` assumed, C-Arm's `1/cos(th_2)` is a pole in `th_6`, finite
    at every sample, so `_hunt_edges` never fires: the search misses q in 13 of 25 poses with `th_2` within
    1e-3 of ±π/2 (1 of 25 within 0.1; closed form exact; 2026-11-21). The arm is not singular there
-   (cond(J) 18). Planned fix: find-then-polish, `IKdocs/redundancy_design.md` §4.6, phase P1s.
+   (cond(J) 18). Planned fix: find-then-polish, `IKdocs/redundancy_design.md` §4.6, stage S4
+   (stages: `IKdocs/IKBT4_status_and_roadmap.md`).
 3. **Degenerate cases (Diankov's term) give WRONG postures.** Puma, KR16, Khat6DOF, KawasakiRS007L and
    Srisuan11 read th_6 from r31, r32 only: with the tool exactly straight down, atan2(0,0) makes every
    returned posture wrong (1600/1600 on Puma; right after a 1e-9 tilt; cond(J) ~12). Plan: `IKdocs/degeneracy_fix_plan.md`.

@@ -5,7 +5,8 @@
 This turns two feasibility notes into one design: `IKdocs/redundant_arms_feasibility.md`
 ("feasibility") and `IKdocs/manip_subspace.md` ("subspace"). Section numbers like "feasibility §2"
 point into those notes. The theory lives there and is not repeated here. This document covers
-**what the user does, what the tree does, and which modules have to exist.**
+**what the user does, what the tree does, and which modules have to exist.** Implementation
+stages (S0 … S8) are defined in `IKBT4_status_and_roadmap.md`; §6 maps this design onto them.
 
 ## 0. Notation, and why joints are declared free
 
@@ -83,19 +84,21 @@ limit how far that carries to m < 6:
 the true metric minimum (§4.5) costs a few iterations. It also closes the gap subspace §3 left
 open, where "a branch can vanish" off the subspace and leave no seeds. A vanished branch still has
 a real part. Today the generated python turns these values into NaN (`acos_dc`); seeding needs a
-complex-evaluating variant of `ikin_given`. Phase P2 measures FK(Re q) against the DLS minimum on
+complex-evaluating variant of `ikin_given`. Stage S3c measures FK(Re q) against the DLS minimum on
 a few robots, and the result settles whether the seed is ever good enough to skip DLS.
 
 ### 1.2 No current robot changes
 
-**Non-negotiable: none of the 32 robots changes path or output** apart from the planned move to
-`L_reach` (§5.4). Measured again 2026-11-19, from the DH tables alone (finite-difference Jacobian,
+**Non-negotiable: none of the 32 robots changes path**, and none changes output except by the
+declared moves listed in the roadmap (`IKBT4_status_and_roadmap.md`); the one this design adds is
+the move to `L_reach` (§5.4). Measured again 2026-11-19, from the DH tables alone (finite-difference Jacobian,
 5 random joint-poses each): **m = n for all 32**, from n = 3 (Wrist, Arm_3, Brad) to n = 6. No robot
 has n > 6, and **none has m < n**, so there is no m < n < 6 arm today. The rank gate therefore sends
 every one of them down today's route. `robot_baseline --full --diff` is how to confirm it.
 
-Out of scope for the first release: arm-angle charts (feasibility §8 #2), symbolic null vectors
-and structured J⁺ (#3, #4), and joint limits as **hard** constraints. Joint limits are **in scope as
+Out of scope for 4.0: arm-angle charts (feasibility §8 #2), symbolic null vectors and structured
+J⁺ (#3, #4), p = kr + 1 given joints (§3.4), explicitly merging pieces into components (§2.3),
+and joint limits as **hard** constraints. Joint limits are **in scope as
 a merit maximized over the self-motion** (§4.4). They take part in choosing ψ, but a solution is
 not rejected for being near a limit. A hard range test can be applied to the returned joint
 vectors afterwards, as the one-variable path already does.
@@ -106,8 +109,9 @@ vectors afterwards, as the one-variable path already does.
 
 ```bash
 python3 ikSolver.py Planar4R            # n=4, m=3, kr=1
+python3 ikSolver.py Planar5R            # n=5, m=3, kr=2
 python3 ikSolver.py Planar6R            # n=6, m=3, kr=3
-python3 ikSolver.py Panda7              # n=7, m=6, kr=1 (needs the n-row work, §5.8)
+python3 ikSolver.py RR7                 # n=7, m=6, kr=1 (needs the n-row work, §5.8)
 ```
 
 To add a robot, the user still edits only `ik_robots.py`. An optional joint-limit table can come
@@ -149,8 +153,8 @@ outside it is answered with the closest reachable one."*
 
 ### 2.3 What a "posture" is on a redundant arm
 
-On a 6 = n = m arm, a posture (elbow up or down, wrist flipped) is an isolated joint-pose, one row
-of the solution set. On a redundant arm those isolated joint-poses still exist: fix ψ, and q(ψ)
+On a 6 = n = m arm, a posture (elbow up or down, wrist flipped) is an isolated joint-pose, one
+joint-solution-vector. On a redundant arm those isolated joint-poses still exist: fix ψ, and q(ψ)
 gives a finite set, one per **branch**. But as ψ moves, each one slides along the self-motion
 manifold. The question is whether two of today's postures are still different once ψ can move.
 
@@ -165,9 +169,11 @@ manifold. The question is whether two of today's postures are still different on
   solution count of a comparable non-redundant arm. *(Check the exact statement of the bound
   before citing it.)* For a planar 4R the self-motion of a reachable T is one or two closed loops.
 
-So the hybrid path's rule still holds, with "posture" read as "component": **IKBT returns the
-optimum it finds on every component, and lets the caller choose among them.** It does not pick a posture
-on the user's behalf.
+So the hybrid path's rule still holds, with "posture" read as "component": **IKBT returns every
+distinct optimum it finds, and lets the caller choose among them.** It does not pick a posture on
+the user's behalf. In 4.0 each piece is polished separately and duplicates are merged (§4.3,
+step 4), so pieces of one component that reach the same optimum report it once; building the
+components themselves comes after 4.0.
 
 ### 2.4 What a redundant solve writes
 
@@ -179,31 +185,37 @@ For `Planar4R` with `th_1` free:
 | `CodeGen/Python/IK_redundantPlanar4R.py` | **the entry point** | **new** |
 | `CodeGen/Python/IK_conditionalPlanar4R.py` | the closed form q(ψ), with ψ as arguments | the one-variable generator, given kr arguments |
 | `CodeGen/Python/FK_numericPlanar4R.py` | FK **and Jacobian** | unchanged |
-| `CodeGen/Cpp/Planar4RCppCode/Planar4R.cpp` | all of the above, `SOLUTION_PATH = redundant` | later phase (§6) |
+| `CodeGen/Cpp/Planar4RCppCode/Planar4R.cpp` | all of the above, `SOLUTION_PATH = redundant` | stage S7 (§6) |
 
 ### 2.5 Calling the generated code: three functions
 
 ```python
 from IK_redundantPlanar4R import *
 
-sols = solve_Planar4R(T, limits=None)     # one dict per distinct optimum (§4.3):
-                                          #   q, psi, branch(es), merit, dist
+fam  = solve_Planar4R(T, limits=None)     # ONE family dict; fam['optima'] holds one
+                                          #   joint-solution-vector dict per distinct optimum (§4.3)
 qs   = ikin_Planar4R_given(T, th_1)       # every branch at ONE ψ:  the closed form itself
 ns   = nullspace_Planar4R(q)              # N (n×kr, J·N = 0), cond_J, cond_Js, manipulability
 ```
 
-- **`solve`** is the whole answer. When m < 6 it first projects T onto the subspace (§4.5), and
-  `dist` is how far T was off (0 on the subspace). Each dict is one optimum of the merit search
-  (§4.3), with the piece or pieces that led to it. `merit` names what was maximized: manipulability, or manipulability × the
-  joint-limit merit when `limits` is given.
+- **`solve`** is the whole answer. A redundant arm has infinitely many joint-solution-vectors at
+  a reachable T, so where every other path returns a list of B dicts, `solve` returns **one family
+  dict** (`degeneracy_fix_plan.md` §3.2 defines both): the free joints, the closed form q(ψ),
+  `ikin_given` and `nullspace` as callables, and `optima`. Each entry of `optima` is an ordinary
+  joint-solution-vector dict with the common keys, `source = 'redundant'`, and `psi`, `merit`,
+  `cond_Js`, `T_star` and `dist`: one optimum of the merit search (§4.3), with the piece or pieces
+  that led to it. When m < 6 `solve` first projects T onto the subspace (§4.5), and `dist` is how
+  far T was off (0 on the subspace). `merit` names what was maximized: manipulability, or
+  manipulability × the joint-limit merit when `limits` is given. In C++ the family dict is
+  `ikbt::IKFamily`.
 - **`ikin_given`** is for a caller that has its own way to choose ψ. It is the same function the
   one-variable path generates, with one positional argument per free joint.
 - **`nullspace`** is the analysis of one joint-pose. It reports whether the arm is near a
   singularity (`cond_J`) and whether ψ is a good coordinate there (`cond_Js`), and gives the
   null-space basis N = ∂q/∂ψ. A caller moving the arm through its self-motion uses N directly.
 
-An **n = m < 6** arm gets one new call, `closest_<R>(T) -> [(q, T_star, dist), ...]`, with one entry
-per branch, seeded as in §1.1. Its `ikin_<R>(T)` is unchanged.
+An **n = m < 6** arm gets one new call, `closest_<R>(T)`, returning the same dicts with `T_star` and
+`dist` added, one per branch, seeded as in §1.1. Its `ikin_<R>(T)` is unchanged.
 
 Keeping successive joint-poses close to each other is the application's business. IKBT has never
 relied on it, and an application already has the current joint-pose to compare against.
@@ -266,7 +278,7 @@ That is why the gate goes **first**, and why loading moves **into** the tree aft
 - The banner (§2.2) appears **before** the minutes of FK, which is when a user who typed a wrong
   DH table wants to hear about it.
 - **It works for n > 6 before the n-row FK work (§5.8) exists.** `subspace_rank` reads any number
-  of rows, and until P4 `load_kinematics` refuses n > 6 with a clear message instead of crashing
+  of rows, and until S6 `load_kinematics` refuses n > 6 with a clear message instead of crashing
   in `kin_cl`.
 - `load_kinematics` is then an ordinary leaf. It is visible in `bt_diagram`, testable with a
   fabricated blackboard, and the same call `onevar_ik.fresh_problem()` already makes on every
@@ -313,7 +325,7 @@ The leaves:
 - **`numeric_only`** is the fallback when no admissible ψ gives a closed form. It writes FK, the
   Jacobian and `nullspace`, plus a `solve` built on damped least squares from multistart seeds. That
   means no closed form, but a usable artifact, so a redundant arm never leaves the user with
-  nothing. Until P3 it FAILs with a clear message.
+  nothing. Until S5 it FAILs with a clear message.
 
 Sum-of-angles candidates (`th_34`) stay p = 1 only, as today. As a free parameter of a redundant arm
 they would need an admissibility test on combined columns. Deferred.
@@ -338,7 +350,7 @@ Take the maximum over 3–4 draws. An α that is not a multiple of π/2 needs hi
 
 For each candidate set of free joints: the rank of J with those columns removed, at the same
 sample points. Removing columns is free, since nothing has to be resampled. C(n, kr) sets: 7 for
-Panda7, 20 for Planar6R.
+RR7, 10 for Planar5R, 20 for Planar6R.
 
 ### 4.3 Choosing a point on the self-motion manifold: one method for every kr
 
@@ -359,7 +371,7 @@ unaffected by det(J_s) = 0. There are **no roots to find**, which is what made t
 search hard. Every feasible ψ is an exact solution.
 
 1. **Sample ψ:** a uniform grid in kr dimensions for kr ≤ 2, random points beyond. At each sample,
-   `ikin_given` gives every branch. A NaN row means the branch does not exist there.
+   `ikin_given` gives every branch. A NaN joint-solution-vector means the branch does not exist there.
 2. **Pieces:** group each branch's feasible samples into connected runs. For kr = 1 these are
    intervals; for kr = 2, grid flood-fill. For kr ≥ 3 a whole branch counts as one piece. A run
    is also cut where a watch value changes sign (§4.6): a pole leaves every sample finite, so
@@ -371,7 +383,7 @@ search hard. Every feasible ψ is an exact solution.
    nothing because N blows up there.
 4. **De-duplicate and report.** Pieces from different branches that meet where det(J_s) = 0 are
    one component (§2.3). Their polishes typically converge to the same q, and de-duplication merges
-   them. `solve` returns one result per distinct optimum, with the piece(s) it came from.
+   them. `solve`'s `optima` holds one dict per distinct optimum, with the piece(s) it came from.
 
 **The step direction depends on a metric; the optimum does not.** P ∇H is the steepest ascent
 under a Euclidean metric on q, which mixes radians and lengths on an arm with prismatic joints. That
@@ -383,6 +395,23 @@ hunt and edge probe exist to find **roots** that a grid can step over. An optimi
 about a missed sliver near a domain edge: the merit there is no better than nearby. And none of
 those three tools generalizes to kr ≥ 2. So the redundant search is new and smaller, and
 `SEARCH_CORE` changes only by gaining the find-then-polish pass of §4.6.
+
+### 4.4 Null space, guards and merits (feasibility §2, §4, §6)
+
+- **N = ∂q/∂ψ = [I ; −J_s⁻¹ J_p]** (n × kr), by linear solve on J_m (the row space of J, from SVD
+  when m < 6).
+- **Guards:** `cond_J` = cond(J_m) and `cond_Js` = cond(J_s). Both use the Jacobian scaled by
+  `L_reach`. They are advisory.
+- **Merits:** manipulability w = √det(J_m J_mᵀ), and the joint-limit merit M = Π smootherstep. The
+  default is w, or w·M when limits are given.
+
+These need only `jacobian()`, so they are built and tested before any symbolic work (stage S3b).
+
+### 4.5 Closest solution, m < 6 (subspace §3)
+
+DLS whose step and stopping test minimize the same scalar, with a `stationary` stop. Seeds come
+from the symbolic branches, from **the real parts of vanished branches** (§1.1), and from a
+multistart fallback. T* = FK(q*) is then the target for the redundant search.
 
 ### 4.6 Chart singularities: a catalog, and find-then-polish
 
@@ -405,16 +434,20 @@ Puma; all correct after a 1e-9 tilt; cond(J) about 12).
 
 **Two layers.** Where the condition is a clean joint value (cos th_2 = 0, r31 = r32 = 0), follow
 IKFast: substitute it and re-solve symbolically, and emit the branch. Everywhere else, and as the
-check on the branches, use the runtime find-then-polish below. The unconditional `ikin_<R>`
-gets the same fallback: check each row by FK, and polish a row that fails.
+check on the branches, use the runtime find-then-polish below. The unconditional symbolic path
+gets the same check and polish in S1, as the opt-in wrapper `solve_<R>(T, repair=True)`, which
+leaves the pure closed form `ikin_<R>` untouched (`degeneracy_fix_plan.md` §3.1).
 
-**Finding and sorting them** (codegen). Map every watch value to joint space: replace each solved
+**Finding and sorting them** (codegen; built in S1 for the report's *Degenerate conditions*
+section, `degeneracy_fix_plan.md` §3.5). Map every watch value to joint space: replace each solved
 variable by a joint of q, each `r_ij`/`Px` by FK(q), and the parameters by `pvals`. If D(q) takes
 both signs over a few hundred random joint-poses, it vanishes somewhere (joint space is
 connected). Otherwise drive D, or (x, y) together, to an exact zero with Gauss–Newton. At the
 zero, cond(J) of the true arm tells an arm singularity (cond ≈ 1e16: wrist th_4, Px² + Py² for
 th_1) from a degenerate case or algorithmic singularity (normal cond: C-Arm's cos th_2, the th_6
-formulas above). The report lists each one with its class. IKFast finds its conditions at compile
+formulas above). The report lists each one with its class; it calls the second class *formula
+only*, which covers a degenerate case of an unconditional closed form and a chart singularity of
+a conditional one. IKFast finds its conditions at compile
 time too; whether it separates them from arm singularities is unchecked.
 
 The places where q(ψ) misbehaves come from a short list of forms in the generated expressions:
@@ -428,8 +461,9 @@ The places where q(ψ) misbehaves come from a short list of forms in the generat
 | `sqrt(u)`, u → 0 | as acos | u | goes negative | edge probe |
 
 1. **Collect** (codegen). Walk each solution expression's sympy tree and record the watch value of
-   every catalog form, per branch. The conditional module gains `watch_<R>_given(T, ψ)`: same body
-   and the same row positions as `ikin_<R>_given`, returning the watch values instead of the joints.
+   every catalog form, per branch. S1 already does this for the unconditional closed form
+   (`watch_<R>(T, q)`), for every row of the catalog but the second, which S4 adds. The conditional module gains `watch_<R>_given(T, ψ)`: same body
+   and the same positions in its returned list as `ikin_<R>_given`, returning the watch values instead of the joints.
 2. **Locate.** On the search's own grid, bisect each watch sign change to t*, or golden-section a
    small local minimum of x² + y² to t*. A watch value is smooth and bounded, so its zero is an
    ordinary crossing that any grid brackets.
@@ -450,23 +484,6 @@ every ε down to the precision limit.
 
 In the redundant search the same watch values cut pieces (§4.3, step 2), and steps 3–4 give a seed
 on each side of every cut. For kr = 2 a sign change across a grid edge marks the singular curve.
-
-### 4.4 Null space, guards and merits (feasibility §2, §4, §6)
-
-- **N = ∂q/∂ψ = [I ; −J_s⁻¹ J_p]** (n × kr), by linear solve on J_m (the row space of J, from SVD
-  when m < 6).
-- **Guards:** `cond_J` = cond(J_m) and `cond_Js` = cond(J_s). Both use the Jacobian scaled by
-  `L_reach`. They are advisory.
-- **Merits:** manipulability w = √det(J_m J_mᵀ), and the joint-limit merit M = Π smootherstep. The
-  default is w, or w·M when limits are given.
-
-These need only `jacobian()`, so they are built and tested before any symbolic work (P1).
-
-### 4.5 Closest solution, m < 6 (subspace §3)
-
-DLS whose step and stopping test minimize the same scalar, with a `stationary` stop. Seeds come
-from the symbolic branches, from **the real parts of vanished branches** (§1.1), and from a
-multistart fallback. T* = FK(q*) is then the target for the redundant search.
 
 ## 5. New and changed modules
 
@@ -515,27 +532,37 @@ one-variable output changes on purpose.
 `joint_limits(name) -> (n×2 array) | None` is a separate function, so `robot_params()`'s five-element
 return value does not change. `mechanism.jlims` is filled from it or deleted. New test robots:
 
-- **Planar4R** (kr = 1): P0 onwards.
-- **Planar6R** (n = 6, m = 3, kr = 3): exercises kr ≥ 2 and the random-sample search.
-- **Panda7** or **Kinova Gen3**, a real 7-joint arm, in P4. The Gen3 datasheet is already in
-  `IKdocs/`.
+- **Planar4R** (kr = 1): the test arm of every stage from S3a.
+- **Planar5R** (n = 5, m = 3, kr = 2): exercises kr = 2, the grid flood-fill of §4.3, in S5.
+- **Planar6R** (n = 6, m = 3, kr = 3): exercises kr ≥ 3 and the random-sample search.
+- **RR7**, the 7-joint anthropomorphic arm of Kreutz-Delgado et al. (1990), and **Panda7**, the
+  Franka Panda with all 7 joints, and **RailPanda8** (Panda7 on a linear rail, n = 8, kr = 2), solved
+  in S6; their ranks and banners from S3a. DH tables and
+  values are in the roadmap, stage S0. A Kinova Gen3 can follow (its datasheet is in `IKdocs/`).
+
+Planar4R, Planar5R, Planar6R, RR7, Panda7 and RailPanda8 go in `ik_robots.py` first (stage S0), listed in a separate
+`REDUNDANT_TEST_LIST` and kept out of `ROBOT_LIST` until the tree solves them.
 
 ### 5.7 Changed: `output_latex.py`
 
 New sections: *Manipulator subspace* (the banner text, n, m, kr, the cause), and *Redundancy
-parameterization* (ψ, why `given_rank` chose it, chart singularities). The *Files Produced* section
+parameterization* (ψ, why `given_rank` chose it, chart singularities). *Calling the IK* (built in S1) gains the
+family dict's keys. The *Files Produced* section
 and `artifacts_owed()` change together.
 
-### 5.8 Changed: `kin_cl.py`, `ik_classes.py`, n-row kinematics (only for n > 6)
+### 5.8 Changed: `kin_cl.py`, `ik_classes.py`, n-row kinematics
 
 `T_01..T_56`, `w_00..w_66`, `range(6)`, `MEQN_SPLITS`, the symbol table to `th_6`, the
-sum-of-angles to `th_456`, and the 6×6 `jnum` all become length-n structures (feasibility §9).
-This is mechanical but wide, and it **blocks Panda7 and nothing else**. Because the gate needs no FK
-(§3.3), every other phase goes ahead without it.
+sum-of-angles to `th_456`, and the 6×6 `jnum` all become length-n structures (feasibility §9),
+for any n, with no special case for 7. An arm with n < 6 may have n rows or keep its fixed
+spare rows, as today. This is mechanical but wide, and it **blocks the arms with n > 6 and
+nothing else**. Because the gate needs no FK
+(§3.3), every other stage goes ahead without it.
 
 ### 5.9 Later: C++ counterparts
 
-`output_cpp_redundant.py` writes the redundant section of `<Robot>.cpp`. The search goes in a
+`output_cpp_redundant.py` writes the redundant section of `<Robot>.cpp`, whose `solve()` returns
+an `ikbt::IKFamily` (`degeneracy_fix_plan.md` §3.2). The search goes in a
 generic `Cpp_src/ikbt_redundant.h` (callbacks, like `ikbt_search.h`). `cpp_closed_loop_check`
 gets `--redundant`.
 
@@ -556,24 +583,24 @@ gets `--redundant`.
 - **`bt_diagram`:** redraw.
 - **Docs:** `TESTING.md`, `USER_MANUAL.tex`, `CPP_API.md`, and the CLAUDE.md architecture section.
 
-## 6. Phases
+## 6. Stages
 
-Each phase ends with `robot_baseline --full --diff` clean, apart from the one declared exception in
-P2.
+The stages, their order and their dependencies are listed in `IKBT4_status_and_roadmap.md`, which
+owns the numbering. This design is built in:
 
-| phase | delivers | depends on |
-|---|---|---|
-| **P0** gate | `subspace.py`, `subspace_rank` + banner, `is_square` / `is_redundant`, `load_kinematics` moved into the tree, `numeric_only` stub; Planar4R and Planar6R | — |
-| **P1** null space | `nullspace.py`, validated on both planar arms | P0 (robots only) |
-| **P1s** chart singularities | catalog, joint-space finder and classifier, symbolic special-case branches, `watch_<R>_given`, locate-seed-polish in `SEARCH_CORE` and `ikbt_search.h`, FK check + polish in `ikin_<R>`, toys, C-Arm near-pole and tool-straight-down measurements | — (fixes the symbolic and one-variable paths on its own) |
-| **P2** closest | `L_reach`, DLS metric + `stationary`, `closest_<R>`, the real-part seed measurement; **declared baseline move** | — (parallel with P1) |
-| **P3** given-variable | `given_rank` / `install_given` with p and role, `IK_conditional` with p arguments, `IK_redundant<R>.py`, report sections, closed-loop redundant mode; `numeric_only` filled in | P0, P1, P2 |
-| **P4** 7 joints | n-row kinematics, Panda7 / Gen3, feasibility §10 steps 2–3 measured | P3 |
-| **P5** C++ | `ikbt_redundant.h`, `output_cpp_redundant.py`, `--redundant` | P3 |
-| later | p = kr + 1, arm-angle chart, merging pieces into components, symbolic null vector | — |
+| stage | delivers, from this document |
+|---|---|
+| **S0** | Planar4R, Planar5R, Planar6R, RR7, Panda7, RailPanda8 in `ik_robots.py` (§5.6) |
+| **S3a** rank gate | `subspace.py`, `subspace_rank` and the banner, `is_square` / `is_redundant`, `load_kinematics` moved into the tree, `numeric_only` stub (§3, §5.1, §5.3). Until S5 the given slot holds today's `onevar_branch` behind `is_square`, so a redundant arm reaches the `numeric_only` stub and its message |
+| **S3b** null space | `nullspace.py`, validated on the planar arms (§4.4, §5.2) |
+| **S3c** closest | `L_reach`, DLS metric and `stationary`, `closest_<R>`, the real-part seed measurement; **declared baseline move** (§1.1, §4.5, §5.4) |
+| **S4** chart singularities | symbolic special-case branches, `watch_<R>_given`, locate-seed-polish in `SEARCH_CORE` and `ikbt_search.h`, pole toys, C-Arm near-pole measurements (§4.6); reuses S1's catalog, classifier, `watch_<R>` and polish |
+| **S5** redundant solver | `given_rank` / `install_given` with p and role, `IK_conditional` with p arguments, `IK_redundant<R>.py` and its family dict, report sections, closed-loop redundant mode; `numeric_only` filled in (§3.4, §4.3, §5.5, §5.7, §5.10) |
+| **S6** more than six joints | kinematics for any n, RR7, Panda7 and RailPanda8 end to end, with the measurements listed in the roadmap (§5.8) |
+| **S7** C++ | `ikbt_redundant.h`, `output_cpp_redundant.py`, `--redundant` (§5.9) |
 
-**P0 is worth doing on its own.** Even before anything can solve a redundant arm, a mistaken DH
-table gets a plain explanation before the FK starts, instead of minutes of futile search. And every
+S3a is worth doing on its own. Even before anything can solve a redundant arm, a mistaken DH table
+gets a plain explanation before the FK starts, instead of minutes of futile search. And every
 report states m.
 
 ## 7. Open questions
@@ -587,7 +614,3 @@ report states m.
    now, or keep the old names?
 3. `closest_<R>` for n = m < 6: its own `IK_closest<R>.py`, or a section of `IK_equations<R>.py`?
 4. A `--free th_1` override of `given_rank`: wait until a robot needs it?
-5. P1s fixes wrong postures in the released symbolic path and a completeness gap in the
-   one-variable path. Does it go on `release-3.0` as a fix, or ship with the redundancy work?
-6. Branch: the 3.0 planning docs were committed on `redundant_solvers`, and this work is on
-   `KinRedunancy`. Which one carries the feature?
