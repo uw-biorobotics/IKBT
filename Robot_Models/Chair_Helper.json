@@ -1,0 +1,22 @@
+{
+  "name": "Chair_Helper",
+  "sweep": "full",
+  "notes": [
+    "SIX entries, one per DH row (see MiniDD)",
+    "must fill remaining rows with zeros",
+    "can change to values"
+  ],
+  "dh": [
+    ["0",     "0",   "d_1", "0"],
+    ["0",     "l_1", "0",   "th_2"],
+    ["pi/2",  "0",   "l_2", "th_3"],
+    ["pi/2",  "0",   "0",   "th_4"],
+    ["-pi/2", "0",   "l_4", "th_5"],
+    ["0",     "0",   "0",   "0"]
+  ],
+  "vv": [0, 1, 1, 1, 1, 1],
+  "unknowns": ["d_1", "th_2", "th_3", "th_4", "th_5"],
+  "params": ["l_1", "l_2", "l_4"],
+  "pvals": {"l_1": 2, "l_2": 1, "l_4": 3},
+  "joint_limits": null
+}

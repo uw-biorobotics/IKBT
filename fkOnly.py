@@ -80,11 +80,14 @@ print('')
 print('')
 
 #   Get the robot model
-[dh, vv, params, pvals, unknowns] = robot_params(robot)  # see ik_robots.py
-
 #   Cached FK:  computes the kinematic equations only if fk_eqns/ has no
 #   usable pickle for this robot.
-[M, R, unknowns] = kinematics_pickle(robot, dh, params, pvals, vv, unknowns)
+try:
+    [dh, vv, params, pvals, unknowns] = robot_params(robot)  # Robot_Models/<robot>.json
+    [M, R, unknowns] = kinematics_pickle(robot, dh, params, pvals, vv, unknowns)
+except RobotModelError as e:
+    print(f'\n{e}\n')
+    exit(1)
 
 R.name = robot
 R.params = params

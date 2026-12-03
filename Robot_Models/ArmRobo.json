@@ -1,0 +1,22 @@
+{
+  "name": "ArmRobo",
+  "sweep": "full",
+  "notes": [
+    "submitted by issue #15",
+    "standardize on the order \"alpha N-1, a N-1, d N, theta N' for the DH table columns.",
+    "Big thanks for your help, really appreciate it."
+  ],
+  "dh": [
+    ["pi/2",  "0.0", "l_2", "th_1"],
+    ["0",     "l_1", "0.0", "th_2"],
+    ["pi/2",  "0.0", "0.0", "th_3"],
+    ["-pi/2", "0.0", "l_3", "th_4"],
+    ["pi/2",  "0.0", "0.0", "th_5"],
+    ["0",     "0.0", "d_6", "0.0"]
+  ],
+  "vv": [1, 1, 1, 1, 1, 0],
+  "unknowns": ["th_1", "th_2", "th_3", "th_4", "th_5", "d_6"],
+  "params": ["l_1", "l_2", "l_3"],
+  "pvals": {"l_1": 0.19681, "l_2": 0.251, "l_3": 0.145423},
+  "joint_limits": null
+}

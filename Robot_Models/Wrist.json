@@ -1,0 +1,22 @@
+{
+  "name": "Wrist",
+  "sweep": "full",
+  "notes": [
+    "These somewhat wierd DH params give you the ZYX Euler Angles",
+    "matrix of example 4.7  (don't ask how I got this!)",
+    "must fill remaining rows with zeros"
+  ],
+  "dh": [
+    ["0",     "0", "0", "A"],
+    ["-pi/2", "0", "0", "B + pi/2"],
+    ["pi/2",  "0", "0", "C + pi/2"],
+    ["-pi/2", "0", "0", "-pi/2"],
+    ["0",     "0", "0", "0"],
+    ["0",     "0", "0", "0"]
+  ],
+  "vv": [1, 1, 1, 1, 1, 1],
+  "unknowns": ["A", "B", "C"],
+  "params": [],
+  "pvals": {},
+  "joint_limits": null
+}

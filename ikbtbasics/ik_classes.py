@@ -76,6 +76,15 @@ def kinematics_pickle(rname, dh, constants, pvals, vv, unks,
        exactly that reason (2026-09-27).  See TestSolver030.
     """
 
+    #  The kinematics are built for at most six DH rows until stage S6
+    #  (IKdocs/IKBT4_status_and_roadmap.md).  Say so here, rather than let
+    #  kin_cl fail somewhere inside forward_kinematics().
+    if dh.shape[0] > 6:
+        from ikbtfunctions.ik_robots import RobotModelError
+        raise RobotModelError(
+            f'{rname} has {dh.shape[0]} DH rows.  IKBT\'s kinematics take at most 6 '
+            'until stage S6 (n-row kinematics); see IKdocs/IKBT4_status_and_roadmap.md.')
+
     if not os.path.isdir(pickle_dir):  # if this doesn't exist, create it.
         print('Creating a new pickle directory: ./'+pickle_dir)
         os.mkdir(pickle_dir)

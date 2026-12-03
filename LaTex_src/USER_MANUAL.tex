@@ -2,7 +2,8 @@
 %
 %  SOURCE.  The PDF is IKdocs/USER_MANUAL.pdf, built from the repo root with
 %
-%     pdflatex -output-directory=/tmp LaTex_src/USER_MANUAL.tex   (run twice, for the contents)
+%     TEXINPUTS=LaTex_src: pdflatex -output-directory=/tmp LaTex_src/USER_MANUAL.tex   (run twice, for the contents;
+%     TEXINPUTS finds the figure in LaTex_src/)
 %     cp /tmp/USER_MANUAL.pdf IKdocs/
 %
 %  Every generated report's last section, "Files Produced for <Robot>"
@@ -58,20 +59,25 @@ to \emph{use} the result:  call the inverse kinematics from your own program,
 %======================================================================
 \section{Running IKBT}
 
-The first step is defining your robot by name in \file{ikbtfunctions/ik_robots.py}
-(\code{robot_params()}):  its DH table, its joint variables, and numeric values
-(\code{pvals}) for its link lengths.
+The first step is defining your robot in its own file, \file{Robot_Models/<Robot>.json}:
+its DH table, its joint variables, and numeric values (\code{pvals}) for its link lengths.
 To add your robot,
 
 \begin{enumerate}
-  \item Give it a name which does not appear in the name list ({\tt ikbtfunctions/ik\_robots.py: ROBOT\_LIST}).
-  \item Add the new name to {\tt ROBOT\_LIST}.
-  \item Copy one of the existing robot definitions (e.g. {\tt if(name == 'KinovaLite'):}),
-  and modify it to your specific parameters.
-  \item The {\tt vv[]} vector should read {\tt 1} for a rotary joint and {\tt 0} for a prismatic joint.
-  \item Your DH table must have 6 rows.  If your robot as $\leq 6$ DOF, add rows of all zeros.
-  \item Give every parameter a numeric value in \code{pvals}.
+  \item Copy an existing file (\file{Robot_Models/Puma.json} is a plain one) to
+  \file{Robot_Models/<YourRobot>.json}, and set its \code{"name"} to the same name.
+  \item Edit \code{"dh"}: one row $[\alpha_{i-1}, a_{i-1}, d_i, \theta_i]$ per link, each cell a
+  string such as \code{"pi/2"} or \code{"th_1"}.  Use a symbol, not a number, in an $a$ or $d$ cell.
+  A table with fewer than six rows is padded with fixed rows for you.
+  \item \code{"vv"} has one entry per DH row: {\tt 1} for a rotary joint and {\tt 0} for a prismatic one.
+  \item List the joint variables in \code{"unknowns"} (chain order) and the constant symbols in
+  \code{"params"}, and give every parameter a numeric value in \code{"pvals"}.
+  \item \code{"sweep": "full"} puts it in the test sweep; \code{"excluded"} keeps it out.
 \end{enumerate}
+
+If the file has a mistake, IKBT stops before any work and lists every problem with what to change.
+\code{python3 -m ikbtfunctions.ik_robots} checks every file at once.  A mistyped robot name prints
+the closest names.
 
 
 \subsection*{The Basic Commands:}
@@ -483,7 +489,7 @@ fewer joint-poses than the report's solution table has rows
     are dropped. \\\hline
 g++ dies on ``\code{XXXXX}'' in the C++ compile
   & a parameter has no \code{pvals} entry.  Deliberate:  a missing link length
-    is never silently defaulted.  Add it to \file{ik_robots.py} and re-solve, or
+    is never silently defaulted.  Add it to the robot's \file{Robot_Models/<R>.json} and re-solve, or
     type the value in. \\\hline
 no \file{FK_numeric<R>.py} after a symbolic solve
   & same cause:  FK needs every parameter to have a value.  The IK is still

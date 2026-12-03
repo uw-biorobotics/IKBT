@@ -1,0 +1,23 @@
+{
+  "name": "Puma",
+  "sweep": "full",
+  "notes": [
+    "Note: Puma is used for tests so mods to this table",
+    "may break ikbtleaves.updateL.TestSolver007",
+    "d_6= 0 simplifies the math",
+    "meters"
+  ],
+  "dh": [
+    ["0",     "0",   "d_1", "th_1"],
+    ["-pi/2", "0",   "0",   "th_2"],
+    ["0",     "a_2", "d_3", "th_3"],
+    ["-pi/2", "a_3", "d_4", "th_4"],
+    ["-pi/2", "0",   "0",   "th_5"],
+    ["pi/2",  "0",   "0",   "th_6"]
+  ],
+  "vv": [1, 1, 1, 1, 1, 1],
+  "unknowns": ["th_1", "th_2", "th_3", "th_4", "th_5", "th_6"],
+  "params": ["d_1", "a_2", "a_3", "d_3", "d_4"],
+  "pvals": {"d_1": 0.6, "a_2": 0.432, "a_3": 0.0203, "d_3": 0.1245, "d_4": 0.432},
+  "joint_limits": null
+}

@@ -1,0 +1,21 @@
+{
+  "name": "Craig417",
+  "sweep": "full",
+  "notes": [
+    "meters",
+    "The famous Puma 560  (solved in Craig)"
+  ],
+  "dh": [
+    ["0",     "0",   "0",   "th_1"],
+    ["-pi/2", "0",   "0",   "th_2"],
+    ["pi/4",  "0",   "d_2", "th_3"],
+    ["0",     "a_3", "d_3", "th_4"],
+    ["0",     "0",   "0",   "0"],
+    ["0",     "0",   "0",   "0"]
+  ],
+  "vv": [1, 1, 1, 1, 1, 1],
+  "unknowns": ["th_1", "th_2", "th_3", "th_4"],
+  "params": ["d_2", "d_3", "a_3"],
+  "pvals": {"d_2": 1, "d_3": 1, "a_3": 1},
+  "joint_limits": null
+}

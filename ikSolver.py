@@ -104,6 +104,10 @@ def main(argv):
         if robot.lower() == 'list':
             for rn in ikr.ROBOT_LIST:
                 print(f'   {rn}')
+            for label, names in (('not in the sweep', ikr.EXCLUDED_FROM_SWEEP),
+                                 ('redundant test arms', ikr.REDUNDANT_TEST_LIST)):
+                if names:
+                    print(f'   ({label}:  {", ".join(names)})')
             quit()
 
     banner()
@@ -118,7 +122,11 @@ def main(argv):
     #     Set up robot equations for further solution by BT
     #
 
-    M, R, unknowns = load_robot(robot)
+    try:
+        M, R, unknowns = load_robot(robot)
+    except ikr.RobotModelError as e:
+        print(f'\n{e}\n')
+        exit(1)
 
     i=0
     #  Warn user of special case (\alpha_i != n*np.pi/2)

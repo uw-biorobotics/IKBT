@@ -397,7 +397,14 @@ it ships `cond` (`IK_conditional<robot>.py`) and never `py`.
 ```bash
 python3 -m scripts.axis_triple_check      # DH joint-axis geometry vs numeric FK
 python3 -m tests.test_chair_helper        # one robot, solved end to end
+python3 -m ikbtfunctions.ik_robots        # validate every Robot_Models/*.json
 ```
+
+**Robot models.** Every robot is a file, `Robot_Models/<name>.json`, and `robot_params()` refuses an
+invalid one with `RobotModelError` (every problem, each with what to change). In a sweep such a robot
+comes back as a `crash` row with that message, and the sweep goes on: today `27W_5p3`, whose DH uses
+`l_3` without declaring it, left as it is on purpose. The loader's own unit test is `TestSolver034`
+(`ik_robots.py`), in `leavestest`: every rule, did-you-mean, and padding, on fabricated files.
 
 ## The cold FK cache — why one test is slower than the rest
 

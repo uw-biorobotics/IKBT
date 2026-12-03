@@ -260,9 +260,12 @@ branches that would misread it:
   which costs minutes.
 - `hybrid_branch` reasons from Pieper triples, which presume a genuine 6-DOF arm (subspace §1.1).
 
-Today `onevar_branch` would also misread a redundant arm. It would solve the equations and then
-**root-search** an error curve that is zero everywhere. In the new tree that branch *is* the
-redundant solver, so the case no longer exists. (Unmeasured; see §7, item 0.)
+Today `onevar_branch` would also misread a redundant arm that reaches it. It would solve the
+equations and then **root-search** an error curve that is zero everywhere (unmeasured). In the new
+tree that branch *is* the redundant solver, so the case no longer exists. A planar arm with four
+or more parallel axes never reaches it today: the sum-of-angles scan, run when the FK is cached,
+knows sums of two or three angles and raises on a longer one (measured on Planar4R and Planar5R
+in S0). S5 generalizes the scan (§5.8).
 
 ### 3.3 The gate needs only the DH table
 
@@ -538,8 +541,8 @@ hybrid-test alias, `number_unknowns()`, and the hybrid path's derived arms, whic
 ```json
 {
   "name": "Puma",
-  "source": "Craig, Introduction to Robotics",
-  "notes": "Used by ikbtleaves.updateL.TestSolver007: edits may break it.",
+  "notes": ["Note: Puma is used for tests so mods to this table",
+            "may break ikbtleaves.updateL.TestSolver007", ...],
   "sweep": "full",
   "dh": [["0",     "0",   "d_1", "th_1"],
          ["-pi/2", "0",   "0",   "th_2"],
@@ -556,8 +559,9 @@ hybrid-test alias, `number_unknowns()`, and the hybrid path's derived arms, whic
   symbols), never `eval`: cells such as `pi/2 + B` (Wrist) and `-l_3` are expressions. A `pvals`
   entry is a number, or a string such as `"pi*75/180"` evaluated to a float. The table has as
   many rows as the arm needs, which is what S6 builds on; until S6 the loader pads to six rows.
-- **`source` and `notes`** carry what the Python comments carried (provenance, issue numbers,
-  warnings), since JSON has no comments.
+- **`notes`** (a list of strings; an optional `source` string too) carries what the Python comments
+  carried (provenance, issue numbers, warnings), since JSON has no comments. The converter copied
+  each robot's comments there.
 - **`sweep`** is `full`, `excluded` or `redundant_test`, replacing `ROBOT_LIST`,
   `EXCLUDED_FROM_SWEEP` and the planned `REDUNDANT_TEST_LIST`. `ROBOT_LIST` stays as a name,
   computed in `ik_robots.py` from the files with `"sweep": "full"`, so `robot_baseline`,
@@ -618,8 +622,9 @@ and `artifacts_owed()` change together.
 sum-of-angles to `th_456`, and the 6×6 `jnum` all become length-n structures (feasibility §9),
 for any n, with no special case for 7. An arm with n < 6 may have n rows or keep its fixed
 spare rows, as today. This is mechanical but wide, and it **blocks the arms with n > 6 and
-nothing else**. Because the gate needs no FK
-(§3.3), every other stage goes ahead without it.
+nothing else**, with one exception: **sums of angles of any length are needed in S5**, because
+Planar4R and Planar5R have four and five consecutive parallel axes, so that piece is done there.
+Because the gate needs no FK (§3.3), every other stage goes ahead without the rest.
 
 ### 5.9 Later: C++ counterparts
 
@@ -657,7 +662,7 @@ owns the numbering. This design is built in:
 | **S3b** null space | `nullspace.py`, validated on the planar arms (§4.4, §5.2) |
 | **S3c** closest | `L_reach`, DLS metric and `stationary`, `closest_<R>`, the real-part seed measurement; **declared baseline move** (§1.1, §4.5, §5.4) |
 | **S4** chart singularities | symbolic special-case branches, `watch_<R>_given`, locate-seed-polish in `SEARCH_CORE` and `ikbt_search.h`, pole toys, C-Arm near-pole measurements (§4.6); reuses S1's catalog, classifier, `watch_<R>` and polish |
-| **S5** redundant solver | `given_rank` / `install_given` with p and role, `IK_conditional` with p arguments, `IK_redundant<R>.py` and its family dict, report sections, closed-loop redundant mode; `numeric_only` filled in (§3.4, §4.3, §5.5, §5.7, §5.10) |
+| **S5** redundant solver | `given_rank` / `install_given` with p and role, `IK_conditional` with p arguments, `IK_redundant<R>.py` and its family dict, report sections, closed-loop redundant mode; `numeric_only` filled in; sums of angles of any length (§3.4, §4.3, §5.5, §5.7, §5.8, §5.10) |
 | **S6** more than six joints | kinematics for any n, RR7, Panda7 and RailPanda8 end to end, with the measurements listed in the roadmap (§5.8) |
 | **S7** C++ | `ikbt_redundant.h`, `output_cpp_redundant.py`, `--redundant` (§5.9) |
 
@@ -667,9 +672,6 @@ report states m.
 
 ## 7. Open questions
 
-0. **Measure what today's tree does on Planar4R** before building the gate. If the one-variable
-   branch really returns a "root" list from a curve that is zero everywhere, that is a bug in
-   `release-3.0` as well, and worth a one-line guard there.
 1. Move loading into the tree (§3.3): agreed in principle? It touches `ikSolver.py` and the test
    blackboards.
 2. `given_source` replacing `onevar_source`, and the file rename `onevar_ik.py` → `given_ik.py`:

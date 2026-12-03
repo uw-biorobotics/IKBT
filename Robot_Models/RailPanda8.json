@@ -1,0 +1,27 @@
+{
+  "name": "RailPanda8",
+  "sweep": "redundant_test",
+  "notes": [
+    "IKBT 4.0 redundant test arm, stage S0b (IKdocs/IKBT4_status_and_roadmap.md).",
+    "Panda7 on a linear rail: n = 8, m = 6, kr = 2 (the first spatial arm with two free joints).",
+    "Row 1 is the rail, prismatic d_1 along the base z axis (horizontal). Row 2 turns to the Panda's vertical",
+    "first axis (alpha = -pi/2) and carries its 0.333 m base height; rows 3-9 are Panda7's rows 2-8.",
+    "Needs n-row kinematics (stage S6) to solve."
+  ],
+  "dh": [
+    ["0",     "0",   "d_1", "0"],
+    ["-pi/2", "0",   "l_1", "th_2"],
+    ["-pi/2", "0",   "0",   "th_3"],
+    ["pi/2",  "0",   "l_3", "th_4"],
+    ["pi/2",  "a_1", "0",   "th_5"],
+    ["-pi/2", "a_2", "l_5", "th_6"],
+    ["pi/2",  "0",   "0",   "th_7"],
+    ["pi/2",  "a_3", "0",   "th_8"],
+    ["0",     "0",   "l_7", "0"]
+  ],
+  "vv": [0, 1, 1, 1, 1, 1, 1, 1, 0],
+  "unknowns": ["d_1", "th_2", "th_3", "th_4", "th_5", "th_6", "th_7", "th_8"],
+  "params": ["a_1", "a_2", "a_3", "l_1", "l_3", "l_5", "l_7"],
+  "pvals": {"a_1": 0.0825, "a_2": -0.0825, "a_3": 0.088, "l_1": 0.333, "l_3": 0.316, "l_5": 0.384, "l_7": 0.107},
+  "joint_limits": null
+}

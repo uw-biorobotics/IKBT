@@ -72,6 +72,7 @@ from ikbtleaves.onevar_ik    import TestSolver028
 from ikbtfunctions.output_onevar_python import TestSolver029
 from ikbtfunctions.output_cpp_common import TestSolver031
 from ikbtleaves.disambiguate import TestSolver032
+from ikbtfunctions.ik_robots import TestSolver034
 
 
 import b3 as b3          # behavior trees
@@ -412,6 +413,7 @@ if __name__ == '__main__':
     suite3.addTest(TestSolver031())   # output_cpp_common.py # the C++ generator
     suite3.addTest(TestSolver032())   # disambiguate.py   # unused equations decide a branch
     suite3.addTest(TestSolver033())   # ik_classes.py     # equation registry (--long)
+    suite3.addTest(TestSolver034())   # ik_robots.py      # Robot_Models/*.json loader
     suite1.addTest(TestSolver009())   # helperfunctions.py
 
     if(not HTML):

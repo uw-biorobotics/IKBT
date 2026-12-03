@@ -1,0 +1,24 @@
+{
+  "name": "Olson13",
+  "sweep": "full",
+  "notes": [
+    "standardize on the order \"alpha N-1, a N-1, d N, theta N' for the DH table columns.",
+    "Olson 2013",
+    "DOF: 6",
+    "methods to test: m5, m3,",
+    "Yb = d_1, Xb = d_2, L1 = l3, L2 = l4, L3 = l5"
+  ],
+  "dh": [
+    ["-pi/2", "0.0", "d_1", "pi/2"],
+    ["pi/2",  "0.0", "d_2", "-pi/2"],
+    ["pi/2",  "0.0", "l_3", "th_3"],
+    ["pi/2",  "0.0", "0.0", "th_4"],
+    ["0.0",   "l_4", "0.0", "th_5"],
+    ["pi/2",  "0.0", "l_5", "th_6"]
+  ],
+  "vv": [0, 0, 1, 1, 1, 1],
+  "unknowns": ["d_1", "d_2", "th_3", "th_4", "th_5", "th_6"],
+  "params": ["l_3", "l_4", "l_5"],
+  "pvals": {"l_3": 1, "l_4": 4, "l_5": 2},
+  "joint_limits": null
+}

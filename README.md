@@ -203,7 +203,7 @@ A list of all DH parameters tested in the paper:
 
 Many more robots have been added since the paper, including the arms that motivate the hybrid
 solver (KinovaLite, Panda, ArmRobo) and several standard industrial arms (UR5, KR16, KawasakiRS007L).
-For the current set see `ROBOT_LIST` in `ikbtfunctions/ik_robots.py`, or run
+For the current set see the files in `Robot_Models/`, or run
 
  > python3 -m scripts.robot_baseline --list
 
@@ -211,20 +211,26 @@ We suggest you first run the Wrist since it is relatively fast:
 
  > python ikSolver.py Wrist 
 
-To solve your own problem open the file ikbtfunctions/ik_robots.py and create an entry 
-for your robot.  You should copy an entry for an existing robot and edit it's entries. 
-Create an "unknown" for each joint variable and package them into the vector "variables".
-Enter the DH parameters in matrix form.   Also, enter the name of your robot into the list
-of valid names (the `ROBOT_LIST` list near the top of ikbtfunctions/ik_robots.py).
+To solve your own problem, add a file `Robot_Models/<YourRobot>.json`: copy an existing
+one (Puma.json is a plain example) and edit it.  Then `python3 ikSolver.py YourRobot`.
 
-DH parameters explained:
-The vector "vv" encodes whether each joint is rotary (1) or prismatic (0).   If your 
-robot is less than 6 DOF, create empty rows([      0 ,     0,   0,   0  ]) in the 
-DH table so that it has six rows.  Many standard symbols in robot kinematics are pre-defined
-for you but if you use any new ones, be sure to define them using sp.var().  See "Wrist" 
-for an example in which the three joint variables "A, B, C" are set up for sympy by
-sp.var('A B C'). "pvals" is where you can put in the numerical values for all parameters, for 
-result verification purposes.
+    {
+      "name": "YourRobot",            # must equal the file name
+      "sweep": "full",                # full | excluded | redundant_test
+      "notes": ["where it came from"],
+      "dh": [["0", "0", "d_1", "th_1"], ...],    # alpha_{i-1}, a_{i-1}, d_i, theta_i
+      "vv": [1, 1, 1, 1, 1, 1],       # 1 rotary, 0 prismatic;  one entry per DH row
+      "unknowns": ["th_1", ...],      # the joint variables, in chain order
+      "params": ["d_1", ...],         # the constant symbols in the DH table
+      "pvals": {"d_1": 0.6, ...},     # their numerical values (for verification and code)
+      "joint_limits": null
+    }
+
+DH cells are strings, because a cell can be an expression ("B + pi/2", see Wrist.json).
+Use a symbol in a, d cells and give its value in "pvals", not a number.  A table with
+fewer than six rows is padded with fixed rows for you.  If the file has a mistake, IKBT
+stops and lists every problem with what to change;  `python3 -m ikbtfunctions.ik_robots`
+checks every file at once.
 
 Pre-computed forward kinematics.
 

@@ -49,6 +49,7 @@ python3 fkOnly.py <RobotName>      # forward kinematics + Jacobian only (py, LaT
 python3 -m tests.leavestest        # main unit-test suite (basic classes + all leaves)
 python3 -m tests.leavestest html   # same, writes an HTML report via HTMLTestRunner
 python3 -m tests.helpertest        # helperfunctions only
+python3 -m ikbtfunctions.ik_robots  # validate every Robot_Models/*.json
 python3 -m ikbtleaves.sincos_solver  # run one leaf's self-test (every leaf file has a __main__)
 python3 -m ikbtbasics.kin_cl         # basic kinematic classes self-test
 
@@ -89,6 +90,8 @@ This package produces generated code artifacts, which are not source code for th
 (`LaTex_src/cleanLaTexFolder` does that wipe, from the repo root). `USER_MANUAL.tex` lives there
 too, for the same reason; its PDF goes to `IKdocs/`.
 
+`Robot_Models/` **is** source: one JSON file per robot, the robot definitions.
+
 `Cpp_src/` **is** source too, on exactly that precedent: hand-written C++ headers
 (`ikbt_types.h`, `ikbt_pose_error.h`, `ikbt_dls.h`, `ikbt_search.h`), plus a vendored, unmodified
 Eigen 3.4.0 in `Cpp_src/third_party/eigen3/`, that a
@@ -117,7 +120,10 @@ execution time).
 ### Pipeline (`ikSolver.py` is the whole story, top to bottom)
 
 1. `robot_params(name)` (`ikbtfunctions/ik_robots.py`) returns `[dh, vv, params, pvals, unknowns]` for a named
-   robot. This is the only file you edit to add a robot.
+   robot, read from **`Robot_Models/<name>.json`**. To add a robot, add a file there; there is no python
+   to edit (format: the docstring of `ik_robots.py`). **An invalid file stops the run**: `RobotModelError`
+   lists every problem with what to change, and a mistyped name gets the closest names. `ROBOT_LIST` is
+   computed from the files' `"sweep"` field (`full`, `excluded`, `redundant_test`).
 2. `kinematics_pickle()` (`ikbtbasics/ik_classes.py`) returns `[M, R, unknowns]` — a `mechanism`, a `Robot`, and
    the (possibly extended) unknown list. **It caches to `fk_eqns/<name>_pickle.p`.** FK computation and the
    sum-of-angles scan are slow, so they are done once. The cache is self-healing: a pickle that will not
@@ -269,7 +275,7 @@ behalf from information IKBT does not have.
 
 The newest strategy, and the one tried **before** hybrid: declare ONE unknown to be a known parameter and
 the rest of the arm solution often falls out symbolically.  Method and 1-D search from Friedman et al., 2010
-(`IKdocs/`), whose arm is `C-Arm` in `ik_robots.py`.
+(`IKdocs/`), whose arm is `Robot_Models/C-Arm.json`.
 
 **NOTHING ABOUT THE ROBOT CHANGES.**  The DH table, the FK and the equations stay the true arm's;  the only
 edit is removing one entry from the `unknowns` list.  `count_unknowns()` reads that list, so the symbol

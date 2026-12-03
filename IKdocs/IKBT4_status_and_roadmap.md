@@ -27,7 +27,7 @@ id, never by release.
 | S3b | … null space | `nullspace.py`: N, guards, merits | | §4.4, §5.2 |
 | S3c | … closest | `L_reach`, DLS `stationary` stop, `closest_<R>`, the real-part seed measurement; **declared baseline move** | | §1.1, §4.5 |
 | **S4** | Chart singularities | `watch_<R>_given`, locate-seed-polish in the one-variable search, symbolic special-case branches | 4.0 | `redundancy_design.md` §4.6 |
-| **S5** | Redundant solver | the given-variable branch with p free joints, `IK_redundant<R>.py` returning the family dict, `numeric_only` filled in; every redundant arm with n ≤ 6 (Planar4R, Planar5R) solved end to end; kr ≤ 2 | 4.0 | `redundancy_design.md` §3.4, §4.3 |
+| **S5** | Redundant solver | the given-variable branch with p free joints, `IK_redundant<R>.py` returning the family dict, `numeric_only` filled in, sums of angles of any length; every redundant arm with n ≤ 6 (Planar4R, Planar5R) solved end to end; kr ≤ 2 | 4.0 | `redundancy_design.md` §3.4, §4.3 |
 | **S6** | More than six joints | kinematics for any number of DH rows n; RR7, Panda7 and RailPanda8 solved end to end | 4.0 | `redundancy_design.md` §5.8 |
 | **S7** | C++ for redundant arms | `ikbt_redundant.h`, `output_cpp_redundant.py`, `--redundant` | 4.0 | `redundancy_design.md` §5.9 |
 | **S8** | Release | docs, the full baseline, tag v4.0 | **v4.0** | |
@@ -59,11 +59,10 @@ are the two run-time steps of a hybrid solve, unrelated to these stages.
 
 ## How far ahead of the code are we?
 
-**About 2,600 lines of design and theory (1,700 in the Markdown notes, 900 in the paper), and no
-redundancy code.** Every change to source files
-so far is a comment or docstring. The design is detailed enough to implement from: it specifies
-modules, BT nodes, stages and tests. It has not yet been checked against a single redundant robot
-in the tree.
+**S0 is done (2026-12-03); no redundancy code yet.** Every robot is a file in `Robot_Models/`, read
+by a validating loader, and the five test arms are in, marked `redundant_test`. Beyond that there
+are about 2,600 lines of design and theory (1,700 in the Markdown notes, 900 in the paper),
+detailed enough to implement from: modules, BT nodes, stages and tests.
 
 | document | role | state |
 |---|---|---|
@@ -75,8 +74,14 @@ in the tree.
 
 **What has been measured, not just designed:**
 
-- m = n for all 32 current robots, computed from the DH tables alone, so 4.0 changes no existing
-  robot.
+- m = n for all 33 current robots, computed from the DH tables alone, so 4.0 changes no existing
+  robot. The test arms have the m the plan says: Planar4R and Planar5R m = 3, RR7, Panda7 and
+  RailPanda8 m = 6 (S0, a numeric Jacobian of the JSON tables, 4 random joint-poses each).
+- **Today's tree cannot load Planar4R or Planar5R** (S0). The sum-of-angles scan, run when the FK
+  is cached, knows sums of two or three angles (`th_12` … `th_456`); four consecutive parallel
+  axes produce a longer one, and it raises `ValueError` after 3 s, before the tree ticks. No wrong
+  answer is returned, so S1 needs no guard; the S3a gate will stop such an arm before the FK, and
+  S5 must generalize the scan to sums of any length.
 - The free-joint ranking on C-Arm (it picks th_6, not Friedman's d_1).
 - The one-variable search misses joint-solution-vectors next to a pole of the closed form (13 of 25 targets
   within 1e-3).
@@ -178,8 +183,22 @@ change.
 
    - **RailPanda8**: Panda7 on a linear rail, a common industrial cell. n = 8, m = 6, kr = 2: the
      first spatial arm with two free joints, and a second value of n for S6, so that n-row
-     kinematics are tested at more than one n. Its DH (one prismatic row ahead of Panda7's) is
-     written in S0 and checked by the S3a rank gate, which must report m = 6.
+     kinematics are tested at more than one n. The rail is prismatic along the base z axis; the
+     next row turns to the Panda's vertical first axis and carries its base height; the rest is
+     Panda7:
+
+     ```
+     α_{i-1}  a_{i-1}   d_i     θ_i
+        0       0       d_1      0       prismatic (rail)
+      −90°      0       0.333   th_2
+      −90°      0       0       th_3
+       90°      0       0.316   th_4
+       90°    0.0825    0       th_5
+      −90°   −0.0825    0.384   th_6
+       90°      0       0       th_7
+       90°    0.088     0       th_8
+        0       0       0.107    0       fixed (flange)
+     ```
 
      RR7 has an offset at every joint; Panda7 has offsets only at the elbow and the last joint. A
      KUKA iiwa (offsets all
@@ -191,11 +210,8 @@ change.
    of `redundancy_design.md` §4.3.
 
    Planar4R and Planar5R fit IKBT's present 6-row kinematics (spare rows are fixed, as for the 18
-   current robots with fewer than 6 joints), so S5 solves them. The arms with n > 6 wait for S6.
-
-   Once Planar4R exists, run today's tree on it and record what it does
-   (`redundancy_design.md` §7, item 0). If the one-variable branch returns "roots" of an error
-   curve that is zero everywhere, that is a 3.0 bug, and its one-line guard can ship in S1.
+   current robots with fewer than 6 joints), so S5 solves them, once the sum-of-angles scan takes
+   sums of any length (measured in S0, above). The arms with n > 6 wait for S6.
 
 **S1. v3.0.1, degenerate cases** (`degeneracy_fix_plan.md`). Three IK modes for the caller: the pure
 symbolic `ikin_<R>` with no new guards, a checked `solve_<R>` that annotates each
@@ -225,8 +241,9 @@ the null-space and merit tools (S3b), and the closest end-effector-pose for m < 
 S3a is useful on its own. Suppose a user types a DH table with a mistake that makes the arm
 redundant, such as two consecutive joints on one axis. Today IKBT spends minutes computing the FK,
 then the symbolic branch spends its passes and fails, and the one-variable branch either fails too
-or, worse, returns "roots" of an error curve that is zero everywhere (unmeasured;
-`redundancy_design.md` §7, item 0). Either way nothing tells the user why. The gate computes the
+or, worse, returns "roots" of an error curve that is zero everywhere (unmeasured). A planar arm
+with four or more parallel axes does not even get that far: it crashes in the sum-of-angles scan
+(measured in S0). Either way nothing tells the user why. The gate computes the
 rank from the DH table in about a second, before any FK, and prints the banner: this arm is
 redundant, and here is the likely cause.
 
@@ -235,7 +252,8 @@ and polish from S1. This closes the near-pole gap (CLAUDE.md Still open 2).
 
 **S5. The redundant solver.** The given-variable branch with p free joints, chosen by
 admissibility and solvability. `IK_conditional` takes p arguments. The search samples the chart
-and polishes without one. Planar4R is the first end-to-end solve.
+and polishes without one. The sum-of-angles scan is generalized to sums of any length, which the
+planar arms need (S0). Planar4R is the first end-to-end solve.
 
 **S6. More than six joints.** IKBT's kinematics are built for exactly 6 DH rows (`T_01..T_56`,
 `range(6)`, the symbols to `th_6`, the 6×6 numeric Jacobian). S6 makes every one of them take any
@@ -254,7 +272,6 @@ against python as the other three paths are.
 its "to check" list (OpenRAVE source, Klein 1995, GeoFIK, Ostermeier). Their answers can still
 change S5.
 
-**Housekeeping before any of this:** commit the current docs on `KinRedunancy`, and decide what
-happens to the abandoned drilling note (`drilling_task_redundancy.tex`, tracked, and its untracked
-PDF) and the untracked `self_motion_coordinates.pdf` and `self_motion_cordinates_prevVersion.pdf`
-in `IKdocs/`.
+**Housekeeping:** decide what happens to the abandoned drilling note
+(`drilling_task_redundancy.tex`). The PDFs in `IKdocs/` built from tracked `.tex` files are not
+committed.

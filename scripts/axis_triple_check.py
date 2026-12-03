@@ -26,7 +26,7 @@ import contextlib
 import io
 import sys
 import numpy as np, sympy as sp
-from ikbtfunctions.ik_robots import robot_params
+from ikbtfunctions.ik_robots import robot_params, RobotModelError
 from ikbtbasics.pykinsym import Link_N
 from ikbtbasics.dh_analysis import triple_report, joint_triples
 
@@ -133,8 +133,14 @@ print('-'*108)
 allok = True
 for name in ROBOTS:
     buf = io.StringIO()
-    with contextlib.redirect_stdout(buf):
-        dh, vv, params, pvals, unks = robot_params(name)
+    try:
+        with contextlib.redirect_stdout(buf):
+            dh, vv, params, pvals, unks = robot_params(name)
+    except RobotModelError:
+        #  Not this check's subject:  the file is reported, with what to fix,
+        #  by `python3 -m ikbtfunctions.ik_robots`.
+        print('%-16s invalid robot model, skipped (python3 -m ikbtfunctions.ik_robots)' % name)
+        continue
     ndof = len([u for u in unks])
     # joint variable names
     for trial, seed in enumerate([1,2,3]):
