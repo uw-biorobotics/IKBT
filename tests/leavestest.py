@@ -72,6 +72,7 @@ from ikbtleaves.onevar_ik    import TestSolver028
 from ikbtfunctions.output_onevar_python import TestSolver029
 from ikbtfunctions.output_cpp_common import TestSolver031
 from ikbtleaves.disambiguate import TestSolver032
+from ikbtfunctions.output_checked_python import TestSolver033
 
 
 import b3 as b3          # behavior trees
@@ -411,6 +412,7 @@ if __name__ == '__main__':
     #  name would leave one of them shadowed and never run.
     suite3.addTest(TestSolver031())   # output_cpp_common.py # the C++ generator
     suite3.addTest(TestSolver032())   # disambiguate.py   # unused equations decide a branch
+    suite3.addTest(TestSolver033())   # output_checked_python.py # checked and repaired IK modes
     suite1.addTest(TestSolver009())   # helperfunctions.py
 
     if(not HTML):

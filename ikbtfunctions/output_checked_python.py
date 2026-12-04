@@ -1,0 +1,858 @@
+#!/usr/bin/python
+#
+#   output_checked_python.py --  IK_checked<Robot>.py:  the CHECKED and
+#                                REPAIRED IK modes of a symbolic solve
+#
+#   IKdocs/degeneracy_fix_plan.md §3.  A closed form can break where the arm
+#   is fine:  a denominator vanishes, or both atan2 arguments do (Diankov
+#   2010, §4.1, "degenerate cases").  IK_equations<Robot>.py (symbolic mode)
+#   returns what the formula gives there.  This module writes its partner:
+#
+#       solve_<R>(T)               checked mode:  the same B branches, each a
+#                                  dict saying how far to trust it
+#       solve_<R>(T, repair=True)  repaired mode:  wrong or undefined
+#                                  branches at a degenerate target replaced
+#                                  by perturb-and-polish on the true arm
+#
+#   ITS OWN COPY OF THE CLOSED FORM, from the same sympy expressions in the
+#   same run as IK_equations<Robot>.py, so the two cannot drift apart.  In it
+#   every form that can degenerate goes through a GUARD that also records a
+#   WATCH VALUE, its distance from the degenerate condition:
+#
+#       x / D          x / den_w(D)    |D| / scale(D)
+#       atan2(y, x)    atan2_w(y, x)   hypot(y, x) / scale
+#       acos(a)        acos_w(a)       1 - a^2        (two branches meet)
+#       asin(a)        asin_w(a)       1 - a^2
+#       sqrt(u)        sqrt_w(u)       u / scale(u)   (two branches meet)
+#
+#   THE SCALE IS A NUMBER FIXED AT CODEGEN:  the largest the expression can
+#   be, from |r_ij| <= 1, |P| <= L, |sin|, |cos| <= 1 and the parameter
+#   values.  Rounding error in the expression is about eps times that, so
+#   value/scale is the relative precision left:  1e-16/(value/scale) is the
+#   size of the digits lost.  A value below WATCH_TOL marks the branch
+#   DEGENERATE.  An exact zero gives NaN (undefined), where symbolic mode
+#   gives atan2(0, 0) = 0 or inf.
+#
+#   Copyright 2026 University of Washington
+#
+#   Developed by Blake Hannaford
+#   BioRobotics Lab, University of Washington
+
+import os
+import re
+
+import sympy as sp
+
+import ikbtbasics.numeric_ik as nik
+import ikbtbasics.dh_analysis as da
+from ikbtfunctions.output_python import py_identifier
+from ikbtfunctions.output_numeric_common import (DIR_NAME, MODULE_HEADER,
+                                                 POSE_ERROR_CORE)
+from ikbtfunctions.output_hybrid_python import DLS_CORE
+from ikbtfunctions.solution_keys import docstring_lines
+
+#  The accept tolerance, relative to the arm's length scale L:  a
+#  joint-solution-vector is right if ||dp|| + W_ROT*theta < ACCEPT_REL * L.
+#  Measured in stage S1a over 26 robots and four target families:  accepted
+#  errors at most 5.7e-8 L, rejected ones at least 6e-4 L.
+ACCEPT_REL = 1e-6
+
+#  A watch value below this marks a branch degenerate.  The digits lost are
+#  about 1e-16 / value, so at 1e-8 a branch is still good to about 1e-8,
+#  well inside ACCEPT_REL.
+WATCH_TOL = 1e-8
+
+
+class den_w(sp.Function):
+    '''D itself, as a denominator, recording |D|/scale.'''
+
+
+class atan2_w(sp.Function):
+    '''atan2(y, x), recording hypot(y, x)/scale.'''
+
+
+class acos_w(sp.Function):
+    '''acos(a), recording 1 - a^2.'''
+
+
+class asin_w(sp.Function):
+    '''asin(a), recording 1 - a^2.'''
+
+
+class sqrt_w(sp.Function):
+    '''sqrt(u), recording u/scale.'''
+
+
+W = sp.Symbol('_w')                # the watch array, inside the generated code
+
+RIJ = {f'r_{i}{j}' for i in (1, 2, 3) for j in (1, 2, 3)}
+POS = {'Px', 'Py', 'Pz'}
+
+
+class WatchCatalog:
+    '''Every watch value of one closed form:  rewrite() swaps the guards into
+       a right-hand side and appends one entry per guard.'''
+
+    def __init__(self, pvals, length, prismatic):
+        self.pvals = pvals            # {name: float}
+        self.length = length          # L
+        self.prismatic = prismatic    # joint names that are prismatic
+        self.entries = []             # dicts: variable, form, condition, scale
+
+    #  The largest |e| can be.  Rounding error in e is about eps times this.
+    def mag(self, e):
+        if e.is_Number or isinstance(e, sp.NumberSymbol):
+            return abs(float(e))
+        if e.is_Symbol:
+            n = str(e)
+            if n in RIJ:
+                return 1.0
+            if n in POS:
+                return self.length
+            if n in self.pvals:
+                return abs(self.pvals[n])
+            m = re.match(r'(.*)v\d+$', n)          # a version:  th_2v1, d_1v1
+            if m:
+                return self.length if m.group(1) in self.prismatic else float(sp.pi)
+            return 1.0
+        if e.is_Add:
+            return sum(self.mag(a) for a in e.args)
+        if e.is_Mul:
+            p = 1.0
+            for a in e.args:
+                p *= self.mag(a)
+            return p
+        if e.is_Pow and e.exp.is_Number:
+            b = self.mag(e.base)
+            return b ** float(e.exp) if b > 0 else 1.0
+        if isinstance(e, (sp.sin, sp.cos)):
+            return 1.0
+        if isinstance(e, (sp.atan2, sp.atan, sp.acos, sp.asin)):
+            return float(sp.pi)
+        if isinstance(e, sp.Abs):
+            return self.mag(e.args[0])
+        if isinstance(e, den_w):
+            return self.mag(e.args[0])
+        if isinstance(e, sqrt_w):
+            return self.mag(e.args[0]) ** 0.5
+        if isinstance(e, (atan2_w, acos_w, asin_w)):
+            return float(sp.pi)
+        return 1.0
+
+    def constant(self, e):
+        '''No joint and no element of T in it:  nothing to watch.'''
+        return all(str(s) in self.pvals for s in e.free_symbols)
+
+    def add(self, variable, form, condition, scale):
+        self.entries.append({'variable': variable, 'form': form,
+                             'condition': condition,
+                             'scale': scale if scale > 0 else 1.0})
+        return sp.Integer(len(self.entries) - 1)
+
+    def rewrite(self, e, variable):
+        '''e with every watchable form swapped for its guard;  the new
+           entries' indices are returned too.'''
+        first = len(self.entries)
+        out = self._rw(sp.sympify(e), variable)
+        return out, list(range(first, len(self.entries)))
+
+    def _rw(self, e, v):
+        if e.is_Atom:
+            return e
+        #  Bottom up:  the arguments first, so an inner guard is recorded and
+        #  the outer one's scale sees it.
+        if e.is_Pow and e.exp.is_Rational and e.exp.q in (1, 2) \
+                and not self.constant(e.base):
+            b = self._rw(e.base, v)
+            p, q = int(e.exp.p), int(e.exp.q)
+            if q == 2:                                  # a square root
+                k = self.add(v, 'sqrt', f'{e.base} = 0', self.mag(e.base))
+                b = sqrt_w(b, W, k)
+            if p < 0:                                   # a denominator
+                #  x / den_w(D), never x * (1/D):  the printer writes it as
+                #  the same division IK_equations does, so the two modes
+                #  agree to the last bit, which matters exactly where a
+                #  degenerate condition amplifies rounding.
+                k = self.add(v, 'denominator', f'{e.base} = 0',
+                             self.mag(e.base) ** (1.0 / q) if q == 2
+                             else self.mag(e.base))
+                b = den_w(b, W, k)
+            return b ** p if p != 1 else b
+        args = [self._rw(a, v) for a in e.args]
+        if isinstance(e, sp.atan2) and not self.constant(e):
+            y, x = e.args
+            k = self.add(v, 'atan2', f'{y} = 0 and {x} = 0',
+                         max(self.mag(y), self.mag(x)))
+            return atan2_w(args[0], args[1], W, k)
+        if isinstance(e, (sp.acos, sp.asin)) and not self.constant(e):
+            nm = 'acos' if isinstance(e, sp.acos) else 'asin'
+            k = self.add(v, nm, f'{e.args[0]} = +-1', 1.0)
+            return (acos_w if nm == 'acos' else asin_w)(args[0], W, k)
+        return e.func(*args)
+
+
+#  The guards and the guarded closed form's helpers, emitted verbatim.
+GUARDS = '''
+#############################################################
+#
+#   The guards.  Each computes its function and records, in w[k], how far
+#   its argument is from the degenerate condition, relative to SCALE[k].
+#   An exact zero gives NaN -- the formula is undefined there -- where the
+#   unguarded closed form in IK_equations gives 0 or inf.
+#
+#############################################################
+
+
+def den_w(D, w, k):
+    w[k] = abs(D) / SCALE[k]
+    return D if D != 0 else float('nan')
+
+
+def atan2_w(y, x, w, k):
+    w[k] = hypot(y, x) / SCALE[k]
+    return atan2(y, x) if (y != 0 or x != 0) else float('nan')
+
+
+def acos_w(a, w, k):
+    w[k] = 1.0 - a * a          # negative:  out of range, no such branch
+    return acos(a) if -1.0 <= a <= 1.0 else float('nan')
+
+
+def asin_w(a, w, k):
+    w[k] = 1.0 - a * a
+    return asin(a) if -1.0 <= a <= 1.0 else float('nan')
+
+
+def sqrt_w(u, w, k):
+    w[k] = u / SCALE[k]         # negative:  no such branch
+    return sqrt(u) if u >= 0.0 else float('nan')
+
+
+def acos_dc(x):
+    return acos(x) if -1.0 <= x <= 1.0 else float('nan')
+
+
+def asin_dc(x):
+    return asin(x) if -1.0 <= x <= 1.0 else float('nan')
+
+
+def sqrt_dc(x):
+    return sqrt(x) if x >= 0.0 else float('nan')
+'''
+
+
+#  The check and the repair, emitted verbatim.  **IDENT** is the robot.
+SOLVE_CORE = '''
+#############################################################
+#
+#   Checked and repaired modes
+#
+#############################################################
+
+_DOMAIN = ('acos', 'asin', 'sqrt')
+
+
+def _wrap(d):
+    d = np.asarray(d, dtype=float)
+    return np.where(REVOLUTE, (d + np.pi) % (2 * np.pi) - np.pi, d)
+
+
+def _same(qa, qb, tol=1e-6):
+    return bool(np.all(np.abs(_wrap(np.asarray(qa) - np.asarray(qb))) < tol))
+
+
+def _finite(q):
+    return bool(np.all(np.isfinite(q)))
+
+
+def _fk_error(q, T):
+    if not _finite(q):
+        return float('nan')
+    Tq = fk_**IDENT**(q)
+    if not np.all(np.isfinite(Tq)):
+        return float('nan')
+    return pose_error(Tq, T, w_rot=W_ROT)[1]
+
+
+def _ok(q, T):
+    e = _fk_error(q, T)
+    return e == e and e < ACCEPT_TOL
+
+
+def _cond(q):
+    return cond_**IDENT**(q) if _finite(q) else float('nan')
+
+
+def _slot(T, b, q, w):
+    """One branch of the guarded closed form, as a dict."""
+    watched = [(k, w[k]) for k in SLOT_WATCHES[b]]
+    exists = not any(WATCHES[k][1] in _DOMAIN and v < 0 for k, v in watched)
+    q = np.asarray(q, dtype=float)
+    if not exists:
+        q = np.full(NDOF, np.nan)
+    near = [{'variable': WATCHES[k][0], 'form': WATCHES[k][1],
+             'condition': WATCHES[k][2], 'value': float(v)}
+            for k, v in watched if v == v and abs(v) < WATCH_TOL]
+    s = {'q': q, 'branch': b, 'exists': exists,
+         'undefined': [n for n, x in zip(JOINT_NAMES, q)
+                       if exists and not np.isfinite(x)],
+         'source': 'symbolic', 'alternates': [],
+         'fk_error': _fk_error(q, T), 'cond_J': _cond(q),
+         'degenerate': bool(near), 'watch': near, 'warnings': []}
+    _annotate(s)
+    return s
+
+
+def _annotate(s):
+    """The plain-language warnings of one dict, from its other keys."""
+    warn = []
+    for x in s['watch']:
+        cond = x['condition'] if len(x['condition']) <= 100 \\
+            else x['condition'][:97] + '...'
+        warn.append('%s: %s near its degenerate condition, watch value %.1e '
+                    '(%s)' % (x['variable'], x['form'], x['value'], cond))
+    if s['undefined']:
+        warn.append('undefined at this end-effector-pose: '
+                    + ', '.join(s['undefined']))
+    e = s['fk_error']
+    if s['exists'] and not s['undefined'] and not (e < ACCEPT_TOL):
+        warn.append('FK check failed: fk_error %.1e' % e)
+    if s['cond_J'] > SINGULAR_COND:
+        warn.append('arm singular: cond_J %.0e, q is one of a continuum of '
+                    'joint-solution-vectors' % s['cond_J'])
+    s['warnings'] = s.get('_repair_note', []) + warn
+
+
+def _perturb_T(T, rng, eps):
+    a = rng.normal(size=3)
+    a /= np.linalg.norm(a)
+    K = np.array([[0, -a[2], a[1]], [a[2], 0, -a[0]], [-a[1], a[0], 0]])
+    Rp = np.eye(3) + np.sin(eps) * K + (1 - np.cos(eps)) * K @ K
+    Tp = np.array(T, dtype=float)
+    Tp[:3, :3] = Rp @ Tp[:3, :3]
+    d = rng.normal(size=3)
+    Tp[:3, 3] += eps * d / np.linalg.norm(d)
+    return Tp
+
+
+def _rows(T):
+    with np.errstate(all='ignore'):
+        return _ikin_dc_**IDENT**(T)[0]
+
+
+def _random_q(rng):
+    return np.where(REVOLUTE, rng.uniform(-np.pi, np.pi, NDOF),
+                    rng.uniform(-1, 1, NDOF) * LENGTH)
+
+
+def _repair(T, slots):
+    """Perturb-and-polish (degeneracy_fix_plan.md §2.2):  every valid
+       joint-solution-vector the seeds polish to, each with the branch that
+       seeded it.  Deterministic:  the random numbers restart every call."""
+    rng = np.random.default_rng(0)
+    found = []                             # (q, branch, iterations)
+
+    def polish(seeds, iters):
+        new = 0
+        for q, b in seeds:
+            if not _finite(q):
+                continue
+            #  A seed next to a vector already found polishes onto it.
+            if any(_same(q, f, 1e-4) for f, _, _ in found):
+                continue
+            r = solve_numeric(fk_**IDENT**, jacobian_**IDENT**, q, T,
+                              w_rot=W_ROT, tol=POLISH_TOL, max_iter=iters)
+            if _ok(r['q'], T) and not any(_same(r['q'], f) for f, _, _ in found):
+                found.append((r['q'], b, r['iterations']))
+                new += 1
+        return new
+
+    #  1. every finite vector at T, wrong ones included;  2. the closed form
+    #  at three targets moved PERTURB off T, where the condition no longer
+    #  holds.
+    seeds = [(s['q'], s['branch']) for s in slots]
+    for _ in range(3):
+        seeds += [(np.asarray(q, float), b)
+                  for b, q in enumerate(_rows(_perturb_T(T, rng, PERTURB)))]
+    polish(seeds, POLISH_ITER)
+
+    #  The fallback:  a DLS multistart on the true arm, when the call at T
+    #  was in trouble.  An arm with fewer than six joints needs it:  a
+    #  target moved off T is off the set it reaches, so source 2 gives no
+    #  usable seed;  and at a degenerate T it can have more postures than
+    #  branches.  A find is credited to the branch of the nearest seed.
+    trouble = any(s['exists'] and not _ok(s['q'], T) for s in slots) or \\
+        len([s for s in slots if _ok(s['q'], T)]) < B
+    if trouble or not found:
+        for _ in range(MULTISTART):
+            r = solve_numeric(fk_**IDENT**, jacobian_**IDENT**, _random_q(rng), T,
+                              w_rot=W_ROT, tol=POLISH_TOL, max_iter=MULTISTART_ITER)
+            if _ok(r['q'], T) and not any(_same(r['q'], f) for f, _, _ in found):
+                d = [np.max(np.abs(_wrap(r['q'] - q))) if _finite(q) else np.inf
+                     for q, _ in seeds]
+                found.append((r['q'], seeds[int(np.argmin(d))][1], r['iterations']))
+
+    #  3. around every regular vector found, at T' = FK(q + PERTURB r),
+    #  reachable by construction:  where two branches meet at T, a moved
+    #  TARGET can land where one does not exist;  a moved JOINT-POSE cannot.
+    done = 0
+    for _ in range(3):
+        todo = [(q, b) for q, b, _ in found[done:] if _cond(q) < SINGULAR_COND]
+        done = len(found)
+        more = []
+        for q, _ in todo:
+            Tq = fk_**IDENT**(q + PERTURB * rng.normal(size=NDOF))
+            more += [(np.asarray(qq, float), bb) for bb, qq in enumerate(_rows(Tq))]
+        if not more or not polish(more, POLISH_ITER):
+            break
+    return found
+
+
+def _place(T, slots, found):
+    """Each polished vector into the slot of the branch that seeded it:
+       the best replaces a slot whose own vector is wrong or undefined, the
+       rest go into that slot's alternates."""
+    for s in slots:
+        mine = [(q, it) for q, b, it in found if b == s['branch']]
+        keep = _ok(s['q'], T)
+        if not keep and mine:
+            ref = s['q']
+            if _finite(ref):
+                mine.sort(key=lambda m: float(np.max(np.abs(_wrap(m[0] - ref)))))
+            q, it = mine.pop(0)
+            why = 'wrong' if _finite(ref) else 'undefined'
+            s.update({'q': q, 'exists': True, 'undefined': [],
+                      'source': 'repaired',
+                      'fk_error': _fk_error(q, T), 'cond_J': _cond(q),
+                      '_repair_note': ['repaired from branch %d, whose closed-form '
+                                       'vector was %s here (DLS, %d iterations)'
+                                       % (s['branch'], why, it)]})
+            _annotate(s)
+        for q, it in mine:
+            if keep and _same(q, s['q']):
+                continue
+            a = {'q': q, 'branch': s['branch'], 'exists': True, 'undefined': [],
+                 'source': 'repaired', 'alternates': [],
+                 'fk_error': _fk_error(q, T), 'cond_J': _cond(q),
+                 'degenerate': False, 'watch': [],
+                 '_repair_note': ['seeded from branch %d (DLS, %d iterations)'
+                                  % (s['branch'], it)]}
+            _annotate(a)
+            del a['_repair_note']
+            s['alternates'].append(a)
+        s.pop('_repair_note', None)
+
+
+def solve_**IDENT**(T, repair=False):
+    """Target T (4x4) -> list of B dicts, one per branch of the closed form,
+       in branch order.
+
+       repair=False  CHECKED mode.  Slot b holds the closed form's own vector
+                     b, NaN only where a guard found it undefined or its
+                     branch does not exist, with how far to trust it.
+       repair=True   REPAIRED mode.  At a degenerate target (a watch value
+                     below WATCH_TOL), or where no branch is right, a wrong
+                     or undefined slot is replaced by a polished vector that
+                     passes the FK check, found by perturb-and-polish on the
+                     true arm.  A branch that is wrong away from any
+                     degenerate condition (a spurious branch of the closed
+                     form) is left alone, with its warning.
+
+       Each dict:
+**KEYS**
+    """
+    T = np.asarray(T, dtype=float)
+    with np.errstate(all='ignore'):
+        rows, w = _ikin_dc_**IDENT**(T)
+    slots = [_slot(T, b, q, w) for b, q in enumerate(rows)]
+    if repair and (any(s['degenerate'] for s in slots)
+                   or not any(_ok(s['q'], T) for s in slots)):
+        _place(T, slots, _repair(T, slots))
+    return slots
+'''
+
+
+def write_checked_module(Robot, dirname=DIR_NAME):
+    '''Write CodeGen/Python/IK_checked<Robot>.py.  Needs the robot's
+       FK_numeric<Robot>.py beside it, which it imports.  Returns the path.'''
+
+    M = Robot.Mech
+    name = Robot.name.replace('test: ', '')
+    ident = py_identifier(name)
+    ndof = M.ndof
+    jsyms = nik.joint_symbols(M, ndof)
+    jnames = [str(s) for s in jsyms]
+    revolute = [bool(M.vv[i] == 1) for i in range(ndof)]
+    pvals = {str(k): float(v) for k, v in nik.pvals_numeric(M).items()}
+    length = float(da.length_scale(M.DH, M.pvals, M.vv, ndof))
+    w_rot = nik.w_rot_for(M, ndof)
+    prismatic = {j for j, r in zip(jnames, revolute) if not r}
+    cat = WatchCatalog(pvals, length, prismatic)
+
+    order = [nd.unknown.name for nd in Robot.solution_nodes]
+    missing = [j for j in jnames if j not in order]
+    if missing:
+        raise ValueError(f'joints {missing} were not solved')
+
+    #  The guarded copy of the closed form:  the same versions, in the same
+    #  order, with the same emission test as output_python.output_python_code.
+    body, vwatch = [], {}
+    for node in Robot.solution_nodes:
+        body.append(f'    #  {node.symbol}')
+        col = node.unknown.solveorder - 1
+        seen = set()
+        for row in range(Robot.nversions):
+            e = Robot.FinalEqnMatrix[row][col]
+            lhs = str(e.LHS)
+            if lhs in seen:
+                continue
+            seen.add(lhs)
+            rhs = e.RHS
+            has_dc = bool(sp.sympify(rhs).atoms(sp.asin, sp.acos))
+            if not (has_dc or re.search('atan', str(rhs))
+                    or node.solvemethod == 'algebra'):
+                continue
+            g, ks = cat.rewrite(rhs, str(node.symbol))
+            vwatch[lhs] = ks
+            body.append(f'    {lhs} = {g}')
+
+    rows = Robot.solListMatrix
+    slot_rows, slot_watches = [], []
+    for row in rows:
+        slot_rows.append('[' + ', '.join(row[order.index(j)] for j in jnames) + ']')
+        ks = sorted({k for v in row for k in vwatch.get(v, [])})
+        slot_watches.append(ks)
+
+    decl = '\n'.join(f'{p} = {pvals[p]!r}' for p in sorted(pvals))
+
+    if not os.path.isdir(dirname):
+        os.makedirs(dirname)
+    path = os.path.join(dirname, f'IK_checked{name}.py')
+    with open(path, 'w') as f:
+        p = lambda s='': print(s, file=f)
+        p(MODULE_HEADER.replace('**WHAT**',
+                                f'CHECKED and REPAIRED inverse kinematics for {name}'))
+        p('from math import hypot')
+        p('import importlib.util')
+        p('import os')
+        p()
+        p('#  solve_%s(T)               checked mode' % ident)
+        p('#  solve_%s(T, repair=True)  repaired mode' % ident)
+        p('#')
+        p('#  The pure closed form is IK_equations%s.py (symbolic mode);' % name)
+        p('#  this module carries its own GUARDED copy of it, written from the')
+        p('#  same expressions in the same run, so the two give the same')
+        p('#  branches wherever no guard fires.')
+        p()
+        p('_HERE = os.path.dirname(os.path.abspath(__file__))')
+        p(f"_spec = importlib.util.spec_from_file_location('checked_fk_{ident}', "
+          f"os.path.join(_HERE, 'FK_numeric{name}.py'))")
+        p('_fk = importlib.util.module_from_spec(_spec)')
+        p('_spec.loader.exec_module(_fk)')
+        p(f'fk_{ident} = _fk.fk_{ident}')
+        p(f'jacobian_{ident} = _fk.jacobian_{ident}')
+        p(f'cond_{ident} = _fk.cond_{ident}')
+        p()
+        p(f'JOINT_NAMES = {jnames!r}')
+        p(f'NDOF = {ndof}')
+        p(f'B = {len(rows)}             #  branches:  every call returns B dicts')
+        p(f'REVOLUTE = np.array({revolute!r})')
+        p(f'LENGTH = {length!r}       #  the arm\'s length scale L')
+        p(f'W_ROT = {w_rot!r}        #  one L per radian')
+        p(f'ACCEPT_TOL = {ACCEPT_REL * length!r}   #  fk_error below this is right')
+        p(f'WATCH_TOL = {WATCH_TOL!r}      #  a watch value below this is degenerate')
+        p('SINGULAR_COND = 1e8      #  cond_J above this:  the arm is singular')
+        p('PERTURB = 1e-7           #  how far repair moves a target or a joint-pose')
+        p(f'POLISH_TOL = {1e-12 * length!r}')
+        p('POLISH_ITER = 30')
+        p('MULTISTART = 32')
+        p('MULTISTART_ITER = 100')
+        p()
+        p('#  The parameters (link lengths etc.)')
+        p(decl)
+        p()
+        p('#  Every watch value:  (variable, form, condition, scale).')
+        p('WATCHES = [')
+        for e in cat.entries:
+            p(f"    ({e['variable']!r}, {e['form']!r}, {e['condition']!r},")
+            p(f"     {e['scale']!r}),")
+        p(']')
+        p('SCALE = [w[3] for w in WATCHES]')
+        p('#  Which watch values each branch depends on.')
+        p(f'SLOT_WATCHES = {slot_watches!r}')
+        p(GUARDS)
+        p()
+        p(f'def _ikin_dc_{ident}(T):')
+        p('    """The guarded closed form:  (B rows in JOINT_NAMES order, watch values)."""')
+        for a in (1, 2, 3):
+            for b in (1, 2, 3):
+                p(f'    r_{a}{b} = float(T[{a-1}, {b-1}])')
+        p('    Px = float(T[0, 3])')
+        p('    Py = float(T[1, 3])')
+        p('    Pz = float(T[2, 3])')
+        p('    _w = [float("nan")] * len(WATCHES)')
+        for line in body:
+            p(line)
+        p('    return [' + ',\n            '.join(slot_rows) + '], _w')
+        p()
+        p(POSE_ERROR_CORE)
+        p(DLS_CORE)
+        p(SOLVE_CORE.replace('**IDENT**', ident)
+                    .replace('**KEYS**', '\n'.join(docstring_lines())))
+        p(MAIN.replace('**IDENT**', ident).replace('**NAME**', name))
+    return path
+
+
+MAIN = '''
+
+#
+#    TEST CODE:  a random joint-pose, then the same with every revolute joint
+#    at a multiple of pi/2 (a common degenerate target).  The seed is
+#    printed;  pass it back to get the same joint-poses again.
+#
+if __name__ == "__main__":
+    import sys
+    seed = int(sys.argv[1]) if len(sys.argv) > 1 else int(np.random.SeedSequence().entropy % 100000)
+    rng = np.random.default_rng(seed)
+    print('seed', seed)
+    q0 = _random_q(rng)
+    q1 = np.where(REVOLUTE, rng.integers(-1, 3, NDOF) * (np.pi / 2), q0)
+    for label, q in (('random joint-pose', q0), ('pi/2 joint-pose', q1)):
+        T = fk_**IDENT**(q)
+        T[np.abs(T) < 1e-12] = 0.0
+        print()
+        print(label, np.round(q, 4))
+        for mode in (False, True):
+            print('  repair=%s' % mode)
+            for s in solve_**IDENT**(T, repair=mode):
+                print('    branch %d  %-9s fk_error %.1e  q %s'
+                      % (s['branch'], s['source'], s['fk_error'], np.round(s['q'], 4)))
+                for wline in s['warnings']:
+                    print('        ' + wline)
+                for a in s['alternates']:
+                    print('        alternate  fk_error %.1e  q %s'
+                          % (a['fk_error'], np.round(a['q'], 4)))
+'''
+
+
+###############################################################################
+#
+#    Tests:  two toy closed forms, each wrong at a degenerate target
+#
+
+import importlib.util
+import math
+import shutil
+import tempfile
+import unittest
+from types import SimpleNamespace
+
+import numpy as np
+import ikbtbasics.kin_cl as kc
+
+
+class TestSolver033(unittest.TestCase):
+    '''Checked and repaired modes, on two TOY closed forms of a planar 2R arm
+       (both links 1, tool frame turned by th_1 + th_2), each degenerate where
+       the arm is regular -- at Px = 0, where only the formula is at fault:
+
+         atan2   th_1 = atan2(Px*(Py - s12), Px*(Px - c12))
+                 Px = 0 makes both arguments 0, and atan2(0, 0) = 0:  a
+                 wrong, finite angle.
+         inv     th_1 = atan2((Py - s12)/Px**2, (Px - c12)/Px**2)
+                 Px = 0 divides by zero:  inf or nan in symbolic mode.
+
+       Each test first shows symbolic mode wrong at the target, then checked
+       mode flagging it, then repaired mode returning the right
+       joint-solution-vector.  A toy, not a robot, because a robot means a
+       solve of minutes;  the robots are measured by
+       numerical_closed_loop_sol_check --degenerate.'''
+
+    def setUp(self):
+        print('\n\n==========  Test checked and repaired IK modes  ============')
+
+    def runTest(self):
+        self.test_ckA_atan2_zero_zero()
+        self.test_ckB_division_by_zero()
+        self.test_ckC_regular_target_is_untouched()
+
+    FK_TOY = """
+import numpy as np
+
+
+JOINT_NAMES = ['th_1', 'th_2']
+NDOF = 2
+
+
+def fk_**IDENT**(q):
+    t1, t2 = [float(v) for v in q]
+    c, s = np.cos(t1 + t2), np.sin(t1 + t2)
+    return np.array([[c, -s, 0.0, np.cos(t1) + c],
+                     [s, c, 0.0, np.sin(t1) + s],
+                     [0.0, 0.0, 1.0, 0.0],
+                     [0.0, 0.0, 0.0, 1.0]])
+
+
+def jacobian_**IDENT**(q):
+    '''In frame 6:  the base-frame columns rotated back by R^T.'''
+    t1, t2 = [float(v) for v in q]
+    c, s = np.cos(t1 + t2), np.sin(t1 + t2)
+    J0 = np.array([[-np.sin(t1) - s, -s], [np.cos(t1) + c, c], [0, 0],
+                   [0, 0], [0, 0], [1, 1]], dtype=float)
+    R = fk_**IDENT**(q)[:3, :3]
+    Z = np.zeros((3, 3))
+    return np.vstack([np.hstack([R.T, Z]), np.hstack([Z, R.T])]) @ J0
+
+
+def jacobian_base(T, J66):
+    R = np.asarray(T, dtype=float)[:3, :3]
+    Z = np.zeros((3, 3))
+    return np.vstack([np.hstack([R, Z]), np.hstack([Z, R])]) @ np.asarray(J66)
+
+
+W_ROT = 1.0
+
+
+def cond_**IDENT**(q):
+    J = jacobian_base(fk_**IDENT**(q), jacobian_**IDENT**(q))
+    s = np.linalg.svd(J, compute_uv=False)
+    return float(s[0] / s[-1]) if s[-1] > 0 else float('inf')
+"""
+
+    th_1, th_2, th_12 = sp.symbols('th_1 th_2 th_12')
+    v1, v2, v12 = sp.symbols('th_1v1 th_2v1 th_12v1')
+    r_11, r_21, Px, Py = sp.symbols('r_11 r_21 Px Py')
+
+    def robot(self, th1_rhs):
+        '''A Robot with just what write_checked_module() reads.'''
+        dh = sp.Matrix([[0, 0, 0, self.th_1], [0, 1, 0, self.th_2], [0, 1, 0, 0],
+                        [0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0]])
+        M = kc.mechanism(dh, [], [1, 1, 1, 1, 1, 1])
+        M.pvals = {}
+        M.ndof = 2
+        rhs = [sp.atan2(self.r_21, self.r_11), th1_rhs, self.v12 - self.v1]
+        lhs = [self.v12, self.v1, self.v2]
+        nodes = []
+        for i, (sym, meth) in enumerate(((self.th_12, 'atan2'), (self.th_1, 'atan2'),
+                                         (self.th_2, 'algebra'))):
+            nodes.append(SimpleNamespace(
+                symbol=sym, solvemethod=meth,
+                unknown=SimpleNamespace(name=str(sym), solveorder=i + 1)))
+        return SimpleNamespace(
+            name='ToyChecked', Mech=M, solution_nodes=nodes, nversions=1,
+            FinalEqnMatrix=[[SimpleNamespace(LHS=l, RHS=r) for l, r in zip(lhs, rhs)]],
+            solListMatrix=[['th_12v1', 'th_1v1', 'th_2v1']]), lhs, rhs
+
+    def build(self, th1_rhs):
+        d = tempfile.mkdtemp(prefix='ikbt_checked_')
+        R, lhs, rhs = self.robot(th1_rhs)
+        with open(os.path.join(d, 'FK_numericToyChecked.py'), 'w') as f:
+            f.write(self.FK_TOY.replace('**IDENT**', 'ToyChecked'))
+        path = write_checked_module(R, dirname=d)
+        spec = importlib.util.spec_from_file_location('toy_checked', path)
+        mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(mod)
+        return d, mod, lhs, rhs
+
+    @staticmethod
+    def symbolic(lhs, rhs, T):
+        '''Symbolic mode, as IK_equations evaluates it:  the unguarded
+           expressions, on the numpy floats of np.matrix(T).'''
+        T = np.matrix(T)
+        ns = {'atan2': math.atan2, 'sin': math.sin, 'cos': math.cos,
+              'r_11': T[0, 0], 'r_21': T[1, 0], 'Px': T[0, 3], 'Py': T[1, 3]}
+        with np.errstate(all='ignore'):
+            for l, r in zip(lhs, rhs):
+                try:
+                    ns[str(l)] = eval(str(r), ns)
+                except (ZeroDivisionError, ValueError):
+                    ns[str(l)] = float('nan')
+        return np.array([ns['th_1v1'], ns['th_2v1']], dtype=float)
+
+    def target(self, mod):
+        '''Px = 0 exactly:  q0 = (pi/3, pi/3), entries snapped.'''
+        q0 = np.array([np.pi / 3, np.pi / 3])
+        T = mod.fk_ToyChecked(q0)
+        T[np.abs(T) < 1e-12] = 0.0
+        self.assertEqual(T[0, 3], 0.0, 'test set-up: Px should be exactly 0')
+        return q0, T
+
+    def degenerate_case(self, th1_rhs, fs):
+        d, mod, lhs, rhs = self.build(th1_rhs)
+        try:
+            q0, T = self.target(mod)
+            self.assertLess(mod.cond_ToyChecked(q0), 1e3,
+                            fs + ' (test set-up: the arm should be regular at q0)')
+
+            #  symbolic mode is wrong there
+            q = self.symbolic(lhs, rhs, T)
+            bad = not np.all(np.isfinite(q)) or not mod._ok(q, T)
+            self.assertTrue(bad, fs + ' (test set-up: symbolic mode should be '
+                            'wrong at Px = 0, gave %s)' % q)
+
+            #  checked mode:  one slot, flagged, not repaired
+            S = mod.solve_ToyChecked(T)
+            self.assertEqual(len(S), mod.B, fs + ' (checked mode: not B dicts)')
+            self.assertTrue(S[0]['degenerate'], fs + ' (checked mode did not flag it)')
+            self.assertTrue(S[0]['warnings'], fs + ' (checked mode gave no warning)')
+            self.assertEqual(S[0]['source'], 'symbolic', fs)
+            self.assertTrue(S[0]['undefined'] or not mod._ok(S[0]['q'], T),
+                            fs + ' (checked mode should not be right here)')
+
+            #  repaired mode:  right, and it says so
+            S = mod.solve_ToyChecked(T, repair=True)
+            self.assertEqual(len(S), mod.B, fs + ' (repaired mode: not B dicts)')
+            self.assertTrue(mod._ok(S[0]['q'], T),
+                            fs + ' (repaired mode is wrong: fk_error %s)'
+                            % S[0]['fk_error'])
+            self.assertEqual(S[0]['source'], 'repaired', fs)
+            got = [S[0]['q']] + [a['q'] for a in S[0]['alternates']]
+            self.assertTrue(any(mod._same(g, q0, 1e-6) for g in got),
+                            fs + ' (q0 = %s not among %s)' % (q0, got))
+        finally:
+            shutil.rmtree(d, ignore_errors=True)
+
+    def test_ckA_atan2_zero_zero(self):
+        '''atan2(0, 0) = 0 in symbolic mode:  wrong;  flagged;  repaired.'''
+        s12, c12 = sp.sin(self.v12), sp.cos(self.v12)
+        self.degenerate_case(sp.atan2(self.Px * (self.Py - s12),
+                                      self.Px * (self.Px - c12)),
+                             ' checked/repaired atan2(0, 0) FAIL')
+
+    def test_ckB_division_by_zero(self):
+        '''x / 0 in symbolic mode:  inf or nan;  undefined;  repaired.'''
+        s12, c12 = sp.sin(self.v12), sp.cos(self.v12)
+        self.degenerate_case(sp.atan2((self.Py - s12) / self.Px**2,
+                                      (self.Px - c12) / self.Px**2),
+                             ' checked/repaired 1/0 FAIL')
+
+    def test_ckC_regular_target_is_untouched(self):
+        '''Away from Px = 0 checked mode is symbolic mode, and repair does
+           nothing.'''
+        fs = ' checked/repaired regular target FAIL'
+        s12, c12 = sp.sin(self.v12), sp.cos(self.v12)
+        d, mod, lhs, rhs = self.build(sp.atan2((self.Py - s12) / self.Px**2,
+                                               (self.Px - c12) / self.Px**2))
+        try:
+            q0 = np.array([0.3, 1.1])
+            T = mod.fk_ToyChecked(q0)
+            q = self.symbolic(lhs, rhs, T)
+            for repair in (False, True):
+                S = mod.solve_ToyChecked(T, repair=repair)
+                self.assertFalse(S[0]['degenerate'], fs)
+                self.assertEqual(S[0]['warnings'], [], fs)
+                self.assertEqual(S[0]['source'], 'symbolic', fs)
+                self.assertTrue(np.allclose(S[0]['q'], q, atol=1e-12), fs)
+                self.assertTrue(mod._same(S[0]['q'], q0), fs)
+        finally:
+            shutil.rmtree(d, ignore_errors=True)
+
+
+def run_test():
+    suite = unittest.TestLoader().loadTestsFromTestCase(TestSolver033)
+    unittest.TextTestRunner(verbosity=2).run(suite)
+
+
+##   Self Tests
+if __name__ == "__main__":
+    run_test()

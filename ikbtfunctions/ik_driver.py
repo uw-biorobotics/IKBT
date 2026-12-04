@@ -30,6 +30,8 @@ import ikbtfunctions.output_cpp_robot as ocr
 import ikbtfunctions.output_hybrid_python as ohp
 import ikbtfunctions.output_onevar_python as oop
 import ikbtfunctions.output_numeric_common as onc
+import ikbtfunctions.output_checked_python as ocp
+import ikbtfunctions.degenerate_conditions as dcond
 import ikbtfunctions.texwidth as texwidth
 
 #  Messages from the report-fitting pass ("2 equations too wide, shortening:").
@@ -173,14 +175,35 @@ def emit_outputs(R, unks):
        makes the same judgement one level down, in output_cpp_robot._assemble(),
        which skips the FK section and still writes the closed form.'''
 
-    write_latex_fitted(R, unks, R.solutionSet)
+    #  THE CODE BEFORE THE REPORT:  the report's "Calling the IK" and
+    #  "Degenerate conditions" sections are measured on IK_checked<R>.py.
+    #  The code is written from FinalEqnMatrix, which the report builds;
+    #  build it here first (make_LHS_versions() starts from scratch, so the
+    #  report's own call rebuilds the same thing).
+    R.make_LHS_versions()
     op.output_python_code(R, R.solutionSet)
-    ocr.write_symbolic_cpp(R, R.solutionSet)
+    R.ik_mode_sections = []
     try:
         emit_fk_python(R.Mech, R.name)
     except Exception as e:
         print('   no python FK module for %s -- %s: %s'
               % (R.name, type(e).__name__, e))
+        print('   so no IK_checked%s.py either:  it imports that module'
+              % R.name)
+    else:
+        #  The checked and repaired IK modes.  Same judgement as the FK
+        #  module:  a failure here costs these artifacts, never the solve.
+        try:
+            ocp.write_checked_module(R)
+            entries, jnames, B = dcond.analyze(R.name)
+            dcond.write_text(R.name, entries, jnames)
+            R.ik_mode_sections = [dcond.calling_section(R.name, B),
+                                  dcond.degenerate_section(entries, jnames)]
+        except Exception as e:
+            print('   no IK_checked%s.py -- %s: %s'
+                  % (R.name, type(e).__name__, e))
+    write_latex_fitted(R, unks, R.solutionSet)
+    ocr.write_symbolic_cpp(R, R.solutionSet)
 
 
 def write_latex_fitted(R, unks, groups, hybrid=None, R_true=None, onevar=None,

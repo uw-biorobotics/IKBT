@@ -1051,6 +1051,12 @@ def output_latex_solution(Robot, variables, groups, hybrid=None, R_true=None,
     #LF.sections.append(metsection.splitlines())
 
 
+    ####################  Calling the IK;  Degenerate conditions
+    #  Symbolic path only:  ik_driver.emit_outputs() builds them from
+    #  IK_checked<Robot>.py (ikbtfunctions/degenerate_conditions.py).
+    for sec in getattr(Robot, 'ik_mode_sections', None) or []:
+        LF.sections.append(sec)
+
     ####################  Jacobian Matrix
 
     jsection =r'''\newpage

@@ -262,8 +262,11 @@ def check_symbolic(name, verbose=False):
         except Exception as e:
             return 0, 0, ('ikin_*() raised %s: %s'
                           % (type(e).__name__, str(e)[:70])), None
-    if sols is False:
-        return 0, 0, 'ikin_*() reports the pose unreachable (solvable_pose False)', None
+    #  ikin_*() returns all B branches, a non-finite one in its slot:  that
+    #  branch does not exist at T.  Check and count the ones that do.
+    sols = [r for r in sols if np.all(np.isfinite(np.asarray(r, dtype=float)))]
+    if not sols:
+        return 0, 0, 'ikin_*() returns no finite branch at a reachable end-effector-pose', None
 
     good = 0
     qs = []

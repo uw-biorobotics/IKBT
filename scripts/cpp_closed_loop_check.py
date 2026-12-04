@@ -275,9 +275,11 @@ def check_one(name, verbose=False):
         buf = io.StringIO()
         with contextlib.redirect_stdout(buf):
             psols = fn(np.matrix(T))
-        if psols is False:
-            res['agree'] = 'python reports the pose unreachable'
-        elif len(psols) != len(rows):
+        #  Python keeps a non-finite branch in its slot;  compare the
+        #  branches that exist, as the C++ list holds.
+        psols = [r for r in psols
+                 if np.all(np.isfinite(np.asarray(r, dtype=float)))]
+        if len(psols) != len(rows):
             res['agree'] = ('python returned %d branches, C++ %d'
                             % (len(psols), len(rows)))
         else:

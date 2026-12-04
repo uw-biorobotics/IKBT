@@ -311,12 +311,12 @@ def ikin_**IDENT**_approx(T, filter_spurious=True):
        refine_seed_**IDENT**()."""
 
     sols = approx_ik.ikin_**DIDENT**(np.matrix(np.asarray(T, dtype=float)))
-    if sols is False:
-        return []
 
     out = []
     for row in sols:
         q = [float(v) for v in row]
+        if not np.all(np.isfinite(q)):
+            continue                 # this branch does not exist at T
         if not filter_spurious:
             out.append(q)
             continue

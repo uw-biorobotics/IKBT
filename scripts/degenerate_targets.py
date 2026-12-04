@@ -51,12 +51,25 @@
 #              whole call)
 #     postures distinct valid joint-solution-vectors, summed over targets
 #
-#   THE REFERENCE REPAIR is the perturb-and-polish of §2.2, written here on
-#   ikbtbasics.numeric_ik so the "after" numbers exist before stage S1b emits
-#   the real one into IK_checked<R>.py.  Seeds:  every finite vector of
-#   ikin(T);  ikin at three targets T' moved 1e-7 off T;  ikin at
-#   T' = FK(q + 1e-7 r) around every vector found so far.  Each seed is
-#   polished by DLS on the true arm, and kept if it reproduces T.
+#   AFTER is the generated REPAIRED mode, solve_<R>(T, repair=True) in
+#   IK_checked<R>.py:  its slots and their alternates.  Where a robot has no
+#   IK_checked module, the REFERENCE REPAIR below stands in:  the same
+#   perturb-and-polish of §2.2, written on ikbtbasics.numeric_ik.  Seeds:
+#   every finite vector of ikin(T);  ikin at three targets T' moved 1e-7 off
+#   T;  ikin at T' = FK(q + 1e-7 r) around every vector found so far.  Each
+#   seed is polished by DLS on the true arm, and kept if it reproduces T.
+#
+#   THE GENERATED MODES ARE ALSO CHECKED (§4 of the plan), and any breach is
+#   a failure:
+#
+#     slots     every mode returns exactly B dicts
+#     parity    checked mode's slot b is symbolic mode's row b, NaN only
+#               where a guard fired (exists False, or a joint undefined)
+#     flagged   every symbolic row that misses T carries a warning
+#     unsound   a repaired-mode slot that misses T with no warning, or an
+#               alternate that misses T
+#     trigger   targets at which repaired mode ran its repair:  on random
+#               targets this is the cost, and should be about zero
 #
 #   Copyright 2026 University of Washington
 #
@@ -121,9 +134,10 @@ class Arm:
     '''Everything the measurement needs about one robot, built once.
 
        ikin(T) -> (list of chain-order q arrays, error string or None).  The
-       list is what the generated ikin_<R> returned, NaN vectors included if
-       it returns them;  a raised exception is the error string and an empty
-       list, because the call returned nothing.'''
+       list is the finite vectors the generated ikin_<R> returned;  a NaN
+       slot is a branch with no value at T, so it is not a returned vector.
+       A raised exception is the error string and an empty list, because the
+       call returned nothing.'''
 
     def __init__(self, name):
         from scripts.numerical_closed_loop_sol_check import (
@@ -144,6 +158,25 @@ class Arm:
         #  B, the closed form's branch count:  one row appended per branch.
         src = open(os.path.join(GEN_DIR, f'IK_equations{name}.py')).read()
         self.B = src.count('solution_list.append(')
+        self.solve = self.accept = None
+        path = os.path.join(GEN_DIR, f'IK_checked{name}.py')
+        if os.path.exists(path):
+            import importlib.util
+            from ikbtfunctions.output_python import py_identifier
+            spec = importlib.util.spec_from_file_location(f'dg_checked_{py_identifier(name)}', path)
+            mod = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(mod)
+            self.solve = getattr(mod, f'solve_{py_identifier(name)}')
+            self.accept = mod.ACCEPT_TOL
+            self.watch_tol = mod.WATCH_TOL
+            self._mod_ok = mod._ok
+
+    def rows(self, T):
+        '''All B rows of the generated ikin_<R>, chain order, NaN kept.'''
+        buf = io.StringIO()
+        with contextlib.redirect_stdout(buf), np.errstate(all='ignore'):
+            sols = self._fn(np.matrix(T))
+        return [np.array([float(row[k]) for k in self._jcol]) for row in sols]
 
     def ikin(self, T):
         buf = io.StringIO()
@@ -155,11 +188,13 @@ class Arm:
                 sols = self._fn(np.matrix(T))
             except Exception as e:
                 return [], type(e).__name__
-        if sols is False:
+        if sols is False:            # a module generated before v3.0.1
             return [], None
         out = []
         for row in sols:
-            out.append(np.array([float(row[k]) for k in self._jcol]))
+            q = np.array([float(row[k]) for k in self._jcol])
+            if np.all(np.isfinite(q)):   # a NaN slot is not a returned vector
+                out.append(q)
         return out, None
 
     def T(self, q):
@@ -381,6 +416,8 @@ def blank():
     return {'targets': 0, 'singular': 0, 'unreached': 0, 'raised': 0,
             'returned': 0, 'wrong': 0, 'missing': 0, 'none': 0,
             'postures': 0, 'trouble': 0,
+            'slots': 0, 'parity': 0, 'flagged': 0, 'unsound': 0,
+            'trigger': 0, 'ms_checked': 0.0, 'ms_repaired': 0.0, 'ms_max': 0.0,
             'r_missing': 0, 'r_none': 0, 'r_postures': 0,
             'regular': 0, 'ok_max': 0.0, 'bad_min': np.inf, 'examples': []}
 
@@ -408,8 +445,11 @@ def measure_target(arm, fam, T, q0, rng, c):
             c['wrong'] += 1
             c['bad_min'] = min(c['bad_min'], m)
     trouble = raised is not None or n_ok < len(sols) or len(valid) < arm.B
-    fixed = repair(arm, T, rng, first=sols, trouble=trouble)
     c['trouble'] += trouble
+    if arm.solve is None:
+        fixed = repair(arm, T, rng, first=sols, trouble=trouble)
+    else:
+        fixed = check_generated(arm, T, c)
 
     #  Postures on regular targets only:  at a singular one they are points
     #  of a continuum, and how many is how many the seeds happened to hit.
@@ -426,6 +466,49 @@ def measure_target(arm, fam, T, q0, rng, c):
         c['r_missing'] += not arm.has(fixed, q0)
         if lost and len(c['examples']) < 3:
             c['examples'].append((q0, len(sols), len(sols) - len(valid), raised))
+
+
+def check_generated(arm, T, c):
+    '''The generated checked and repaired modes at T, against the rules of
+       §4;  returns repaired mode's valid vectors, distinct.'''
+    rows = arm.rows(T)
+    t0 = time.time()
+    checked = arm.solve(T)
+    t1 = time.time()
+    repaired = arm.solve(T, repair=True)
+    t2 = time.time()
+    c['ms_checked'] += 1e3 * (t1 - t0)
+    c['ms_repaired'] += 1e3 * (t2 - t1)
+    c['ms_max'] = max(c['ms_max'], 1e3 * (t2 - t1))
+
+    c['slots'] += not (len(rows) == len(checked) == len(repaired) == arm.B)
+    for b, (r, s) in enumerate(zip(rows, checked)):
+        q = s['q']
+        if np.all(np.isfinite(q)):
+            scale = 1e-9 * max(1.0, float(np.max(np.abs(r))))
+            c['parity'] += not (np.all(np.isfinite(r))
+                                and np.max(np.abs(q - r)) < scale)
+        else:
+            c['parity'] += s['exists'] and not s['undefined']
+        if np.all(np.isfinite(r)) and arm.fk_err(r, T) >= TOL:
+            c['flagged'] += not s['warnings']
+
+    c['trigger'] += any(s['degenerate'] for s in checked) or \
+        not any(arm._mod_ok(s['q'], T) for s in checked)
+    out = []
+    for s in repaired:
+        for v in [s] + s['alternates']:
+            q = v['q']
+            if not np.all(np.isfinite(q)):
+                continue
+            if not arm._mod_ok(q, T):
+                #  A slot repair could not mend (a spurious branch, away from
+                #  any degenerate condition) stays, and must say so;  an
+                #  alternate exists only because it reproduced T.
+                c['unsound'] += v is not s or not v['warnings']
+            elif not any(arm.same(q, f) for f in out):
+                out.append(q)
+    return out
 
 
 def measure(name, n_halfpi=80, per_rot=2, n_down=40, seed=0,
@@ -467,7 +550,16 @@ def report(name, arm, res):
             bits.append(f'none {c["none"]} -> {c["r_none"]} of {c["singular"]}')
         if c['raised']:
             bits.append(f'raised {c["raised"]}')
-        bits.append(f'multistart at {c["trouble"]}')
+        if arm.solve is not None:
+            bits.append(f'repair ran at {c["trigger"]}')
+            bits.append(f'{c["ms_checked"] / c["targets"]:.1f} / '
+                        f'{c["ms_repaired"] / c["targets"]:.1f} ms '
+                        f'(max {c["ms_max"]:.0f}) checked / repaired')
+            for k in ('slots', 'parity', 'flagged', 'unsound'):
+                if c[k]:
+                    bits.append(f'{k} {c[k]}')
+        else:
+            bits.append(f'multistart at {c["trouble"]}')
         bits.append(f'postures {c["postures"]} -> {c["r_postures"]} (regular)')
         bits.append(f'err accepted <= {c["ok_max"]:.1e}, rejected >= {c["bad_min"]:.1e}')
         if c['unreached']:
@@ -490,4 +582,12 @@ def failures(res):
         if c['r_none']:
             bad.append(f'{fam}: no valid vector after repair at {c["r_none"]} '
                        f'singular target(s)')
+        if c['slots']:
+            bad.append(f'{fam}: a mode did not return B dicts at {c["slots"]} target(s)')
+        if c['parity']:
+            bad.append(f'{fam}: checked mode differs from symbolic mode in {c["parity"]} slot(s)')
+        if c['flagged']:
+            bad.append(f'{fam}: {c["flagged"]} wrong symbolic vector(s) carry no warning')
+        if c['unsound']:
+            bad.append(f'{fam}: {c["unsound"]} repaired-mode vector(s) miss T unflagged')
     return bad
