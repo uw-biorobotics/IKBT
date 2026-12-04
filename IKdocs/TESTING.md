@@ -78,6 +78,12 @@ add a leaf, take the next free number. A stand-in object living inside a leaf
 file must be named `test_*`, or the leaf-inventory scan in
 `bt_assembly_test.py` mistakes it for a real leaf.
 
+`TestSolver033` (`output_checked_python.py`) builds two toy closed forms that
+degenerate where the arm is regular, an atan2(0, 0) and a division by zero, and
+shows symbolic mode wrong, checked mode flagging it and repaired mode right.
+`TestSolver034` (`solution_keys.py`) holds `ikbt::IKSolution` in
+`Cpp_src/ikbt_types.h` to the key table, member for member.
+
 **This is where solver-method coverage belongs.** Re-solving a whole robot to
 reach one leaf pays minutes for what a unit test buys in milliseconds.
 
@@ -248,6 +254,50 @@ descends from the same leaves that built the solution set, so there is nothing
 to disagree with. `numerical_closed_loop_sol_check`'s probe test is the check
 that can.
 
+## Degenerate targets — `--degenerate`
+
+A closed form can be wrong where the arm is fine: at a **degenerate
+condition** a denominator vanishes or both atan2 arguments do. Random targets
+never land on one, so the checks above never see it. `--degenerate` builds
+targets that do, in four families, each as `q0 → T = FK(q0)`:
+
+| family | targets |
+|---|---|
+| `halfpi` | joints at multiples of π/2 (prismatic ones random), T snapped to exact 0 and ±1 |
+| `axis` | the 24 axis-aligned rotations, at reachable positions |
+| `down` | tool pointing straight down, random yaw |
+| `random` | random joint-poses, the control |
+
+```bash
+python3 -m scripts.numerical_closed_loop_sol_check Puma --degenerate
+python3 -m scripts.cpp_closed_loop_check Puma --degenerate
+```
+
+**The python one** (`scripts/degenerate_targets.py`) measures symbolic mode
+(`ikin_<R>`) and then holds the generated `IK_checked<R>.py` to these rules;
+any breach fails the robot:
+
+- **slots** — every mode returns exactly B slots;
+- **parity** — checked mode's slot b is symbolic mode's row b, NaN only where a
+  guard fired;
+- **flagged** — every wrong symbolic row carries a warning;
+- **unsound** — no repaired slot misses T without a warning, and no alternate
+  misses T at all;
+- after repair, every regular target's `q0` is recovered and every singular
+  target has a valid vector.
+
+A spurious branch away from any degenerate condition stays wrong in repaired
+mode, with its "FK check failed" warning; that is the design, not a breach. The
+report line also gives the trigger rate (`repair ran at N`; on random targets
+it should be 0) and the time per call of each mode.
+
+**The C++ one** runs the same four families through the compiled `solve()`
+and requires **checked mode to equal python's** slot for slot (q with NaN in
+the same places, `exists`, `undefined`, `degenerate`) and the same soundness
+and recovery from repaired mode. The two languages draw different random
+numbers, so repaired mode is judged by what it finds, not compared value for
+value.
+
 ## The C++ checkers — `scripts/cpp_closed_loop_check.py`
 
 The C++ generator is **derived from** the Python generator, and these checks
@@ -261,6 +311,7 @@ python3 -m scripts.cpp_closed_loop_check --fk  Puma      # FK/Jacobian, elementw
 python3 -m scripts.cpp_closed_loop_check --dls Puma      # ikbt_dls.h vs numeric_ik
 python3 -m scripts.cpp_closed_loop_check --onevar C-Arm  # that check on purpose
 python3 -m scripts.cpp_closed_loop_check --hybrid Raven-II  # ... and this one
+python3 -m scripts.cpp_closed_loop_check --degenerate Puma  # checked / repaired modes
 python3 -m scripts.cpp_expr_check                        # the expression printer
 ```
 
@@ -271,7 +322,8 @@ Like the python checker, it covers **all three paths from one command**:
 **Soundness and fidelity are different questions, and both are asked.**
 Soundness is the same closed loop as everywhere else: `q → T = FK(q) → compiled
 ikin → FK(each branch) == T`. Fidelity is that the *same* end-effector-pose through the
-generated Python gives the *same* rows in the *same* order to 1e-12. Fidelity
+generated Python gives the *same* rows in the *same* order to 1e-12, with NaN
+in the same slots (both languages keep every branch in its slot). Fidelity
 is the one that earns its keep — every permutation of a correct answer is still
 a correct answer, so a round trip through FK cannot see a wrong column order, a
 dropped branch or two versions swapped. Agreement can see all three. Measured
@@ -287,6 +339,9 @@ the deliberate compile stop for a parameter the robot has no `pvals` entry for.
 *upstream* solver defect, the same one Python reports as `UnboundLocalError`,
 and a failure like any other; C++ catches it at compile time, which is the
 better of the two. Anything else is this generator's fault.
+
+`--fk` compares `fk()` and `jacobian()` elementwise and `cond()` relatively,
+against the python `FK_numeric<robot>.py`.
 
 `--dls` is a **pin**, not a check of an answer: `Cpp_src/ikbt_dls.h` is a copy
 of `numeric_ik.solve_numeric()` two languages removed, so the refined joint
@@ -374,10 +429,13 @@ path. It is a rule, not a per-robot table:
 
 | path | under the true name | under the derived name |
 |---|---|---|
-| symbolic, complete | `tex`, `py`, `fk`, `cpp_robot` | — |
+| symbolic, complete | `tex`, `py`, `checked`, `fk`, `cpp_robot` | — |
 | one variable, complete | `tex`, `onevar`, `cond`, `fk`, `cpp_robot` | — |
 | hybrid, derived arm complete | `tex`, `hybrid`, `fk`, `cpp_robot` | `py`, `fk` |
 | anything incomplete | nothing | nothing |
+
+`checked` is `IK_checked<robot>.py`, the checked and repaired IK modes; its C++
+twin is `solve()` inside `<robot>.cpp`.
 
 **Every path owes its C++ as well as its Python.** `cpp_robot` is the whole C++
 deliverable: one `<Robot>.cpp` holding the forward kinematics, the Jacobian and

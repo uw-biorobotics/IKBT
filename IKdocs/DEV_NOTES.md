@@ -1079,8 +1079,8 @@ recorded failure used to read "asin/acos out of range, AND the same self-referen
 half is fixed, so what is left is the self-reference alone.
 
 Worth knowing what the C++ does with them, because it is NOT what was expected: it **compiles
-and runs**, and returns no branches. Every solved variable is declared up front and initialised
-to NaN, so the self-reference reads NaN and the row is dropped. An earlier note here said C++
+and runs**, and returns no finite branch. Every solved variable is declared up front and
+initialised to NaN, so the self-reference reads NaN and the row comes back NaN. An earlier note here said C++
 would catch this at compile time as an undeclared name — that was true of the OLD generator,
 which emitted the unversioned symbol, and is not true now.
 
@@ -1098,17 +1098,15 @@ whose remainder still contains it.  Both robots now pass both closed-loop checks
 TikZ figure drops self edges (it must, to layer by depth), which is why the defect was visible
 only in the edge listing;  `robot_baseline` now fails any `edge X X` in `graphs/`.
 
-### Per-branch returns, and the one place they must not happen
+### Per-branch rows, every one in place
 
-`ikin_<R>()` returns the branches that exist; the count varies with the pose and an empty
-return means none do.
-
-`ikin_<R>_given()` is the exception and returns EVERY row in a FIXED position, NaN and all.
-`IK_onevar<R>` calls it at hundreds of values of the assumed variable and builds one error
-curve per branch, **indexed by position**. Dropping a row at some values and not others would
-stitch one branch's error onto another's curve, and would wreck the per-branch domain edges
-that `_hunt_edges` finds roots at. Verified unchanged after the switch: C-Arm still returns
-28 of 28 roots over four poses, none missing, none extra, worst FK 1.81e-14.
+`ikin_<R>()` and `ikin_<R>_given()` both return EVERY row in a FIXED position, NaN and all
+(since v3.0.1;  `ikin_<R>()` used to drop its NaN rows). `IK_onevar<R>` calls `ikin_<R>_given()`
+at hundreds of values of the assumed variable and builds one error curve per branch, **indexed
+by position**: dropping a row at some values and not others would stitch one branch's error onto
+another's curve, and would wreck the per-branch domain edges that `_hunt_edges` finds roots at.
+Checked mode needs the same of `ikin_<R>()`, since its slot b is symbolic mode's row b. C-Arm
+returns 28 of 28 roots over four poses, none missing, none extra, worst FK 1.81e-14.
 
 ## One deliberate divergence from the Python generator
 
@@ -1199,3 +1197,60 @@ refactor regenerated in place, both from scratch over all 32 robots.
 - **Vendoring**: no system Eigen on the test machine, so every build above used the vendored
   copy. A robot directory copied elsewhere with `Cpp_src/` at the same depth builds with the
   plain command; `-std=c++14` stops at the `#error`.
+
+# Degenerate cases: checked and repaired IK modes (2026-12-04, v3.0.1)
+
+Design: `IKdocs/degeneracy_fix_plan.md` (KinRedunancy branch). These are the numbers and the
+decisions it did not already hold.
+
+## Tolerances, relative to the arm's length L
+
+Over 26 symbolic robots and the four `--degenerate` target families, a joint-solution-vector
+that is right has `fk_error` at most 5.7e-8 L, and one that is wrong at least 6e-4 L. So
+`ACCEPT_TOL` = 1e-6 L sits two decades from each. `WATCH_TOL` = 1e-8: the digits a watch value
+loses are about 1e-16 / value, so a branch flagged there is still good to about 1e-8, well inside
+`ACCEPT_TOL`.
+
+## What the modes do, measured
+
+On every one of the 26 robots, in both languages, repaired mode recovers the generating
+joint-pose at every regular target and returns a valid vector at every singular one, and
+nothing it returns misses T without saying so. Puma with the tool pointing down: symbolic mode
+wrong in 320 of 320 rows and missing the generating joint-pose at 40 of 40 targets; repaired
+mode 0 and 0. On random targets repair never runs.
+
+| per call | python | C++ |
+|---|---|---|
+| checked mode, random targets (worst robot's mean) | 1.3 ms | 0.07 ms |
+| repaired mode, degenerate targets (worst robot and family's mean) | 118 ms | 2.0 ms |
+| repaired mode, slowest single call | 416 ms | 5 ms |
+| Puma, repaired, tool-down targets (mean) | 45 ms | 0.6 ms |
+
+## Decisions
+
+**A spurious branch away from any degenerate condition is left alone, with its warning.**
+DZhang, Mackler13, MiniDD, Panda and Parkman13 return closed-form rows that never reach T (204
+to 512 of them over 80 random targets). Repairing those would mean a multistart on every call,
+on every target, to replace rows the "FK check failed" warning already marks. Repair runs only
+at a degenerate target or where no slot is right.
+
+**`x / den_w(D)`, not `x * inv(D)`.** The first version of the guard returned 1/D, so the
+guarded copy computed `x * (1/D)` where `ikin` computes `x / D`. The two round differently in
+the last bit, and at a degenerate condition that difference is amplified: JennyGuoSp24 gave
+`th_3` = 0 in symbolic mode and pi/2 in checked mode at 6 slots of its pi/2 targets, Panda
+differed at 132. `den_w` returns D itself, and the two modes now agree to the last bit in both
+languages.
+
+**The zero search of the report's Degenerate conditions section is bounded.** It drives a watch
+value to the bottom (to step 1e-15, not to 1e-9), because some watch values are quadratic in
+the distance from their condition (Wrist's C: hypot = cos(B)^2), and stopping at 1e-9 left the
+joint-pose 3e-5 away, where cond(J) was 1e4 and an arm singularity read as "formula only". But
+a watch value that only tends to zero as a prismatic joint goes to infinity (Chair_Helper's
+th_2, through `Px - l_1` with d_1 free) improved at every step, so the step never shrank: three
+robots hung for 30 minutes at codegen. The search now stays in the box `_random_q` samples and
+makes at most 20000 moves; it takes about 1 s per robot.
+
+**`cond()` in C++ uses JacobiSVD with the full-pivoting QR preconditioner.** The default
+(column-pivoting) one draws GCC's `-Wmaybe-uninitialized` from inside Eigen, which would have put
+a warning on every symbolic robot's build. Full pivoting is also the most accurate of the three,
+and agrees with numpy's SVD to at most 2.4e-10, relative, over the robot set.
