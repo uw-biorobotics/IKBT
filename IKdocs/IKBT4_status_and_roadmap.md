@@ -14,7 +14,7 @@ id, never by release.
 |---|---|---|---|---|
 | **S0** | Robot models and test arms | | — | below |
 | S0a | … robot models | every robot as `Robot_Models/<name>.json`, a validating loader behind `robot_params()` that stops on an invalid file, did-you-mean for a mistyped name | | `redundancy_design.md` §5.6 |
-| S0b | … test arms | Planar4R, Planar5R, RR7, Panda7, RailPanda8 as JSON, marked `redundant_test` | | below |
+| S0b | … test arms | Planar4R, Planar5R, RR7, Panda7, RailPanda8 as JSON, in the test-robot-set `REDUNDANT_ROBOTS` | | below |
 | **S1** | Degenerate cases | the three IK modes, the *Degenerate conditions* report section, `cond_<R>` | **v3.0.1** | `degeneracy_fix_plan.md` |
 | S1a | … harness | degenerate-target test option; tolerances; the n < 6 residuals | | §4, §6 |
 | S1b | … python | `IK_checked<R>.py`, `watch_<R>`, `cond_<R>`, the *Degenerate conditions* and *Calling the IK* report sections, the key table, NaN-in-place `ikin_<R>` | | §3 |
@@ -60,7 +60,7 @@ are the two run-time steps of a hybrid solve, unrelated to these stages.
 ## How far ahead of the code are we?
 
 **S0 is done (2026-12-03); no redundancy code yet.** Every robot is a file in `Robot_Models/`, read
-by a validating loader, and the five test arms are in, marked `redundant_test`. Beyond that there
+by a validating loader, and the five test arms are in, in the test-robot-set `REDUNDANT_ROBOTS`. Beyond that there
 are about 2,600 lines of design and theory (1,700 in the Markdown notes, 900 in the paper),
 detailed enough to implement from: modules, BT nodes, stages and tests.
 

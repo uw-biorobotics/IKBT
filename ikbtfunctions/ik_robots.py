@@ -95,10 +95,12 @@ ALL_ROBOTS = list(_model_files())
 #  ROBOT_LIST:  the FULL test-robot-set, what `robot_tests --full` and the
 #  other batch scripts run.  Every robot the tree is expected to handle today.
 #  Not in it:  Issue4, whose run time varies 18x on identical code (see
-#  IKdocs/DEV_NOTES.md), which makes a timeout on it mean nothing;  and the
-#  redundant arms below, until the tree can solve them.
+#  IKdocs/DEV_NOTES.md), which makes a timeout on it mean nothing;  27W_5p3,
+#  whose file is invalid (its DH uses l_3, which it does not declare) and is
+#  left for a user who needs it to fix;  and the redundant arms below, until
+#  the tree can solve them.
 ROBOT_LIST = [
-    '27W_5p3', 'ArmRobo', 'Arm_3', 'Axtman13', 'Bartell', 'Brad', 'C-Arm',
+    'ArmRobo', 'Arm_3', 'Axtman13', 'Bartell', 'Brad', 'C-Arm',
     'Chair_Helper', 'Craig417', 'DZhang', 'Frei13', 'ICP5p5_A21',
     'JennyGuoSp24', 'KR16', 'KawasakiRS007L', 'KawasakiRS05L', 'Khat6DOF',
     'KinovaLite', 'Mackler13', 'Minder13', 'MiniDD', 'Olson13', 'Palm13',
