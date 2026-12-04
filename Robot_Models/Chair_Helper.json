@@ -1,6 +1,5 @@
 {
   "name": "Chair_Helper",
-  "sweep": "full",
   "notes": [
     "SIX entries, one per DH row (see MiniDD)",
     "must fill remaining rows with zeros",

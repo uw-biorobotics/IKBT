@@ -102,12 +102,9 @@ def main(argv):
         robot = str(argv[1])
 
         if robot.lower() == 'list':
-            for rn in ikr.ROBOT_LIST:
+            for rn in ikr.ALL_ROBOTS:
                 print(f'   {rn}')
-            for label, names in (('not in the sweep', ikr.EXCLUDED_FROM_SWEEP),
-                                 ('redundant test arms', ikr.REDUNDANT_TEST_LIST)):
-                if names:
-                    print(f'   ({label}:  {", ".join(names)})')
+            print(f'   (redundant test arms, not yet solvable:  {", ".join(ikr.REDUNDANT_ROBOTS)})')
             quit()
 
     banner()

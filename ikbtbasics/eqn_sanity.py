@@ -19,7 +19,7 @@
 #
 #   SO THE TEST IS NUMERIC, and self-contained:  sample a joint vector q, build
 #   T = FK(q) from the robot's own kinematics, substitute that pose and the true
-#   values of every OTHER variable, then sweep the target.  A real equation is
+#   values of every OTHER variable, then try several values of the target.  A real equation is
 #   near zero only at the true value;  a tautology is near zero everywhere.
 #   Generating the probe pose here is what makes the other variables' true
 #   values available;  nothing reads the caller's target pose.
@@ -39,7 +39,7 @@ import sympy as sp
 
 import ikbtbasics.numeric_ik as nik
 
-#  Sweep points for the target variable.  Deliberately not symmetric about 0
+#  Trial values for the target variable.  Deliberately not symmetric about 0
 #  and not a multiple of pi/2:  a real equation that happens to vanish at one
 #  probe point will not vanish at all five, while a tautology vanishes at every
 #  point whatever they are.
@@ -99,7 +99,7 @@ def _probes(R, n=2, seed=17):
 def constrains(eq, varname, R, tol=TOL):
     '''True if `eq` says anything at all about `varname`.
 
-       False ONLY when the residual is flat across the whole sweep on every
+       False ONLY when the residual is flat across all trial values on every
        probe pose -- i.e. the equation is satisfied for every value of the
        variable and determines nothing.  Every error path returns True.'''
 

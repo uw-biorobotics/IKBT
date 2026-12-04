@@ -885,7 +885,7 @@ class TestSolver013(unittest.TestCase):
             #  is not inverse kinematics, so the solver must not report SUCCESS
             #  for it and let a report be written.  Nothing is discarded -- the
             #  solved unknowns keep their solutions and still appear in the
-            #  baseline record;  only the tree's verdict changes.  Issue4's
+            #  checked-in record;  only the tree's verdict changes.  Issue4's
             #  derived arm (1 of 7) is the case that made this a live choice.
             self.assertTrue(L.require_complete,
                             fs + ' ("%s" would report a PARTIAL solve as a '

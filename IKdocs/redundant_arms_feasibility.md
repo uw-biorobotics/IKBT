@@ -194,7 +194,7 @@ and expanded J⁺ does not. **Unmeasured** (§10).
 | 3 | Symbolic null vector ν(q) at rate level | 1 | ν(q) | No division. Useful even with numeric J⁺. |
 | 4 | Structured symbolic J⁺ (projector × G) | 1 | factored J⁺ | Only if rate-level control is the goal. |
 | 5 | Extended Jacobian (Baillieul) | ≥1 | square inverse | Equivalent to #1 at rate level; has algorithmic singularities. |
-| 6 | Numeric SVD J⁺ + projection via `jacobian()` | any | J only | Baseline. Small addition to `ikbt_dls.h`. Test oracle for #3 and #4. Truncate the SVD at rank m. |
+| 6 | Numeric SVD J⁺ + projection via `jacobian()` | any | J only | Reference method. Small addition to `ikbt_dls.h`. Test oracle for #3 and #4. Truncate the SVD at rank m. |
 | 7 | Declare kr joints known | ≥2 | as #1 | C(n,kr) candidates and a kr-D search. The one-variable search's doubling ladder (a uniform grid, doubled until two resolutions agree) does not scale to kr dimensions, but no root-finding is needed. |
 
 ## 9. Risks and blockers

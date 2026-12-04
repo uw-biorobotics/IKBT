@@ -25,7 +25,6 @@ example (Puma.json is a plain one).
 
     {
       "name":     "Puma",                 # must equal the file name
-      "sweep":    "full",                 # full | excluded | redundant_test
       "notes":    ["...", ...],           # provenance and warnings (JSON has no comments)
       "dh":       [["0", "0", "d_1", "th_1"], ...],   # alpha_{i-1}, a_{i-1}, d_i, theta_i
       "vv":       [1, 1, 1, 1, 1, 1],     # one entry per DH row
@@ -43,8 +42,12 @@ position misbehave.
 
 An INVALID FILE STOPS THE RUN.  robot_params() raises RobotModelError listing
 every problem it found, each with what to change, before any FK work.
-ikSolver.py and fkOnly.py print it and exit 1;  a sweep records the robot as
-a crash and goes on.  A parameter that is listed but unused, or that has no
+ikSolver.py and fkOnly.py print it and exit 1;  a test run records the robot
+as a crash and goes on.
+
+A robot file describes the robot and nothing else.  Which tests run it is
+decided by the TEST-ROBOT-SETS below (a test-robot-set is a list of robot
+names), not by the file.  A parameter that is listed but unused, or that has no
 pvals entry, is legal (code generation emits XXXXX for a missing value, on
 purpose) and only printed as a note.
 '''
@@ -63,8 +66,7 @@ from ikbtbasics.ik_classes import *     # special classes for Inverse kinematics
 
 MODEL_DIR = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
                          'Robot_Models')
-SWEEPS = ('full', 'excluded', 'redundant_test')
-REQUIRED = ('name', 'sweep', 'dh', 'vv', 'unknowns', 'params', 'pvals')
+REQUIRED = ('name', 'dh', 'vv', 'unknowns', 'params', 'pvals')
 OPTIONAL = ('notes', 'source', 'joint_limits')
 
 
@@ -81,33 +83,42 @@ def _model_files():
             for f in sorted(os.listdir(MODEL_DIR)) if f.endswith('.json')}
 
 
-def _sweep_of(path):
-    '''The file's "sweep" value, or None when it cannot be read.  Lenient on
-       purpose:  building the lists must not stop on one bad file, which is
-       reported when that robot is actually loaded.'''
-    try:
-        with open(path) as f:
-            return json.load(f).get('sweep')
-    except (OSError, ValueError, AttributeError):
-        return None
+#  Every robot that has a file, in name order.  Any of them runs by name
+#  (`python3 ikSolver.py Issue4`), whether or not a test-robot-set holds it.
+ALL_ROBOTS = list(_model_files())
 
+#  TEST-ROBOT-SETS.  A test-robot-set is a list of robot names, nothing more;
+#  the comment above each says why those robots.  A robot can be in several
+#  sets, or in none.  (The quick set, QUICK_ROBOTS, lives with its runner in
+#  scripts/robot_tests.py, one robot per path through the tree.)
+#
+#  ROBOT_LIST:  the FULL test-robot-set, what `robot_tests --full` and the
+#  other batch scripts run.  Every robot the tree is expected to handle today.
+#  Not in it:  Issue4, whose run time varies 18x on identical code (see
+#  IKdocs/DEV_NOTES.md), which makes a timeout on it mean nothing;  and the
+#  redundant arms below, until the tree can solve them.
+ROBOT_LIST = [
+    '27W_5p3', 'ArmRobo', 'Arm_3', 'Axtman13', 'Bartell', 'Brad', 'C-Arm',
+    'Chair_Helper', 'Craig417', 'DZhang', 'Frei13', 'ICP5p5_A21',
+    'JennyGuoSp24', 'KR16', 'KawasakiRS007L', 'KawasakiRS05L', 'Khat6DOF',
+    'KinovaLite', 'Mackler13', 'Minder13', 'MiniDD', 'Olson13', 'Palm13',
+    'Panda', 'Parkman13', 'Puma', 'Raven-II', 'Sims11', 'Srisuan11',
+    'Stanford', 'UR5', 'Wachtveitl', 'Wrist',
+]
 
-_SWEEP = {name: _sweep_of(path) for name, path in _model_files().items()}
-
-#  The robots the batch scripts sweep, in name order.  A robot marked
-#  "excluded" (Issue4:  its run time varies 18x on identical code, see
-#  IKdocs/DEV_NOTES.md) or "redundant_test" (not solvable until stage S5/S6)
-#  still runs by name:  `python3 ikSolver.py Issue4`.
-ROBOT_LIST = [n for n, s in _SWEEP.items() if s == 'full']
-EXCLUDED_FROM_SWEEP = [n for n, s in _SWEEP.items() if s == 'excluded']
-REDUNDANT_TEST_LIST = [n for n, s in _SWEEP.items() if s == 'redundant_test']
+#  REDUNDANT_ROBOTS:  the IKBT 4.0 test arms (stage S0b), n > m, which the
+#  tree cannot solve until stages S5/S6.  Each one is added to ROBOT_LIST in
+#  the stage that makes it solvable (IKdocs/IKBT4_status_and_roadmap.md).
+#  Planar4R/Planar5R:  planar, m = 3, kr = 1 and 2.  RR7, Panda7:  7R, kr = 1.
+#  RailPanda8:  a prismatic rail under Panda7, n = 8, kr = 2.
+REDUNDANT_ROBOTS = ['Panda7', 'Planar4R', 'Planar5R', 'RR7', 'RailPanda8']
 
 #  HYBRID-METHOD TEST ALIASES.  'Puma_HT' is Puma's DH table under another
 #  name, for scripts/hybrid_test.py, which sends a robot that solves
 #  symbolically down the hybrid branch on purpose (bt_assembly.
 #  build_hybrid_test_bt).  Every artifact is named for the robot, so the alias
 #  is what keeps that run's report, code and FK pickle apart from the real
-#  Puma's.  Any name in ROBOT_LIST takes the suffix;  none is in the sweep.
+#  Puma's.  Any name in ROBOT_LIST takes the suffix;  no alias is in a test-robot-set.
 HYBRID_TEST_SUFFIX = '_HT'
 
 
@@ -207,8 +218,6 @@ def load_model(name):
             bad(k, f'not a known field (known: {", ".join(REQUIRED + OPTIONAL)})')
     if 'name' in model and model['name'] != name:
         bad('name', f'is "{model["name"]}", but the file is {name}.json; they must agree')
-    if 'sweep' in model and model['sweep'] not in SWEEPS:
-        bad('sweep', f'is "{model["sweep"]}"; use one of {", ".join(SWEEPS)}')
 
     #  the DH table
     rows = []
@@ -342,7 +351,7 @@ class TestSolver034(unittest.TestCase):
 
        Fabricated files in a temporary Robot_Models/:  milliseconds, no FK."""
 
-    GOOD = {"name": "Toy", "sweep": "full", "notes": [],
+    GOOD = {"name": "Toy", "notes": [],
             "dh": [["0", "0", "l_1", "th_1"], ["pi/2", "a_2", "0", "th_2"],
                    ["0", "0", "d_3", "0"]],
             "vv": [1, 1, 0], "unknowns": ["th_1", "th_2", "d_3"],
@@ -410,6 +419,10 @@ class TestSolver034(unittest.TestCase):
         self.assertEqual([u.name for u in unks], ['th_%d' % i for i in range(1, 7)])
         self.assertEqual([u.n for u in unks], list(range(1, 7)))
         self.assertEqual(pvals[sp.Symbol('d_1')], 0.6)
+        #  every name in a test-robot-set has a file
+        files = set(_model_files())
+        for s in (ROBOT_LIST, REDUNDANT_ROBOTS):
+            self.assertEqual([n for n in s if n not in files], [])
 
     def test_rmB_good_file(self):
         (dh, vv, params, pvals, unks), _ = self._load(self.GOOD)
@@ -435,7 +448,6 @@ class TestSolver034(unittest.TestCase):
             (broken(dh=[["0", "0", "l_9", "th_1"]] + self.GOOD['dh'][1:]), 'uses "l_9"'),
             (broken(unknowns=["th_1", "th_2", "d_3", "th_4"]), '"th_4" appears in no DH cell'),
             (broken(name="Other"), 'is "Other", but the file is Toy.json'),
-            (broken(sweep="sometimes"), 'use one of full'),
             (broken(pvals={"l_7": 1}), 'which is not in "params"'),
             (broken(pvals={"l_1": "one"}), 'is not a number'),
             (broken(colour="red"), '"colour": not a known field'),
@@ -498,7 +510,7 @@ if __name__ == '__main__':
         try:
             with contextlib.redirect_stdout(io.StringIO()):
                 robot_params(n)
-            print(f'   ok        {n}  ({_SWEEP[n]})')
+            print(f'   ok        {n}')
         except RobotModelError as e:
             bad += 1
             print(f'   INVALID   {n}\n' + '\n'.join('             ' + l for l in str(e).split('\n')))

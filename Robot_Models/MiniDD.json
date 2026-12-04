@@ -1,6 +1,5 @@
 {
   "name": "MiniDD",
-  "sweep": "full",
   "notes": [
     "UW BRL Mini Direct Drive Robot, 5-DOF",
     "SIX entries, like the DH table's six rows:  forward_kinematics()",

@@ -422,7 +422,7 @@ shows why the choice matters.  It has no closed form, and with nothing assumed, 
 114 scalar equations has a single unknown, so a symbolic solver cannot even start.
 Table~\ref{tab:carm} gives the counts for each joint declared known, measured by IKBT on the
 current version of its equation set.  IKBT declares $\theta_6$ known and solves the remaining five
-joints in closed form on the first attempt, in about 35\,s.  Friedman et al.\ swept $d_1$, the
+joints in closed form on the first attempt, in about 35\,s.  Friedman et al.\ sampled $d_1$, the
 prismatic rail, which unlocks a single one-unknown equation and ranks sixth of seven; their
 method treats the choice as free (``solve the inverse kinematics in terms of any one joint'').
 Choosing the variable that unlocks the most solvable equations is what turns that free choice
@@ -441,7 +441,7 @@ $\theta_2$    & 4 & 32 &  78 & \\
 $\theta_{34}$ & 4 & 31 &  80 & sum of angles $\theta_3+\theta_4$, an ordinary candidate \\
 $\theta_5$    & 3 & 32 &  79 & \\
 $\theta_3$    & 2 & 10 & 103 & \\
-$d_1$         & 1 &  9 & 104 & swept by Friedman et al. \\
+$d_1$         & 1 &  9 & 104 & sampled by Friedman et al. \\
 $\theta_4$    & 0 & 12 & 103 & dropped: unlocks nothing \\
 \bottomrule
 \end{tabular}
@@ -693,7 +693,7 @@ succeeds), and their values are supplied by the caller or found by discretizing 
 (Section~\ref{sec:choose}).  A target the arm cannot reach is not
 treated.  The MoveIt IKFast plugin supports one free joint.
 
-\paragraph{Sweeping a joint declared known (2010).}
+\paragraph{Sampling a joint declared known (2010).}
 In the same year as Diankov's thesis, Friedman et al.~\cite{friedman10} published the
 one-variable method, for a 6-DOF arm with no closed form: the C-arm, designed for surgery, whose
 safety requirements ruled out a joint order with three intersecting axes.  The method solves the
@@ -702,12 +702,12 @@ remaining joints at values of $\theta^\ast$ spread evenly over its range; scores
 position and orientation error; and refines around the best points at successively finer
 resolution (10\,mm down to 0.001\,mm on the C-arm's rail).  It finds all solutions, at most four on
 the C-arm, and leaves the choice among them to the application.  The two methods arrived
-independently at the same move, declaring one joint known and sweeping it, for opposite reasons.
-In IKFast the arm is redundant and the swept joint is \emph{free}: any feasible value will do, and
-the first is taken.  In Friedman et al.\ the arm is not redundant and the swept joint is
+independently at the same move, declaring one joint known and sampling it, for opposite reasons.
+In IKFast the arm is redundant and the sampled joint is \emph{free}: any feasible value will do, and
+the first is taken.  In Friedman et al.\ the arm is not redundant and the sampled joint is
 \emph{assumed}: it has true values, found as the zeros of the error.  IKBT's one-variable branch
 automates the latter: it chooses the joint itself, by how many solvable equations each choice
-unlocks (Section~\ref{sec:choose}; on the C-arm it picks $\theta_6$ where Friedman et al.\ swept
+unlocks (Section~\ref{sec:choose}; on the C-arm it picks $\theta_6$ where Friedman et al.\ sampled
 $d_1$, Table~\ref{tab:carm}), derives the closed
 form symbolically, and replaces the grid refinement with root-finding that is checked for
 completeness.  The redundant case of this note is the former, with the free values chosen by a

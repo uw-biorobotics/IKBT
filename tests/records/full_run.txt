@@ -1,4 +1,4 @@
-IKBT robot baseline
+IKBT full test run record
 32 robots, codegen on, closed loop on
 
 robot              status            solved   solns closed loop    artifacts

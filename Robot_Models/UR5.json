@@ -1,6 +1,5 @@
 {
   "name": "UR5",
-  "sweep": "full",
   "notes": [
     "Universal Robots - test case for 3 parallel axes",
     "meters"

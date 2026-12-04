@@ -205,7 +205,7 @@ Many more robots have been added since the paper, including the arms that motiva
 solver (KinovaLite, Panda, ArmRobo) and several standard industrial arms (UR5, KR16, KawasakiRS007L).
 For the current set see the files in `Robot_Models/`, or run
 
- > python3 -m scripts.robot_baseline --list
+ > python3 -m scripts.robot_tests --list
 
 We suggest you first run the Wrist since it is relatively fast:
 
@@ -216,7 +216,6 @@ one (Puma.json is a plain example) and edit it.  Then `python3 ikSolver.py YourR
 
     {
       "name": "YourRobot",            # must equal the file name
-      "sweep": "full",                # full | excluded | redundant_test
       "notes": ["where it came from"],
       "dh": [["0", "0", "d_1", "th_1"], ...],    # alpha_{i-1}, a_{i-1}, d_i, theta_i
       "vv": [1, 1, 1, 1, 1, 1],       # 1 rotary, 0 prismatic;  one entry per DH row

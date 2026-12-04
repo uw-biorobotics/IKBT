@@ -375,7 +375,7 @@ class TestSolver014(unittest.TestCase):
            pass, offered a different one, succeeds.  Traced on ICP5p5_A21:
            pass 4 changed nothing with L1=6, and the solve went on to finish.
            Stopping on the repeat alone took ICP5p5_A21 and Parkman13 from
-           `solved` to `partial` across the 32-robot sweep."""
+           `solved` to `partial` across the full test run."""
 
         fs = ' comp_det stalled-partial-with-L1 FAIL'
         bb = self.make_bb(nsolved=1, nunk=3, nL1=6)

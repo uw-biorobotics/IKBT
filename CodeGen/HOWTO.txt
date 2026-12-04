@@ -45,7 +45,7 @@ Every Python artifact above has a C++ twin, written at the same time, from the
 same solution, by a generator derived from the Python one.  The two are checked
 against each other branch for branch by
 
-    python3 -m scripts.cpp_closed_loop_check --gate
+    python3 -m scripts.cpp_closed_loop_check --strict
 
 ONE FILE PER ROBOT.  Everything a solve emits for <Robot> -- FK, Jacobian, and
 whichever IK the solver found -- is in

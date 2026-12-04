@@ -385,7 +385,7 @@ class TestSolver002(unittest.TestCase):
         self.assertEqual(sp.simplify(u.solutions[0] - (r_13-l_1)/l_3), 0, fs)
 
     def test_algB_solution_never_contains_its_own_unknown(self):
-        '''The invariant, swept over every shape above.  Cheap, and it catches
+        '''The invariant, checked on every shape above.  Cheap, and it catches
            degenerate matches whatever their cause.'''
         sp.var('d_1 th_1 th_2 l_1 l_3 r_11 r_13')
         fs = ' algebra self-reference FAIL'

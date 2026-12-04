@@ -1,6 +1,5 @@
 {
   "name": "ArmRobo",
-  "sweep": "full",
   "notes": [
     "submitted by issue #15",
     "standardize on the order \"alpha N-1, a N-1, d N, theta N' for the DH table columns.",

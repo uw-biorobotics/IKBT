@@ -2,7 +2,7 @@
 #
 #   check_solution_sets.py --  does IKBT's closed form actually SOLVE the robot?
 #
-#   The baseline record says whether every unknown got an expression, not
+#   The checked-in record (robot_tests) says whether every unknown got an expression, not
 #   whether those expressions are RIGHT.  This checks the latter, over SEVERAL
 #   random poses, and needs no ground truth and no hand-checking:
 #
@@ -22,7 +22,7 @@
 #       python3 -m scripts.check_solution_sets Puma           # one robot
 #       python3 -m scripts.check_solution_sets Puma Stanford  # several
 #       python3 -m scripts.check_solution_sets Puma --poses 20
-#       python3 -m scripts.check_solution_sets Puma --gate    # exit 1 on a defect
+#       python3 -m scripts.check_solution_sets Puma --strict  # exit 1 on a defect
 #
 #   TWO DEFECTS ARE CHECKED, AND NEITHER NEEDS A STORED EXPECTATION.
 #
@@ -52,7 +52,7 @@
 #   posture does not exist at that pose, which is a fact about the arm.
 #
 #   scripts/numerical_closed_loop_sol_check.py is the other checker.  It runs
-#   against the GENERATED code, is what the robot_baseline sweep calls, and
+#   against the GENERATED code, is what a robot_tests test run calls, and
 #   holds every robot to the same rule as this script.
 #
 #   WHAT IT CANNOT SEE:  a solution that is MISSING.  Every count here descends
@@ -390,7 +390,7 @@ def main(argv=None):
     ap.add_argument('robots', nargs='+', help='one or more robot names')
     ap.add_argument('--poses', type=int, default=10,
                     help='how many random poses to test (default 10)')
-    ap.add_argument('--gate', action='store_true',
+    ap.add_argument('--strict', action='store_true',
                     help='exit 1 if any version misses a pose, two versions are '
                          'identical, or a robot could not be checked')
     ap.add_argument('--verbose', action='store_true',
@@ -426,7 +426,7 @@ def main(argv=None):
                       f'{note[len(NOT_APPLICABLE):]}  <-- n/a')
                 continue
 
-            #  COULD NOT CHECK IS A GATE FAILURE.  The robot list is explicit
+            #  COULD NOT CHECK IS A FAILURE.  The robot list is explicit
             #  now, so naming one is a claim that it should check out;  exiting
             #  0 after verifying nothing would answer a question never asked.
             print(f'  {name:<16} {"-":>8} {"-":>10} {"-":>9}  {note}'
@@ -473,12 +473,12 @@ def main(argv=None):
 
 
     print('')
-    if a.gate:
+    if a.strict:
         if failures:
-            print(f'  GATE FAILED: {", ".join(sorted(set(failures)))}')
+            print(f'  STRICT CHECK FAILED: {", ".join(sorted(set(failures)))}')
             print('')
             return 1
-        print('  GATE OK: every version reproduces every pose, and no two')
+        print('  STRICT CHECK OK: every version reproduces every pose, and no two')
         print('           versions are identical.')
     print('')
     return 0

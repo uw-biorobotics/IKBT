@@ -215,9 +215,9 @@ inline std::vector<OneVarSolution> solve(const Eigen::Matrix4d &T,
 //  understanding a pose that comes back unreachable.  solve() does not stop
 //  at one resolution -- it climbs a ladder of them until the answer stops
 //  changing.
-inline void sweep(const Eigen::Matrix4d &T, int n_samples,
-                            std::vector<double> &values,
-                            std::vector<std::vector<double> > &curves)
+inline void error_curves(const Eigen::Matrix4d &T, int n_samples,
+                         std::vector<double> &values,
+                         std::vector<std::vector<double> > &curves)
 {
     ErrorCache cache;
     scan_curves(T, n_samples, cache, errors,

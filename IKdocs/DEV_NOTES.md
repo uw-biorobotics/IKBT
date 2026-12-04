@@ -21,7 +21,7 @@ For release history, see [oldNews.md](oldNews.md).
 
 **Report and code generation** — [`ikbtfunctions/progress.py`](#ikbtfunctionsprogresspy), [`ikbtfunctions/texwidth.py`](#ikbtfunctionstexwidthpy), [`ikbtfunctions/subexpressions.py`](#ikbtfunctionssubexpressionspy), [`ikbtfunctions/output_python.py`](#ikbtfunctionsoutput_pythonpy), [`ikbtfunctions/ik_robots.py`](#ikbtfunctionsik_robotspy)
 
-**Robot models and test harness** — [`scripts/robot_baseline.py`](#scriptsrobot_baselinepy), [`scripts/expected.py`](#scriptsexpectedpy), [`scripts/check_solution_sets.py`](#scriptscheck_solution_setspy)
+**Robot models and test harness** — [`scripts/robot_tests.py`](#scriptsrobot_testspy), [`scripts/expected.py`](#scriptsexpectedpy), [`scripts/check_solution_sets.py`](#scriptscheck_solution_setspy)
 
 ---
 
@@ -331,7 +331,7 @@ The wrist's *genuine* two-fold ambiguity did not disappear — it is carried by 
 `th_5`, the same posture pair written the other way round, and either factorisation gives 8
 rows. What disappeared is `th_6`'s, which was never real.
 
-The whole 31-robot sweep moves exactly this one robot: 1 moved, 30 unchanged. 17 of the 31
+The full test run (31 robots) moves exactly this one robot: 1 moved, 30 unchanged. 17 of the 31
 carry an SOA variable, but on the others it is already solved before its constituents are —
 Puma solves `th_23` *first* from a simultaneous equation and then gets `th_2` by algebra, so
 the definition's constituents are never both solved while `th_23` is still open.
@@ -364,7 +364,7 @@ empty `L1`. Declaring a variable known is exactly the act that restocks it. Meas
 (Friedman et al.'s arm), by scanning the equation lists once per candidate — milliseconds, no
 sympy solving:
 
-    baseline          L1/L2/L3p = 0/9/54     <- nothing to start from
+    nothing known     L1/L2/L3p = 0/9/54     <- nothing to start from
     freeze th_2                   4/25/34    <- ranked first, and it solves
     freeze th_6                   4/20/39
     freeze th_34                  4/24/36
@@ -426,7 +426,7 @@ method that models curvature misbehaves there. Golden section needs only unimoda
 80 iterations shrink a bracket by 0.618**80, which is past float resolution, at one closed-form
 evaluation each; a C-Arm pose costs about 950 evaluations all told and runs in a second.
 
-**The sweep wraps at BOTH ends, and that is not decoration.** A root at the edge of [-pi, pi) has
+**The sampling wraps at BOTH ends, and that is not decoration.** A root at the edge of [-pi, pi) has
 only one neighbour in an unwrapped scan, so it is never bracketed and never found -- a whole posture
 missing from the answer, silently. The fix is a halo: the last sample repeated below SEARCH_LO and
 the first above SEARCH_HI, which also means the bracket search needs no modular arithmetic.
@@ -443,7 +443,7 @@ human calling ikin once. The search calls it about a thousand times per pose: me
 of output for one C-Arm solve, against 12 after. The advice is also wrong there -- a value that puts
 an arcsine out of range is the search learning where that branch is undefined, which is data.
 
-**The generated code, measured on all four, 2026-09-21** (`--gate` plus C-Arm, closed loop on):
+**The generated code, measured on all four, 2026-09-21** (`--quick` plus C-Arm, closed loop on):
 
     KinovaLite     th_1 known   8 of 8 solutions reach the pose, probe recovered
     C-Arm          th_2 known   8 of 8, probe recovered
@@ -451,7 +451,7 @@ an arcsine out of range is the search learning where that branch is undefined, w
     KawasakiRS05L  th_1 known   2 of 2, probe recovered
 
 Every one chose its variable on the first ranked candidate. The last two counts are low for a
-6-DOF arm, so they were checked against the knob: raising the sweep from 128 samples to 512 and
+6-DOF arm, so they were checked against the knob: raising the sampling from 128 samples to 512 and
 2048 finds no more solutions at that pose, which rules out the sampling artifact but says nothing
 about whether the arm has others elsewhere. Recorded as measured.
 
@@ -460,7 +460,7 @@ solutions, all 8 reproducing it with a pose error of 1e-16 to 1e-14, and the joi
 built from is among them. That last part is the COMPLETENESS check, and it is the one question the
 symbolic and hybrid paths cannot ask: a closed form either contains the answer or does not, but a
 1-D search can step over a basin narrower than its sample spacing. `n_samples` is the knob, and
-because the sweep is a van der Corput sequence, raising it re-tests nothing.
+because the sampling is a van der Corput sequence, raising it re-tests nothing.
 
 **The bound on the loop is mandatory.** `install_known` FAILs once the list is exhausted, so an
 unbounded `RepeatUntilSuccess` would spin forever. It is `max_candidates + 1`: the extra
@@ -628,7 +628,7 @@ carries no new information — exactly the precondition a future elimination lea
   and a random label also changes every run, so two reports of one robot would differ in
   every reference.
 - *Chosen: a content key -> a counter id.* The key is `expand(LHS - RHS)`, sign ignored. It
-  matched every solver's equation on the eight robots tried (the gate six, Craig417, Arm_3)
+  matched every solver's equation on the eight robots tried (the quick six, Craig417, Arm_3)
   with no solver edited: tan's `(RHS - LHS).collect()`, algebra's `kequation(0, tmp)` and
   m7's split sums are all rearrangements that `expand` undoes. Ids are a counter, assigned
   lazily at report time, so they are reproducible and run in report order.
@@ -660,7 +660,7 @@ printing it before each call would be a constant.
 could read the status wall as it scrolled by. That cost ~18 s of an interactive Puma's ~27 s
 and still did not say whether anything was improving.
 
-**Never `\r`-animated.** The sum-of-angles progress bar collapses in `logs/baseline/<robot>.log`
+**Never `\r`-animated.** The sum-of-angles progress bar collapses in `logs/robot_tests/<robot>.log`
 into one unreadable multi-kilobyte line, which is what made Issue4's log useless for diagnosis.
 
 ## ikbtfunctions/texwidth.py
@@ -715,7 +715,7 @@ Every generated IK module was therefore unloadable, for every robot.
 
 ## ikbtfunctions/ik_robots.py
 
-**Why Issue4 is out of the all-robots sweep** (BH, 2026-08-24). Excluded for run time, not for
+**Why Issue4 is out of the full test run** (BH, 2026-08-24). Excluded for run time, not for
 its result, which is stable when it finishes: partial (hybrid) 1/7 via `Issue4_d_5_0`
 (`d_5: 0.029 -> 0`). Its duration is not stable — on identical code at `PYTHONHASHSEED=0`:
 97 s, 101 s, 187 s, 246 s, and twice over 1790 s, a factor of 18. Raising the batch timeout
@@ -734,15 +734,15 @@ entry, making the second robot unselectable.
 
 ---
 
-## scripts/robot_baseline.py
+## scripts/robot_tests.py
 
 **Why `DEFAULT_TIMEOUT` is 1800 s and not 900.** At 900 s the record was not reproducible.
-Measured over two back-to-back sweeps of all 32 robots, every robot came in at 1.0–1.1× except
+Measured over two back-to-back full test runs (32 robots), every robot came in at 1.0–1.1× except
 DZhang (20.7 s → 78.9 s, 3.8×) and Issue4, which landed at 187 s, 246 s and then >900 s on
 identical code at `PYTHONHASHSEED=0`. Issue4 sat close enough to the ceiling that its recorded
 *status* flipped between `partial (hybrid)` and `timeout` run to run — and status is compared,
 so `--diff` reported a change that had not happened. A flaky check is worse than a slow one:
-it trains you to ignore it. Issue4 is now out of the sweep entirely (see `ik_robots.py` above).
+it trains you to ignore it. Issue4 is now in no test-robot-set (see `ik_robots.py` above).
 
 **Why `methods` is recorded but not compared.** The choice between two equally-good solvers
 moves with any change to the tree and has repeatedly moved without breaking anything, so
@@ -769,8 +769,8 @@ been seen to crash on them. Every checker now applies the same two rules to ever
 generated IK: every returned joint vector reproduces `T` (sound), and the joint vector `T` was built
 from is among them (complete). Generated IK that cannot be run is a failure. The artifact rule
 (`artifacts_owed()` and friends) was never an expectation table and moved into
-`scripts/robot_baseline.py`, its only user. A branch-count change is still visible, as
-`changed-solutions` in `robot_baseline --diff`.
+`scripts/robot_tests.py`, its only user. A branch-count change is still visible, as
+`changed-solutions` in `robot_tests --diff`.
 
 At removal, 21 robots pass both rules and 11 fail. In python and C++ alike:
 
@@ -803,7 +803,7 @@ Four of the nine were resolved by the `disambiguate` leaf on 2026-10-16; see
   eight Phase I seeds converging from 43-57 mm to 1e-12..1e-9 in 4 or 5 iterations, on a derived
   arm with `d_5` zeroed.
 - ArmRobo (4/4) and KawasakiRS05L (2/2) were beyond IKBT before the one-variable path. Their low
-  counts are measured, not settled: raising the sweep from 128 to 2048 samples finds no more.
+  counts are measured, not settled: raising the sampling from 128 to 2048 samples finds no more.
 - Arm_3: one-variable since 2026-10-09; before, it solved symbolically and raised
   UnboundLocalError (`th_23v1`, the self-reference defect).
 - Raven-II: the only hybrid robot. Derived arm `a_5: 13 -> 0`, which solves 6/6 once the
@@ -828,9 +828,9 @@ It replaced three hand-maintained tables over overlapping sets of the same robot
 `check_solution_sets` no longer consults `EXPECT` at all (BH, 2026-09-17). Its counts were
 measured at ONE fixed probe pose, and it now runs several random ones, so a recorded count could
 not be met or missed reproducibly. It also did not need them: the closed loop is its own oracle.
-`EXPECT` survives in `numerical_closed_loop_sol_check`, which is what `robot_baseline` calls and
-is where the regression gate belongs. The one thing lost is `total` — a *spurious branch coming
-back* leaves `good` untouched — and that check stays with the generated-code sweep.
+`EXPECT` survives in `numerical_closed_loop_sol_check`, which is what `robot_tests` calls and
+is where the regression check belongs. The one thing lost is `total` — a *spurious branch coming
+back* leaves `good` untouched — and that check stays with the generated-code test run.
 
 **And it is now stricter than `EXPECT` ever was**: a version that does not reproduce the pose is a
 FAILURE, not a recorded floor, so the eight KNOWN INCOMPLETE robots fail it. `EXPECT` asks "did
@@ -855,7 +855,7 @@ promoted).
 
 ## scripts/check_solution_sets.py
 
-This gap is how the solution/version defect survived: `robot_baseline.py` reported Puma as
+This gap is how the solution/version defect survived: `robot_tests.py` reported Puma as
 "solved 7/7" while not one of its eight solution versions could even be *evaluated* — every one
 referenced a `th_1s1` that nothing ever assigns.
 
@@ -1024,7 +1024,7 @@ enumerated branch exists.** Three separate reasons, all normal:
 3. **A posture can fail to exist at a pose the arm reaches.** Elbow-up may exist where
    elbow-down does not. The arccosine leaving `[-1, 1]` is the *correct signal* that this
    branch has no solution here. On the one-variable path this is constant and relied upon: the
-   search sweeps the assumed variable over the whole circle, most values have no solution, and
+   search samples the assumed variable over the whole circle, most values have no solution, and
    the domain-edge probe exists precisely to hunt roots at the finite/infinite transitions.
 
 So the guard firing was never the bug. The bug was that the module **raised** instead of
@@ -1117,7 +1117,7 @@ would make a one-unknown equation a two-unknown one and throw the solve away.  I
 are read (A = a_2 + a_3*cos(th_3), B = a_3*sin(th_3)), and `_partner_of()` refuses a pair
 whose remainder still contains it.  Both robots now pass both closed-loop checks.  The report's
 TikZ figure drops self edges (it must, to layer by depth), which is why the defect was visible
-only in the edge listing;  `robot_baseline` now fails any `edge X X` in `graphs/`.
+only in the edge listing;  `robot_tests` now fails any `edge X X` in `graphs/`.
 
 ### Per-branch returns, and the one place they must not happen
 

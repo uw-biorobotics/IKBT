@@ -20,7 +20,7 @@ cd ..
 python3 -m scripts.check_solution_sets Puma              # one robot
 python3 -m scripts.check_solution_sets Puma Stanford     # multiple robots
 python3 -m scripts.check_solution_sets Puma --poses 20   # more random poses (default 10)
-python3 -m scripts.check_solution_sets Puma --gate       # exit 1 on a defect
+python3 -m scripts.check_solution_sets Puma --strict       # exit 1 on a defect
 python3 -m scripts.check_solution_sets Puma --verbose    # say why each version failed
 ```
 

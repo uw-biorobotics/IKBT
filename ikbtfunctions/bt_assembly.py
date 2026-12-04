@@ -271,7 +271,7 @@ def build_symbolic_branch(tag='', leaf_debug=False, solver_debug=False,
        `worktools` overrides the solver Priority, for callers experimenting with
        a different strategy order;  by default this builds its own.
 
-       `quiet` is for batch sweeps:  no read_pause and no per-pass progress
+       `quiet` is for batch test runs:  no read_pause and no per-pass progress
        lines, set here because this is where both nodes are built.'''
 
     if worktools is None:
@@ -306,7 +306,7 @@ def build_symbolic_branch(tag='', leaf_debug=False, solver_debug=False,
     compDetect.BHdebug = True
     if quiet:
         #  comp_det's read_pause exists so a human can read status scrolling
-        #  past.  No human is reading a sweep.
+        #  past.  No human is reading a test run.
         compDetect.read_pause = 0
 
     #  b3.Sequence aborts on its first FAILURE, so a failing sub_transform or
@@ -395,7 +395,7 @@ def build_default_bt(leaf_debug=False, solver_debug=False, codegen=False,
        then pass run_solver(..., create_solutions=False):  create_solution_set()
        appends, so running it twice is not the same as running it once.
 
-       quiet=True is for batch sweeps:  no read_pause, no per-pass progress.
+       quiet=True is for batch test runs:  no read_pause, no per-pass progress.
 
        To configure a leaf afterwards, reach it by Name:
 
@@ -465,7 +465,7 @@ def build_default_bt(leaf_debug=False, solver_debug=False, codegen=False,
     #  and FAILs when the ranked list is exhausted, so the Sequence fails, the
     #  loop tries again with the cursor advanced, and the branch closes when
     #  there is nothing left.  RepeatUntilSuccess loops INSIDE one tick, so the
-    #  whole sweep happens in a single pass and stops at the first candidate
+    #  whole candidate loop happens in a single tick and stops at the first candidate
     #  that solves.
     #
     #  ONE instance of the solver serves every attempt:  a node repeated by a

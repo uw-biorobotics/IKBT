@@ -23,7 +23,7 @@ child, killed), 20 s per unknown.
 | Panda | 8/16 | 8/16 | mixed genuine and spurious |
 | Puma, Stanford, Wrist (genuine pairs) | | unchanged | correctly kept |
 
-Full sweep: only those four robots moved; the baseline record is updated to them.
+Full test run: only those four robots moved; the checked-in record is updated to them.
 
 ## Open problem 1: cost on robots with genuine branches
 A genuine pair (Puma's elbow) has nothing that decides it, so the search runs to its 20 s budget
@@ -97,14 +97,14 @@ needs a tolerance and must keep both rows.
 ## Bugs found, not yet fixed
 - **disambiguate errors out on JennyGuoSp24**: `TypeError: Cannot convert expression to float`
   (`logs/branch_census/JennyGuoSp24.log`, line 573). The leaf catches it and moves on, so the
-  baseline sweep never showed it. `th_4` (arccos pair) is left unexamined.
+  full test run never showed it. `th_4` (arccos pair) is left unexamined.
 
 ## Next
 1. **Measure the contingent predicate** (an extra mode of `branch_census`): at random joint-poses,
    evaluate every row of the 17 contingent robots. Check that the sign assumption holds exactly on
    the rows that reproduce `T` under FK. If so, the three-state design is validated before any
    refactor. It would also settle Open problem 1 for tan splits with no search.
-2. Implement the numeric gate (robot and per-unknown); rerun leavestest, `--gate`, `--full --diff`.
+2. Implement the numeric gate (robot and per-unknown); rerun leavestest, `--quick`, `--full --diff`.
 3. Attack the five unresolved robots (two extra unknowns, or smarter equation choice).
 4. Fix the JennyGuoSp24 `TypeError` in disambiguate.
 5. Terminology: CLAUDE.md and DEV_NOTES still use bare "pose"/"posture" in places.

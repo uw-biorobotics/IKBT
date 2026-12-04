@@ -1,6 +1,5 @@
 {
   "name": "KR16",
-  "sweep": "full",
   "notes": [
     "can't solve with d_6 ~= 0!"
   ],

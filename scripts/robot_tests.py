@@ -1,24 +1,25 @@
 #!/usr/bin/python
 #
-#   robot_baseline.py --  ONE sweep that answers all three questions we ask of
-#                         a change:  what solves, what crashed, and is the
-#                         generated code correct.
+#   robot_tests.py --  ONE test run that answers all three questions we ask of
+#                      a change:  what solves, what crashed, and is the
+#                      generated code correct.  It runs a TEST-ROBOT-SET:
+#                      --quick (QUICK_ROBOTS, below) or --full (ROBOT_LIST).
 #
-#       python3 -m scripts.robot_baseline --gate       # fast: 6 robots, a few min
-#       python3 -m scripts.robot_baseline --full       # all of ROBOT_LIST, codegen + IK
-#       python3 -m scripts.robot_baseline --full --diff
-#       python3 -m scripts.robot_baseline --robots Puma Wrist --codegen --closed-loop
+#       python3 -m scripts.robot_tests --quick      # fast: 6 robots, a few min
+#       python3 -m scripts.robot_tests --full       # all of ROBOT_LIST, codegen + IK
+#       python3 -m scripts.robot_tests --full --diff
+#       python3 -m scripts.robot_tests --robots Puma Wrist --codegen --closed-loop
 #
 #   Exit status is 1 when a robot broke a rule (artifacts owed, self edge, closed loop)
-#   or (with --diff) when something moved, so it works as a gate in a shell
+#   or (with --diff) when something moved, so it works as a pass/fail check in a shell
 #   script.
 #
-#   WHAT THE SWEEP RECORDS, per robot:  status, how many unknowns were solved,
+#   WHAT A TEST RUN RECORDS, per robot:  status, how many unknowns were solved,
 #   by which method, how many solution versions, and whether the hybrid branch
 #   took over.  This is a RECORD, not a set of assertions -- "does not solve"
 #   is a legitimate entry.  A child that dies, calls quit(), or hangs comes
-#   back as a 'crash' or 'timeout' row with its traceback, and the sweep
-#   carries on.
+#   back as a 'crash' or 'timeout' row with its traceback, and the test
+#   run carries on.
 #
 #   With --closed-loop, every robot that produced artifacts is round-tripped
 #   through the code IKBT just wrote:  q -> T = FK(q) -> generated IK -> FK of
@@ -56,9 +57,9 @@ from ikbtfunctions.ik_robots import ROBOT_LIST
 
 #  Where the checked-in record lives.  It is fixturing, so it sits with the
 #  tests rather than in the repo root.
-DEFAULT_RECORD = os.path.join('tests', 'baselines', 'robot_baseline.json')
-DEFAULT_SUMMARY = os.path.join('tests', 'baselines', 'robot_baseline.txt')
-DEFAULT_LOGDIR = os.path.join('logs', 'baseline')
+DEFAULT_RECORD = os.path.join('tests', 'records', 'full_run.json')
+DEFAULT_SUMMARY = os.path.join('tests', 'records', 'full_run.txt')
+DEFAULT_LOGDIR = os.path.join('logs', 'robot_tests')
 
 #  Bump when a field that diff_records() compares changes meaning, so an old
 #  record is rejected loudly instead of producing a nonsense diff.
@@ -71,8 +72,8 @@ DEFAULT_TIMEOUT = 1800
 
 #  The child hands its result back on stdout, fenced, because everything else
 #  in IKBT prints freely and the solver output is thousands of lines.
-FENCE_OPEN = '#### BASELINE-JSON-BEGIN ####'
-FENCE_CLOSE = '#### BASELINE-JSON-END ####'
+FENCE_OPEN = '#### ROBOT-TESTS-JSON-BEGIN ####'
+FENCE_CLOSE = '#### ROBOT-TESTS-JSON-END ####'
 
 
 ###############################################################################
@@ -158,7 +159,7 @@ def artifacts_owed(branch, complete):
 
        A RULE, NOT A PER-ROBOT TABLE.  What to expect is not per-robot -- it
        follows from the path and from whether the solve finished -- so
-       writing it once applies it to every robot in the sweep.
+       writing it once applies it to every robot in the test run.
 
        NOTHING when the solve did not complete.  symbolic_loop carries
        require_complete = True on both instances:  a closed form for SOME of the
@@ -241,7 +242,7 @@ def artifact_complaints(got, want, where):
 
 ###############################################################################
 #
-#    The robots of --gate:  one per distinct PATH through the tree
+#    The QUICK test-robot-set (--quick):  one per distinct PATH through the tree
 #
 #  Not an assertion table:  what each robot must deliver is worked out from the
 #  path it took (artifacts_owed() above).  This documents WHY these
@@ -254,7 +255,7 @@ def artifact_complaints(got, want, where):
 #  cover two of them (symbolic_loop test_loopE: require_complete;  hybrid_ik
 #  test_hybI/test_hybJ: no candidate);  "derived arm solves nothing" has no
 #  test of its own.
-GATE_PATHS = [
+QUICK_PATHS = [
     ('Puma',          'symbolic branch wins, 6 DOF, sum-of-angles, ranking'),
     ('Chair_Helper',  'symbolic branch wins, 5 DOF, prismatic joint'),
     ('KinovaLite',    'one-variable branch, th_1 assumed known, 1-D search'),
@@ -264,11 +265,11 @@ GATE_PATHS = [
     ('Raven-II',      'hybrid branch, derived arm (a_5 -> 0) solves completely '
                       '-- the only robot that reports a hybrid answer'),
 ]
-GATE_ROBOTS = [n for n, _ in GATE_PATHS]
+QUICK_ROBOTS = [n for n, _ in QUICK_PATHS]
 
 
 def robot_names(subset=None):
-    '''The robots to sweep, de-duplicated, in ROBOT_LIST order.
+    '''The robots to run, de-duplicated, in ROBOT_LIST order.
 
        ROBOT_LIST has been de-duplicated at the source, but this stays
        defensive:  a duplicate costs a whole extra solve and makes the record
@@ -322,7 +323,7 @@ def solve_one(name, codegen=False):
         M, R, unknowns = load_robot(name)
 
         #  quiet=True: no read_pause and no per-pass progress lines.  Those
-        #  exist so a human can follow a solve;  no human is reading a sweep.
+        #  exist so a human can follow a solve;  no human is reading a test run.
         bt = build_default_bt(codegen=codegen, quiet=True)
 
         #  create_solutions=False on purpose:  the solve and the solution-set
@@ -416,8 +417,8 @@ def solve_one(name, codegen=False):
             rec['status'] = 'unsolved'
 
     except SystemExit as e:
-        #  A quit() somewhere in the error handling.  This is exactly why the
-        #  sweep forks per robot;  in one process it would end the whole run.
+        #  A quit() somewhere in the error handling.  This is exactly why a
+        #  test run forks per robot;  in one process it would end the whole run.
         rec['status'] = 'crash'
         rec['error'] = 'SystemExit(%s) -- a quit() while handling an error' % (e.code,)
         rec['traceback'] = traceback.format_exc()
@@ -426,7 +427,7 @@ def solve_one(name, codegen=False):
         rec['error'] = '%s: %s' % (type(e).__name__, e)
         #  Diagnostic only -- 'traceback' is deliberately absent from COMPARED,
         #  so it never registers as a change.  'MiniDD crashes' is the useful
-        #  baseline fact;  WHERE it crashes is what you need to go fix it.
+        #  recorded fact;  WHERE it crashes is what you need to go fix it.
         rec['traceback'] = traceback.format_exc()
 
     rec['wall_s'] = round(time.time() - t0, 2)
@@ -461,11 +462,11 @@ def parse_child_output(text):
 
 ###############################################################################
 #
-#    The parent:  sweep, then judge
+#    The parent:  run the robots, then judge
 #
 
-def sweep_one(name, timeout=DEFAULT_TIMEOUT, logdir=DEFAULT_LOGDIR,
-              codegen=False):
+def run_one(name, timeout=DEFAULT_TIMEOUT, logdir=DEFAULT_LOGDIR,
+            codegen=False):
     '''Solve one robot in a child process and return its record.
 
        A crash or a timeout comes back as a record, never as an exception.'''
@@ -473,7 +474,7 @@ def sweep_one(name, timeout=DEFAULT_TIMEOUT, logdir=DEFAULT_LOGDIR,
     env = dict(os.environ)
     env['PYTHONHASHSEED'] = '0'          # see the header
 
-    cmd = [sys.executable, '-m', 'scripts.robot_baseline', '--child', name]
+    cmd = [sys.executable, '-m', 'scripts.robot_tests', '--child', name]
     if codegen:
         cmd.append('--codegen')
 
@@ -527,7 +528,7 @@ def closed_loop_one(rec, verbose=False):
 
        resolve=False:  the child has just solved this robot with codegen on,
        so the modules on disk are the ones we mean.  Re-solving would double
-       the sweep's cost for nothing, and it is the whole reason the sweep and
+       the test run's cost for nothing, and it is the whole reason the solve and
        the closed-loop check run together rather than as two passes.'''
 
     if not rec.get('written'):
@@ -599,8 +600,8 @@ def judge(rec):
     return bad
 
 
-def sweep(names, timeout=DEFAULT_TIMEOUT, logdir=DEFAULT_LOGDIR,
-          codegen=False, closed_loop=False, verbose=False, progress=True):
+def run_robots(names, timeout=DEFAULT_TIMEOUT, logdir=DEFAULT_LOGDIR,
+               codegen=False, closed_loop=False, verbose=False, progress=True):
     '''Solve every robot in `names`, one child each, and judge each one.
 
        Returns a record dict.  Judging happens here rather than in a second
@@ -613,7 +614,7 @@ def sweep(names, timeout=DEFAULT_TIMEOUT, logdir=DEFAULT_LOGDIR,
         if progress:
             print('[%2d/%2d] %-18s ' % (i, len(names), name), end='', flush=True)
 
-        rec = sweep_one(name, timeout=timeout, logdir=logdir, codegen=codegen)
+        rec = run_one(name, timeout=timeout, logdir=logdir, codegen=codegen)
         rec['codegen_run'] = bool(codegen)
 
         cl = closed_loop_one(rec, verbose=verbose) if closed_loop else None
@@ -723,7 +724,7 @@ def classify(old, new):
     #  A change in WHICH arm the equations describe, at an unchanged status --
     #  e.g. the same robot simplified a different way.  .get() throughout:  a
     #  record captured before this field existed simply has no key, and an old
-    #  baseline must stay diffable rather than raising KeyError.
+    #  record must stay diffable rather than raising KeyError.
     if old.get('hybrid') != new.get('hybrid'):
         return ('changed-simplification',
                 '%s -> %s' % (_hybrid_str(old), _hybrid_str(new)))
@@ -782,7 +783,7 @@ def print_diff(rows):
 
     print('')
     print('=' * 74)
-    print('  Baseline diff')
+    print('  Record diff')
     print('=' * 74)
 
     if not moved:
@@ -809,14 +810,14 @@ def format_summary(record):
     '''The same data as the JSON, laid out for a person.
 
        NO TIMING COLUMNS.  Wall time is not compared and is not a property of
-       the solver worth recording per run;  it is printed live while the sweep
+       the solver worth recording per run;  it is printed live while the test run
        runs, where it tells the user how things are going rather than
        standing as something to check against.'''
 
     lines = []
     robots = record['robots']
 
-    lines.append('IKBT robot baseline')
+    lines.append('IKBT full test run record')
     lines.append('%d robots, codegen %s, closed loop %s'
                  % (record['n_robots'],
                     'on' if record.get('codegen') else 'off',
@@ -949,17 +950,17 @@ def save_record(record, path, summary_path=None):
 
 def main(argv=None):
     ap = argparse.ArgumentParser(
-        description='One sweep: what solves, what crashed, and is the '
+        description='One test run: what solves, what crashed, and is the '
                     'generated code correct.  Most of it asserts nothing -- '
                     '"does not solve" is a legitimate entry.')
 
     ap.add_argument('--child', metavar='ROBOT',
                     help='internal: solve one robot and print its record')
     ap.add_argument('--robots', nargs='+', metavar='NAME',
-                    help='sweep only these robots (default: all of ROBOT_LIST)')
-    ap.add_argument('--gate', action='store_true',
-                    help='fast gate: the %d path robots, codegen and closed '
-                         'loop on, nothing saved' % len(GATE_ROBOTS))
+                    help='run only these robots (default: all of ROBOT_LIST)')
+    ap.add_argument('--quick', action='store_true',
+                    help='quick test run: the %d path robots, codegen and closed '
+                         'loop on, nothing saved' % len(QUICK_ROBOTS))
     ap.add_argument('--full', action='store_true',
                     help='all of ROBOT_LIST with codegen and closed loop on')
     ap.add_argument('--codegen', action='store_true',
@@ -967,7 +968,7 @@ def main(argv=None):
     ap.add_argument('--closed-loop', action='store_true', dest='closed_loop',
                     help='round-trip each generated IK through FK')
     ap.add_argument('--list', action='store_true',
-                    help='print the robots that would be swept, and stop')
+                    help='print the robots that would be run, and stop')
     ap.add_argument('-o', '--out', default=DEFAULT_RECORD,
                     help='where to write the record (default: %s)' % DEFAULT_RECORD)
     ap.add_argument('--summary', default=None,
@@ -980,7 +981,7 @@ def main(argv=None):
                          'anything moved.' % DEFAULT_RECORD)
     ap.add_argument('--new', metavar='NEW',
                     help='with --diff: compare OLD against this existing '
-                         'record instead of running a fresh sweep')
+                         'record instead of running a fresh test run')
     ap.add_argument('--timeout', type=float, default=DEFAULT_TIMEOUT,
                     help='per-robot wall-clock limit, seconds (default: %d).  '
                          'A hang backstop, not a performance target.'
@@ -996,10 +997,10 @@ def main(argv=None):
     if a.child:
         return run_child(a.child, codegen=a.codegen)
 
-    #  --gate and --full are presets, not modes:  everything they set can also
+    #  --quick and --full are presets, not modes:  everything they set can also
     #  be set by hand, which is what makes them safe to read.
-    if a.gate:
-        a.robots = a.robots or GATE_ROBOTS
+    if a.quick:
+        a.robots = a.robots or QUICK_ROBOTS
         a.codegen = a.closed_loop = True
         a.no_save = True
     if a.full:
@@ -1012,8 +1013,8 @@ def main(argv=None):
     names = robot_names(a.robots)
 
     if a.list:
-        if a.gate or (a.robots and set(a.robots) == set(GATE_ROBOTS)):
-            for n, why in GATE_PATHS:
+        if a.quick or (a.robots and set(a.robots) == set(QUICK_ROBOTS)):
+            for n, why in QUICK_PATHS:
                 print('  %-16s %s' % (n, why))
         else:
             for n in names:
@@ -1028,7 +1029,7 @@ def main(argv=None):
         return 1 if print_diff(diff_records(load_record(a.diff),
                                             load_record(a.new))) else 0
 
-    #  A --diff run loads the earlier record BEFORE the sweep, so a bad path
+    #  A --diff run loads the earlier record BEFORE the test run, so a bad path
     #  or a stale record_version fails in a second rather than after an
     #  hour.
     old = load_record(a.diff) if a.diff else None
@@ -1041,17 +1042,17 @@ def main(argv=None):
         return 2
 
     print('')
-    print('Sweeping %d robots, %s s each at most, PYTHONHASHSEED=0, '
+    print('Running %d robots, %s s each at most, PYTHONHASHSEED=0, '
           'codegen %s, closed loop %s'
           % (len(names), a.timeout, 'on' if a.codegen else 'off',
              'on' if a.closed_loop else 'off'))
     print('')
 
     t0 = time.time()
-    record = sweep(names, timeout=a.timeout,
-                   logdir=None if a.no_logs else DEFAULT_LOGDIR,
-                   codegen=a.codegen, closed_loop=a.closed_loop,
-                   verbose=a.verbose)
+    record = run_robots(names, timeout=a.timeout,
+                        logdir=None if a.no_logs else DEFAULT_LOGDIR,
+                        codegen=a.codegen, closed_loop=a.closed_loop,
+                        verbose=a.verbose)
 
     print('')
     print(format_summary(record))
@@ -1083,7 +1084,7 @@ def main(argv=None):
 
     if old is not None:
         rows = diff_records(old, record)
-        #  A subset sweep cannot speak for the robots it did not run.
+        #  A subset run cannot speak for the robots it did not run.
         if a.robots:
             keep = set(names)
             rows = [r for r in rows if r[1] in keep]

@@ -1,6 +1,5 @@
 {
   "name": "C-Arm",
-  "sweep": "full",
   "notes": [
     "See Friedman et al., 2010"
   ],

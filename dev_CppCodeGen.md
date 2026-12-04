@@ -15,7 +15,7 @@ All seven steps landed. What is on the branch:
 | `scripts/cpp_closed_loop_check.py` | six modes: symbolic, `--compile-only`, `--fk`, `--dls`, `--onevar`, `--hybrid` |
 | `TestSolver031` | in `tests.leavestest`, where the old generator's test never ran |
 
-Measured, after a full 32-robot sweep (2455 s) with the gate passing:
+Measured, after a full test run of 32 robots (2455 s) with the quick test run passing:
 
 - expression printer: 19 expressions, 222 evaluations, **0 disagreements, worst relative 0**,
   plus 12 out-of-domain contract cases, 0 disagreements
@@ -32,7 +32,7 @@ Measured, after a full 32-robot sweep (2455 s) with the gate passing:
 - every generated file compiles under `-Wall -Wextra` with no warnings
 - `tests.leavestest`: 23 tests OK
 
-Artifacts, from the sweep's own exact-set comparison:
+Artifacts, from the test run's own exact-set comparison:
 
 | path | robots | emits |
 |---|---|---|
@@ -219,7 +219,7 @@ Each step ends with a check that must pass before the next one starts.
 Branch `dev_CppCodeGen` off `RelCandidate2`.  Empty `output_cpp.py` down to the
 call-site signature.  Drop the dead `fkOnly.py` import.  Everything still
 imports; `python3 -m tests.leavestest` and
-`python3 -m scripts.robot_baseline --gate` still pass, with no C++ written.
+`python3 -m scripts.robot_tests --quick` still pass, with no C++ written.
 
 ### Step 1 -- `ikbtfunctions/output_cpp_common.py`
 
@@ -268,7 +268,7 @@ degrades without `pdflatex`.
 Expect the five `UNCHECKABLE` robots (Arm_3, JennyGuoSp24, UR5, KR16, DZhang)
 to fail in C++ for the same upstream reasons they fail in Python -- the
 solution referencing the variable it solves for, and out-of-range asin/acos.
-Those are solver defects, not codegen defects; the C++ gate should record them
+Those are solver defects, not codegen defects; the C++ check should record them
 against the same list rather than try to fix them.
 
 ### Step 3 -- FK and Jacobian: `write_fk_module_cpp()`

@@ -1,6 +1,5 @@
 {
   "name": "Wrist",
-  "sweep": "full",
   "notes": [
     "These somewhat wierd DH params give you the ZYX Euler Angles",
     "matrix of example 4.7  (don't ask how I got this!)",

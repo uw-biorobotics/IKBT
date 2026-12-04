@@ -1,6 +1,5 @@
 {
   "name": "Khat6DOF",
-  "sweep": "full",
   "notes": [
     "This is Kuka Model KR60",
     "( as analyzed in Khatamian6DOF_IK2015.pdf)",

@@ -21,7 +21,7 @@ and where every log and artifact lands. Read it (especially "Testing Overview") 
 build command in its header) is for the person *using* the outputs: which files a solve writes,
 how to call each method's Python and C++, how to check them. Every report's last section,
 *Files Produced for <Robot>* (`output_latex.generated_files_section()`), lists that robot's files
-and points there; it follows the same rule as `robot_baseline.artifacts_owed()` -- change both.
+and points there; it follows the same rule as `robot_tests.artifacts_owed()` -- change both.
 
 **`IKdocs/DEV_NOTES.md`** carries the rationale that does not belong inline in the source: measured
 numbers, dated decisions, and designs that were tried and abandoned. Nothing there is needed to
@@ -36,6 +36,18 @@ commit messages) say which one is meant:
 - **end-effector-pose**: a 4x4 transform `T`, where the hand is in task space. `T = FK(q)`.
 - **joint-solution-vector**: one complete joint vector `q` returned by an IK call for a given `T`
   (one per branch of the solution). Not "row", or "solution" on its own.
+- **test-robot-set**: a hard-coded list of robot names that a test runs, with a comment saying
+  why those robots (`ROBOT_LIST`, the full set; `QUICK_ROBOTS`, the quick set). A robot can be in
+  several or none; its JSON file does not say which. **test run**: one `robot_tests` run over a
+  test-robot-set (full test run, quick test run). **checked-in record**: the stored outcome of
+  the full test run (`tests/records/full_run.json`, `.txt`), which `--diff` compares against; a
+  stage's *declared record changes* are the entries it expects to change.
+- **Never "baseline"**, and no "gate" for a test: say *checked-in record*, *quick test run*,
+  *compile check*, *`--strict`* (exit 1 on any failure). "Gate" stays only for a condition that
+  admits or blocks a branch of the tree (the rank gate, the hybrid branch's gate).
+- **Never "sweep".** Say *test run* (running robots), *sampling* / *error curves* (the one-variable
+  search's grid over the assumed variable), or *traverse the self-motion* (moving a redundant arm
+  without moving its end-effector-pose).
 
 ## Commands
 
@@ -53,23 +65,23 @@ python3 -m ikbtfunctions.ik_robots  # validate every Robot_Models/*.json
 python3 -m ikbtleaves.sincos_solver  # run one leaf's self-test (every leaf file has a __main__)
 python3 -m ikbtbasics.kin_cl         # basic kinematic classes self-test
 
-python3 -m scripts.robot_baseline --gate    # fast gate: every BT path, 6 robots, codegen + IK check
-python3 -m scripts.robot_baseline --gate --list  # what those six robots stand for
-python3 -m scripts.robot_baseline --full    # all 32, codegen + IK check, record the outcome
-python3 -m scripts.robot_baseline --full --diff  # ... and diff it against the checked-in record
+python3 -m scripts.robot_tests --quick    # quick test run: every BT path, 6 robots, codegen + IK check
+python3 -m scripts.robot_tests --quick --list  # what those six robots stand for
+python3 -m scripts.robot_tests --full    # all 32, codegen + IK check, record the outcome
+python3 -m scripts.robot_tests --full --diff  # ... and diff it against the checked-in record
 python3 -m scripts.axis_triple_check       # DH joint-axis geometry vs. numeric FK (exit 1 on mismatch)
 
 python3 -m scripts.tube_map Puma           # solution graph as a subway map -> graphs/Puma_tube.svg
 python3 -m scripts.bt_diagram              # the BT itself, as slides -> IKdocs/IKBT_BT_p1..p3.svg
 
 python3 -m scripts.check_solution_sets Puma                   # is the SYMBOLIC solution set correct? (10 random poses)
-python3 -m scripts.check_solution_sets Puma --poses 20 --gate # ... exit 1 unless EVERY version reproduces EVERY pose
+python3 -m scripts.check_solution_sets Puma --poses 20 --strict # ... exit 1 unless EVERY version reproduces EVERY pose
 python3 -m scripts.numerical_closed_loop_sol_check Puma       # is the GENERATED python IK correct?
 python3 -m scripts.numerical_closed_loop_sol_check Raven-II   # ... same command for a HYBRID robot
 
 python3 -m scripts.cpp_expr_check                             # do the two expression printers agree?
 python3 -m scripts.cpp_closed_loop_check --keep               # is the GENERATED C++ correct, and does it match the python?  (all 3 paths)
-python3 -m scripts.cpp_closed_loop_check --all --compile-only # the compile gate
+python3 -m scripts.cpp_closed_loop_check --all --compile-only # the compile check
 python3 -m scripts.cpp_closed_loop_check --fk Puma            # FK/Jacobian, elementwise vs python
 python3 -m scripts.cpp_closed_loop_check --dls Puma           # pin ikbt_dls.h against numeric_ik
 python3 -m scripts.cpp_closed_loop_check --onevar C-Arm       # same root set as the python search?  (on purpose)
@@ -122,8 +134,9 @@ execution time).
 1. `robot_params(name)` (`ikbtfunctions/ik_robots.py`) returns `[dh, vv, params, pvals, unknowns]` for a named
    robot, read from **`Robot_Models/<name>.json`**. To add a robot, add a file there; there is no python
    to edit (format: the docstring of `ik_robots.py`). **An invalid file stops the run**: `RobotModelError`
-   lists every problem with what to change, and a mistyped name gets the closest names. `ROBOT_LIST` is
-   computed from the files' `"sweep"` field (`full`, `excluded`, `redundant_test`).
+   lists every problem with what to change, and a mistyped name gets the closest names. A file describes the robot only; which tests
+   run it is a **test-robot-set**, a hard-coded list of names (`ROBOT_LIST`, the full set, is in
+   `ik_robots.py`; each set's comment says why those robots).
 2. `kinematics_pickle()` (`ikbtbasics/ik_classes.py`) returns `[M, R, unknowns]` — a `mechanism`, a `Robot`, and
    the (possibly extended) unknown list. **It caches to `fk_eqns/<name>_pickle.p`.** FK computation and the
    sum-of-angles scan are slow, so they are done once. The cache is self-healing: a pickle that will not
@@ -315,7 +328,7 @@ never be written out as `IK_equations<Robot>.py`, which means an unconditional I
 `IK_conditional`, never `IK_equations`: that name means an unconditional inverse kinematics for the
 robot, and these equations hold only where the assumed value is right. `ikin_C_Arm_given(T, th_6)`
 takes the assumed value as an **argument**, not a module constant — it is not a property of the arm,
-it is what the search sweeps — and returns a **complete** joint vector with `th_6` in its own chain
+it is what the search samples — and returns a **complete** joint vector with `th_6` in its own chain
 position, so it can go straight into FK. There is no C++ yet, for the same reason as the hybrid path.
 
 **The search** (`SEARCH_CORE` in `output_onevar_python.py`, emitted verbatim — a generated module
@@ -404,7 +417,7 @@ it up.
 **WRITING `<Robot>.cpp` CLEARS SUPERSEDED NAMES** (`IK_equations*`, `IK_conditional*`,
 `IK_onevar*`, `IK_hybrid_*`) from that robot's directory. Such a file compiles, looks current,
 and will never be refreshed, which makes it the worst kind of leftover.
-`FK_numeric<Robot>.h` is deliberately **not** swept: `fkOnly.py` writes it.
+`FK_numeric<Robot>.h` is deliberately **not** cleared: `fkOnly.py` writes it.
 
 **THE FILE SAYS WHICH PATH PRODUCED IT**, in `SOLUTION_PATH`, which
 `cpp_closed_loop_check.detect_path()` reads. A file that says what it is cannot disagree with
@@ -530,7 +543,7 @@ expose another.
 
 ### The long report: where each solution came from (`--long`, `--longreport`)
 
-Optional (`ik_driver.LONG_REPORT`, default off, so baselines do not move).  Under each
+Optional (`ik_driver.LONG_REPORT`, default off, so the checked-in record does not move).  Under each
 variable in "Solutions in Generic Form" the report prints the equation(s) it was solved
 from and where each came from: **element (row, col) of a matrix equation**, written as its
 split `(0T_i)^-1 T_d (jT_6)^-1 = iT_j` (`meqn_tex()`, from `kin_cl.MEQN_SPLITS`), or

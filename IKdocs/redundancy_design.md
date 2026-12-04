@@ -90,11 +90,11 @@ a few robots, and the result settles whether the seed is ever good enough to ski
 ### 1.2 No current robot changes
 
 **Non-negotiable: none of the 32 robots changes path**, and none changes output except by the
-declared moves listed in the roadmap (`IKBT4_status_and_roadmap.md`); the one this design adds is
+declared record changes listed in the roadmap (`IKBT4_status_and_roadmap.md`); the one this design adds is
 the move to `L_reach` (§5.4). Measured again 2026-11-19, from the DH tables alone (finite-difference Jacobian,
 5 random joint-poses each): **m = n for all 32**, from n = 3 (Wrist, Arm_3, Brad) to n = 6. No robot
 has n > 6, and **none has m < n**, so there is no m < n < 6 arm today. The rank gate therefore sends
-every one of them down today's route. `robot_baseline --full --diff` is how to confirm it.
+every one of them down today's route. `robot_tests --full --diff` is how to confirm it.
 
 Out of scope for 4.0: kr ≥ 3 (§4.3), arm-angle charts (feasibility §8 #2), symbolic null vectors and structured
 J⁺ (#3, #4), p = kr + 1 given joints (§3.4), explicitly merging pieces into components (§2.3),
@@ -517,7 +517,7 @@ Every leaf gets a `test_*` fabricator and a `TestSolverNNN` class, and goes into
 ### 5.4 Changed: `numeric_ik.py`, `dh_analysis.py`, `Cpp_src/ikbt_dls.h`, `ikbt_pose_error.h`
 
 - `L_reach()` replaces both `W_ROT_DEFAULT` and `length_scale()` for the rotation weight
-  (subspace §3). **This moves the onevar and hybrid baselines' error numbers**, though not their
+  (subspace §3). **This moves the onevar and hybrid robots' recorded error numbers**, though not their
   answers. It goes in its own commit with its own `--full --diff`.
 - The metric becomes a weighted 2-norm, and DLS gets a `stationary` stop. The `--dls` pin follows.
 
@@ -543,7 +543,6 @@ hybrid-test alias, `number_unknowns()`, and the hybrid path's derived arms, whic
   "name": "Puma",
   "notes": ["Note: Puma is used for tests so mods to this table",
             "may break ikbtleaves.updateL.TestSolver007", ...],
-  "sweep": "full",
   "dh": [["0",     "0",   "d_1", "th_1"],
          ["-pi/2", "0",   "0",   "th_2"],
          ...],
@@ -562,16 +561,17 @@ hybrid-test alias, `number_unknowns()`, and the hybrid path's derived arms, whic
 - **`notes`** (a list of strings; an optional `source` string too) carries what the Python comments
   carried (provenance, issue numbers, warnings), since JSON has no comments. The converter copied
   each robot's comments there.
-- **`sweep`** is `full`, `excluded` or `redundant_test`, replacing `ROBOT_LIST`,
-  `EXCLUDED_FROM_SWEEP` and the planned `REDUNDANT_TEST_LIST`. `ROBOT_LIST` stays as a name,
-  computed in `ik_robots.py` from the files with `"sweep": "full"`, so `robot_baseline`,
-  `numerical_closed_loop_sol_check` and `axis_triple_check` are unchanged. Its order becomes name
-  order; S0a confirms that `--full --diff` compares the record robot by robot, not line by line.
+- **A file describes the robot only.** Which tests run it is a **test-robot-set**: a list of
+  robot names, hard-coded where it is used, with a comment saying why those robots. A robot can be
+  in several sets or in none. `ROBOT_LIST` (`ik_robots.py`) is the full set, which `robot_tests
+  --full`, `numerical_closed_loop_sol_check` and `axis_triple_check` run; `QUICK_ROBOTS`
+  (`robot_tests.py`) is the quick set, one robot per path through the tree; `REDUNDANT_ROBOTS`
+  (`ik_robots.py`) is the S0b test arms. Issue4 is in none of them (run time; `DEV_NOTES.md`).
 - **`joint_limits`** is an n×2 list or `null`. `mechanism.jlims` is filled from it or deleted.
 - **The loader validates, and an invalid file stops the run.** `robot_params()` prints every
   problem it finds in the file, not only the first, each with the file, the field and what to
   change, before any FK work. It does so by raising one exception type (`RobotModelError`), not
-  by `quit()`: `ikSolver.py` and `fkOnly.py` print it and exit with status 1, and a sweep records
+  by `quit()`: `ikSolver.py` and `fkOnly.py` print it and exit with status 1, and a test run records
   that robot as invalid and goes on to the next. Invalid means the robot cannot be built as
   written:
   - the file is not JSON, or a required field (`dh`, `vv`, `unknowns`, `params`, `pvals`) is
@@ -606,8 +606,8 @@ New test robots (S0b):
   in S6; their ranks and banners from S3a. DH tables and
   values are in the roadmap, stage S0. A Kinova Gen3 can follow (its datasheet is in `IKdocs/`).
 
-Planar4R, Planar5R, RR7, Panda7 and RailPanda8 are added in S0b, marked `"sweep": "redundant_test"`
-until the tree solves them.
+Planar4R, Planar5R, RR7, Panda7 and RailPanda8 are added in S0b as the test-robot-set
+`REDUNDANT_ROBOTS`, and each moves to `ROBOT_LIST` when the tree solves it.
 
 ### 5.7 Changed: `output_latex.py`
 
@@ -646,7 +646,7 @@ gets `--redundant`.
   not enough: today's search finds that one down to 1e-4, so the pole toy needs C-Arm's companion
   atan2 jump. C-Arm completeness is measured with `th_6` on random targets *and* on targets built
   near th_2 = ±π/2, since random ones land there about 6 times in 10,000.
-- **`robot_baseline`:** the gate set gains Planar4R.
+- **`robot_tests`:** the quick test-robot-set (`QUICK_ROBOTS`) gains Planar4R.
 - **`bt_diagram`:** redraw.
 - **Docs:** `TESTING.md`, `USER_MANUAL.tex`, `CPP_API.md`, and the CLAUDE.md architecture section.
 
@@ -660,7 +660,7 @@ owns the numbering. This design is built in:
 | **S0** | S0a: every robot as `Robot_Models/<name>.json`, the validating loader, did-you-mean; S0b: Planar4R, Planar5R, RR7, Panda7, RailPanda8 (§5.6) |
 | **S3a** rank gate | `subspace.py`, `subspace_rank` and the banner, `is_square` / `is_redundant`, `load_kinematics` moved into the tree, `numeric_only` stub (§3, §5.1, §5.3). Until S5 the given slot holds today's `onevar_branch` behind `is_square`, so a redundant arm reaches the `numeric_only` stub and its message |
 | **S3b** null space | `nullspace.py`, validated on the planar arms (§4.4, §5.2) |
-| **S3c** closest | `L_reach`, DLS metric and `stationary`, `closest_<R>`, the real-part seed measurement; **declared baseline move** (§1.1, §4.5, §5.4) |
+| **S3c** closest | `L_reach`, DLS metric and `stationary`, `closest_<R>`, the real-part seed measurement; **declared record change** (§1.1, §4.5, §5.4) |
 | **S4** chart singularities | symbolic special-case branches, `watch_<R>_given`, locate-seed-polish in `SEARCH_CORE` and `ikbt_search.h`, pole toys, C-Arm near-pole measurements (§4.6); reuses S1's catalog, classifier, `watch_<R>` and polish |
 | **S5** redundant solver | `given_rank` / `install_given` with p and role, `IK_conditional` with p arguments, `IK_redundant<R>.py` and its family dict, report sections, closed-loop redundant mode; `numeric_only` filled in; sums of angles of any length (§3.4, §4.3, §5.5, §5.7, §5.8, §5.10) |
 | **S6** more than six joints | kinematics for any n, RR7, Panda7 and RailPanda8 end to end, with the measurements listed in the roadmap (§5.8) |

@@ -1,6 +1,5 @@
 {
   "name": "Raven-II",
-  "sweep": "full",
   "notes": [
     "testing",
     "pvals = {ld_2: -470.0, ld_3: 13.0, al_1 : sp.pi*75/180, al_2: (180-52)*sp.pi/180}",

@@ -25,18 +25,18 @@ id, never by release.
 | **S3** | Foundations, no symbolic work | | 4.0 | `redundancy_design.md` |
 | S3a | … rank gate | `subspace.py`, `subspace_rank` and the banner, `is_square` / `is_redundant`, `load_kinematics` in the tree, `numeric_only` stub | | §3, §5.1 |
 | S3b | … null space | `nullspace.py`: N, guards, merits | | §4.4, §5.2 |
-| S3c | … closest | `L_reach`, DLS `stationary` stop, `closest_<R>`, the real-part seed measurement; **declared baseline move** | | §1.1, §4.5 |
+| S3c | … closest | `L_reach`, DLS `stationary` stop, `closest_<R>`, the real-part seed measurement; **declared record change** | | §1.1, §4.5 |
 | **S4** | Chart singularities | `watch_<R>_given`, locate-seed-polish in the one-variable search, symbolic special-case branches | 4.0 | `redundancy_design.md` §4.6 |
 | **S5** | Redundant solver | the given-variable branch with p free joints, `IK_redundant<R>.py` returning the family dict, `numeric_only` filled in, sums of angles of any length; every redundant arm with n ≤ 6 (Planar4R, Planar5R) solved end to end; kr ≤ 2 | 4.0 | `redundancy_design.md` §3.4, §4.3 |
 | **S6** | More than six joints | kinematics for any number of DH rows n; RR7, Panda7 and RailPanda8 solved end to end | 4.0 | `redundancy_design.md` §5.8 |
 | **S7** | C++ for redundant arms | `ikbt_redundant.h`, `output_cpp_redundant.py`, `--redundant` | 4.0 | `redundancy_design.md` §5.9 |
-| **S8** | Release | docs, the full baseline, tag v4.0 | **v4.0** | |
+| **S8** | Release | docs, a new checked-in record, tag v4.0 | **v4.0** | |
 
 Dependencies: S0b needs S0a; S2 needs S1, which defines the solution dict; S3a and S3b need only the S0 arms;
 S3c is independent; S4 reuses S1's watch values and polish; S5 needs S2 and S3a–S3c; S6 and S7
 need S5.
 
-Every stage ends with `robot_baseline --full --diff` clean, except for these **declared moves**,
+Every stage ends with `robot_tests --full --diff` clean, except for these **declared record changes**,
 each in its own commit with its own diff:
 
 - **S1**: `ikin_<R>` keeps NaN joint-solution-vectors in place, `IK_checked<R>.py` is new for every
@@ -46,8 +46,8 @@ each in its own commit with its own diff:
   answers.
 - **S4**: the one-variable search gains find-then-polish, so it can find more roots, and a robot
   given a symbolic special-case branch gains branches.
-- **S5, S6**: each test arm's `sweep` changes from `redundant_test` to `full` in the stage that
-  solves it (Planar4R and Planar5R in S5; RR7, Panda7 and RailPanda8 in S6), adding entries to the
+- **S5, S6**: each test arm moves from `REDUNDANT_ROBOTS` to `ROBOT_LIST` (the full test-robot-set) in
+  the stage that solves it (Planar4R and Planar5R in S5; RR7, Panda7 and RailPanda8 in S6), adding entries to the
   record without changing the existing ones.
 
 After 4.0: kr ≥ 3 (random sampling of ψ), p = kr + 1 free joints, the arm-angle chart, merging pieces into components, the
@@ -108,15 +108,15 @@ it, with the same signature and return value. A pure refactor: for every robot t
 with a diagnostic that names the file, the field and the fix. Two current robots fail it:
 27W_5p3 (its DH uses `l_3`, which is in neither `params` nor `pvals`; `params` lists an unused
 `l_1` instead) and Sims11 (seven `vv` entries for six DH rows). 27W_5p3 is converted as it is
-and left for a user who needs it to fix; it is in no test and not in the baseline record. Sims11
+and left for a user who needs it to fix; it is in no test and not in the checked-in record. Sims11
 is in both (`dh_analysis` `test_dhF_no_triple_robots`, and `--full`), so S0a fixes it by dropping
 the unread seventh `vv` entry, which changes nothing it produces. A mistyped name prints the
 closest robot names.
 
 **S0b. Redundant test arms.** Written before any feature, so every later stage is tested on them
-from the start, and written as JSON from the start. All are marked `"sweep": "redundant_test"`,
-which keeps them out of the `--full` sweep until the tree can solve them, so `--full` does not
-change.
+from the start, and written as JSON from the start. They form the test-robot-set
+`REDUNDANT_ROBOTS` and stay out of `ROBOT_LIST` until the tree can solve them, so the full test
+run does not change.
 
    - **Planar4R**: four parallel revolute axes, n = 4, **m = 3**, kr = 1. Three values, x, y and the
      rotation about z, define its end-effector-pose. DH, in IKBT's convention
@@ -266,7 +266,7 @@ whether a symbolic null vector is practical, after 4.0). This is the stage that 
 **S7. C++ for redundant arms.** The generic `ikbt_redundant.h` and the generated sections, checked
 against python as the other three paths are.
 
-**S8. Release.** Docs (USER_MANUAL, CPP_API, TESTING, CLAUDE.md), the full baseline, tag v4.0.
+**S8. Release.** Docs (USER_MANUAL, CPP_API, TESTING, CLAUDE.md), a new checked-in record, tag v4.0.
 
 **In parallel with S3–S5:** send `self_motion_coordinates.pdf` to the expert reviewers and close
 its "to check" list (OpenRAVE source, Klein 1995, GeoFIK, Ostermeier). Their answers can still

@@ -839,8 +839,8 @@ def get_variable_index(vars, symb):
             #  RAISE, do not quit().  This runs inside the sum-of-angles scan,
             #  which runs inside kinematics_pickle, which runs inside a BT leaf
             #  -- and quit() there took down the whole process, including a
-            #  32-robot sweep.  check_the_pickle() was de-quit()ed for exactly
-            #  this reason;  robot_baseline still carries a handler for
+            #  full test run.  check_the_pickle() was de-quit()ed for exactly
+            #  this reason;  robot_tests still carries a handler for
             #  'SystemExit -- a quit() somewhere in the error handling'.  A ValueError is
             #  caught by the leaves' own handlers and reported.
             raise ValueError(
@@ -1015,7 +1015,7 @@ class TestSolver030(unittest.TestCase):
 
            It runs inside the sum-of-angles scan, inside kinematics_pickle,
            inside a BT leaf:  quit() there killed the process and took a
-           32-robot sweep with it."""
+           full test run with it."""
         fs = ' get_variable_index FAIL'
         th_1, th_2 = sp.symbols('th_1 th_2')
         good = kc.unknown(th_1)

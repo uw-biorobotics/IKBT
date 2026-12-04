@@ -22,10 +22,10 @@
 #   posture to choose between phases -- the search finds every branch that
 #   reaches T and returns them all, so there is nothing for a caller to commit
 #   to in the middle.  The pieces are exposed anyway (branches_at, errors,
-#   sweep), because a 1-D error curve is worth plotting when a pose comes back
-#   unreachable.
+#   error_curves), because a 1-D error curve is worth plotting when a pose
+#   comes back unreachable.
 #
-#   HOW THE SEARCH WORKS.  See SEARCH_CORE below:  a uniform sweep of the
+#   HOW THE SEARCH WORKS.  See SEARCH_CORE below:  uniform sampling of the
 #   assumed variable, local minima of the pose error bracketed per branch,
 #   each bracket refined by golden section, and a minimum accepted only if it
 #   reaches ZERO.  A reachable pose drives a true root to zero;  a dip that
@@ -263,7 +263,7 @@ def _scan_**IDENT**(T, n_samples, cache):
     return values, curves
 
 
-def sweep_**IDENT**(T, n_samples=N_SAMPLES):
+def error_curves_**IDENT**(T, n_samples=N_SAMPLES):
     """The raw scan at ONE resolution:  (values, curves).
 
        For plotting, and for understanding a pose that comes back unreachable.
@@ -740,7 +740,7 @@ def _sibling(filename, modname):
                   % known, file=f)
             print('#  a DH table, so these bounds are a guess:  the sum of the', file=f)
             print("#  arm's own lengths, which is past anything it can reach.", file=f)
-            print('#  Narrow them to the real travel if you know it -- the sweep', file=f)
+            print('#  Narrow them to the real travel if you know it -- the search', file=f)
             print('#  spends its samples evenly over whatever range it is given.', file=f)
         print('SEARCH_LO      = %r' % float(lo), file=f)
         print('SEARCH_HI      = %r' % float(hi), file=f)
@@ -1024,7 +1024,7 @@ def ikin_**IDENT**_given(T, d_1):
         try:
             found = self.toy_solutions(mod)
             #  it IS a local minimum:  the curve is there to be found
-            values, curves = getattr(mod, 'sweep_' + py_identifier('ToyOneVar'))(
+            values, curves = getattr(mod, 'error_curves_' + py_identifier('ToyOneVar'))(
                 np.eye(4))
             self.assertEqual(len(curves), 3, fs + ' (expected three branches)')
             self.assertGreater(min(curves[2]), 0.49,
@@ -1041,7 +1041,7 @@ def ikin_**IDENT**_given(T, d_1):
     def test_ovgE_roots_at_the_wrap_are_found(self):
         '''t = -pi is a root of sin(3t) and sits at the very edge of the range.
 
-           A sweep that does not wrap leaves it with one neighbour, so it is
+           Sampling that does not wrap leaves it with one neighbour, so it is
            never bracketed and never found.  That is a whole posture missing
            from the answer, silently, so it gets its own test.'''
         fs = ' onevar wrap FAIL'
@@ -1074,7 +1074,7 @@ def ikin_**IDENT**_given(T, d_1):
         d, mod = self.build_toy(ik=self.IK_TOY_PAIR)
         try:
             #  the test set-up really is one dip on the starting grid
-            values, curves = mod.sweep_ToyOneVar(np.eye(4))
+            values, curves = mod.error_curves_ToyOneVar(np.eye(4))
             dips = [i for i in mod._local_minima(curves[0])
                     if curves[0][i] < 1e-3]
             self.assertEqual(len(dips), 1,
@@ -1139,7 +1139,7 @@ def ikin_**IDENT**_given(T, d_1):
         try:
             #  the test set-up really is invisible to the grid:  the sample nearest
             #  the root is a local MAXIMUM, so the scan brackets nothing there
-            values, curves = mod.sweep_ToyOneVar(np.eye(4))
+            values, curves = mod.error_curves_ToyOneVar(np.eye(4))
             near = [i for i in mod._local_minima(curves[0])
                     if abs(values[i] - 0.4995) < 0.05]
             self.assertEqual(near, [],

@@ -1,6 +1,5 @@
 {
   "name": "KinovaLite",
-  "sweep": "full",
   "notes": [
     "Compare KawasakiRS007L  (does solve)",
     "dh = sp.Matrix([",

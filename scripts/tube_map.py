@@ -154,10 +154,10 @@ def station_order(cols, rows):
 
        Starting order is first appearance down the rows, which is the order the
        version names were generated in and is already sensible.  It is then
-       improved by BARYCENTRE SWEEPS:  a station moves to the average height of
+       improved by BARYCENTRE PASSES:  a station moves to the average height of
        the stations its lines call at in the neighbouring column, which is the
        standard layered-graph heuristic and is what stops the map from being a
-       ball of wool.  Sweeps that make it worse are thrown away -- the count of
+       ball of wool.  Passes that make it worse are thrown away -- the count of
        crossings is cheap to measure, so there is no need to trust the
        heuristic.'''
 
@@ -170,10 +170,10 @@ def station_order(cols, rows):
         order.append(seen)
 
     best, best_x = [list(o) for o in order], _crossings(order, rows)
-    for sweep in range(6):
-        cseq = range(1, len(cols)) if sweep % 2 == 0 else \
+    for pass_no in range(6):
+        cseq = range(1, len(cols)) if pass_no % 2 == 0 else \
                range(len(cols) - 2, -1, -1)
-        nbr = -1 if sweep % 2 == 0 else 1
+        nbr = -1 if pass_no % 2 == 0 else 1
         for c in cseq:
             idx = {s: i for i, s in enumerate(order[c + nbr])}
             bary, hits = {}, {}

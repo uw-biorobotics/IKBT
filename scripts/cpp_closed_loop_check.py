@@ -7,7 +7,7 @@
 #       python3 -m scripts.cpp_closed_loop_check --keep         # don't re-solve
 #       python3 -m scripts.cpp_closed_loop_check --all --keep   # every robot
 #       python3 -m scripts.cpp_closed_loop_check --compile-only --all
-#       python3 -m scripts.cpp_closed_loop_check --gate         # exit 1 on a regression
+#       python3 -m scripts.cpp_closed_loop_check --strict       # exit 1 on a regression
 #
 #   The C++ twin of numerical_closed_loop_sol_check.py.  Like that one it
 #   covers ALL THREE PATHS FROM ONE COMMAND -- detect_path() reads which
@@ -45,7 +45,7 @@
 #   Skips cleanly with no g++, the way write_latex_fitted() degrades with no
 #   pdflatex.
 #
-#   EVERYTHING FLUSHES.  A sweep over 32 robots is minutes of solving, and
+#   EVERYTHING FLUSHES.  A run over 32 robots is minutes of solving, and
 #   python buffers stdout when it is not a tty -- under `> log` the first run
 #   of this script wrote a 0-byte file for its whole life and then everything
 #   at once.  Same lesson, same fix, as ikbtbasics/numeric_ik.py's _say().
@@ -145,7 +145,7 @@ def classify(stderr):
 
 
 #  Which entry point returns the list of joint-poses, on each path.  The DRIVER below
-#  calls exactly one function and prints what it returns, so the compile gate
+#  calls exactly one function and prints what it returns, so the compile check
 #  has to ask each robot for the one it HAS.
 _COMPILE_CALL = {
     'symbolic': 'ikin(T)',
@@ -839,7 +839,7 @@ def main():
     ap.add_argument('--all', action='store_true', help='every robot in ROBOT_LIST (the default)')
     ap.add_argument('--keep', action='store_true', help='do not re-solve')
     ap.add_argument('--compile-only', action='store_true',
-                    help='the compile gate:  build, do not run')
+                    help='the compile check:  build, do not run')
     ap.add_argument('--fk', action='store_true',
                     help='check the FK/Jacobian generator element by element')
     ap.add_argument('--dls', action='store_true',
@@ -848,7 +848,7 @@ def main():
                     help='one-variable path:  same root set as the python?')
     ap.add_argument('--hybrid', action='store_true',
                     help='hybrid path:  same refined postures as the python?')
-    ap.add_argument('--gate', action='store_true',
+    ap.add_argument('--strict', action='store_true',
                     help='exit 1 on any unexpected result')
     ap.add_argument('-v', '--verbose', action='store_true')
     args = ap.parse_args()
@@ -898,7 +898,7 @@ def main():
                 print('   ', x)
         else:
             print('\nno problems')
-        return 1 if (bad and args.gate) else 0
+        return 1 if (bad and args.strict) else 0
 
     if args.dls:
         print('%-18s %-12s %-12s %-10s %s'
@@ -929,7 +929,7 @@ def main():
                 print('   ', x)
         else:
             print('\nno problems')
-        return 1 if (bad and args.gate) else 0
+        return 1 if (bad and args.strict) else 0
 
     if args.fk:
         #  Generates its own artifacts into a temp dir, so it never needs a
@@ -959,7 +959,7 @@ def main():
                 print('   ', x)
         else:
             print('\nno problems')
-        return 1 if (bad and args.gate) else 0
+        return 1 if (bad and args.strict) else 0
 
     if not args.keep:
         for n in names:
@@ -1062,7 +1062,7 @@ def main():
     else:
         print('\nno problems')
 
-    return 1 if (failures and args.gate) else 0
+    return 1 if (failures and args.strict) else 0
 
 
 if __name__ == '__main__':

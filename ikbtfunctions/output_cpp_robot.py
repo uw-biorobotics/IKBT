@@ -98,7 +98,7 @@ def _assemble(name, dirname, what, headers, sections, main_text, solved_by,
             continue
         body.write(part.getvalue())
 
-    _sweep_superseded(dirname)
+    _clear_superseded(dirname)
 
     filename = '%s.cpp' % name
     path = os.path.join(dirname, filename)
@@ -142,7 +142,7 @@ SUPERSEDED = ('IK_equations*.cpp', 'IK_conditional*.cpp', 'IK_onevar*.cpp',
               'IK_hybrid_*.cpp')
 
 
-def _sweep_superseded(dirname):
+def _clear_superseded(dirname):
     """Delete any superseded generated files from this robot's directory."""
 
     for pattern in SUPERSEDED:

@@ -72,7 +72,6 @@ To add your robot,
   \item \code{"vv"} has one entry per DH row: {\tt 1} for a rotary joint and {\tt 0} for a prismatic one.
   \item List the joint variables in \code{"unknowns"} (chain order) and the constant symbols in
   \code{"params"}, and give every parameter a numeric value in \code{"pvals"}.
-  \item \code{"sweep": "full"} puts it in the test sweep; \code{"excluded"} keeps it out.
 \end{enumerate}
 
 If the file has a mistake, IKBT stops before any work and lists every problem with what to change.
@@ -273,7 +272,7 @@ for s in ov.solve_C_Arm(T):
 \item \code{ikin_<R>_given(T, value)}, in \file{IK_conditional<R>.py}, is the
   closed form at one assumed value.  It is exact \textbf{only} at a correct
   value, so do not use it directly to command the arm;  it is exposed for
-  plotting and diagnosis (\code{sweep_<R>(T)} gives the raw error curves).
+  plotting and diagnosis (\code{error_curves_<R>(T)} gives the raw error curves).
 \item Running \file{IK_onevar<R>.py} as a script picks a \textbf{random}
   end-effector-pose and prints the random seed;  pass it back
   (\code{python3 CodeGen/Python/IK_onevarC-Arm.py 12345}) to repeat that case.
@@ -501,7 +500,7 @@ hybrid:  \code{converged} false / large error
 one-variable:  \code{n_samples == MAX_SAMPLES}
   & the search has not settled;  raise \code{max_samples}. \\\hline
 one-variable:  \code{[]} for an end-effector-pose you believe reachable
-  & raise \code{n_samples}/\code{max_samples}, and plot \code{sweep_<R>(T)} to
+  & raise \code{n_samples}/\code{max_samples}, and plot \code{error_curves_<R>(T)} to
     see the error curves. \\\hline
 a solve takes very long
   & normal for hard arms (minutes).  \code{python3 ikSolver.py <R> --perf}

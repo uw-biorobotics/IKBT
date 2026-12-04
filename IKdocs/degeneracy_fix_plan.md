@@ -364,7 +364,7 @@ since on an arm with m < n the plain number is infinite everywhere.
 - **Callers inside IKBT** that iterate over `ikin_<R>` skip NaN joint-solution-vectors: `check_solution_sets`,
   `numerical_closed_loop_sol_check`, `cpp_closed_loop_check`.
 - **Files Produced.** `output_latex.generated_files_section()` and
-  `robot_baseline.artifacts_owed()` both gain `IK_checked<R>.py`, together.
+  `robot_tests.artifacts_owed()` both gain `IK_checked<R>.py`, together.
 
 ### 3.8 Out of scope for v3.0.1, and why
 
@@ -399,7 +399,7 @@ report and the wrapper that say how far to trust them.
   repairs it.
 - **The report section**: every listed condition has a zero, and its class agrees with cond(J) at
   a second zero found from another start.
-- **`robot_baseline --gate`** runs the degenerate-target option on its six robots. **`--full --diff`**:
+- **`robot_tests --quick`** runs the degenerate-target option on its six robots. **`--full --diff`**:
   `IK_equations` changes only by keeping NaN joint-solution-vectors, `IK_checked` is new for all 32 robots. The
   recorded outcomes must not change except in the degenerate columns and wherever a count of
   returned joint-solution-vectors was recorded.

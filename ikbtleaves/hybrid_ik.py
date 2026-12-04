@@ -254,7 +254,7 @@ class install_simplified(b3.Action):
        TBD: rename "hybrid_source"  ?? to hybrid_simplified_arm ?? or hybrid_report??  unclear
 
        `hybrid_source` is left on the blackboard for report_gen and for
-       scripts/robot_baseline.py:  a solve of a derived arm must not be recorded,
+       scripts/robot_tests.py:  a solve of a derived arm must not be recorded,
        or reported, as though it solved the real one."""
 
     def __init__(self):

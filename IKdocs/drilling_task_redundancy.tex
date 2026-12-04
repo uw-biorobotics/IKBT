@@ -44,7 +44,7 @@ by one.  This note works through that case with the joint-chart method of the co
 note~\cite{smc}.  When the drill is colinear with the last joint axis, the self-motion is trivial:
 every solution of the ordinary 6-DOF inverse kinematics (IK) extends to a circle on which only the
 last joint moves.  When the drill is angled or offset, rolling the target reconfigures the whole
-arm, and the case is structurally the same as a 7-DOF arm sweeping its elbow (arm) angle.  Both
+arm, and the case is structurally the same as a 7-DOF arm traversing its self-motion by its elbow (arm) angle.  Both
 cases fit the framework as $n = 6$, $m = 5$, provided the task declares which dimension it gives
 up and the unknown roll is carried as an extra unknown.  Choosing that roll as the free variable
 then reuses the arm's existing closed-form IK as a chart, with no new symbolic solve.
@@ -97,7 +97,7 @@ the complete solution set of the drilling task is
   \label{eq:circles}
 \end{equation}
 one circle per branch.  Today's 6-DOF solve gives one slice of each circle, the one at the roll
-that $T_0$ happened to fix.  Sweeping the roll only adds a constant to $\theta_6$; joints 1--5 do
+that $T_0$ happened to fix.  Traversing the self-motion (the roll) only adds a constant to $\theta_6$; joints 1--5 do
 not move.
 
 In the language of~\cite{smc}:
@@ -126,7 +126,7 @@ bounded windows even with no joint limits.
 
 Suppose a window of, say, $30^\circ$ is reachable everywhere, and the roll is varied sinusoidally
 within it.  The tip stays on the hole, the drill keeps its direction, and the whole arm moves.
-This is the same structure as a 7-DOF arm sweeping its arm angle (Table~\ref{tab:analogy}): a
+This is the same structure as a 7-DOF arm traversing its self-motion by its arm angle (Table~\ref{tab:analogy}): a
 one-dimensional self-motion, labelled by a geometric coordinate rather than by a joint angle, with
 feasible intervals of that coordinate.
 

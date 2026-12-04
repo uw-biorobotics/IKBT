@@ -1,6 +1,5 @@
 {
   "name": "Arm_3",
-  "sweep": "full",
   "notes": [
     "two link planar test (Issue #12)"
   ],

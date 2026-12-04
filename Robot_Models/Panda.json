@@ -1,6 +1,5 @@
 {
   "name": "Panda",
-  "sweep": "full",
   "notes": [
     "issue #46 by aabouman, 2022",
     "This one requires sum-of-angles."

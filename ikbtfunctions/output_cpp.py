@@ -235,7 +235,7 @@ def output_cpp_code(Robot, solution_groups, f, known=None, owner=None):
     #
     #   Package the solutions.
     #
-    #   A (void) sweep first.  A sum-of-angles intermediate can be computed
+    #   A (void) pass first.  A sum-of-angles intermediate can be computed
     #   and then read by nothing -- th_34 on Axtman13, th_34 and th_45 on
     #   JennyGuoSp24 -- which g++ reports as -Wunused-but-set-variable.
     #   Python makes the same dead assignment and says nothing.  Emitting

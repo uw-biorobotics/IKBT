@@ -1,6 +1,5 @@
 {
   "name": "Puma",
-  "sweep": "full",
   "notes": [
     "Note: Puma is used for tests so mods to this table",
     "may break ikbtleaves.updateL.TestSolver007",

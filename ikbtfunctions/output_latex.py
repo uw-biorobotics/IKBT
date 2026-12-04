@@ -755,7 +755,7 @@ def generated_files_section(orig_name, solved_name, hybrid=None, onevar=None):
 
        PREDICTED, NOT LISTED FROM DISK.  The report is written before any
        code (ik_driver.emit_*_outputs), so the list follows the same rule
-       scripts/robot_baseline.artifacts_owed() checks after the fact:  the
+       scripts/robot_tests.artifacts_owed() checks after the fact:  the
        path decides the files, not what an earlier run left lying around.
        Change one and change the other.
 

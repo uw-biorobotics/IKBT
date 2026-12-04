@@ -39,9 +39,9 @@ There are six questions worth asking of a change, and one command for each.
 |---|---|---|---|
 | 1 | Do the classes and solver leaves still work? | `python3 -m tests.leavestest` | ~45 s |
 | 2 | Is the tree still well-formed? | `python3 -m tests.bt_assembly_test` | ~5 s |
-| 3 | Did any path through the tree stop delivering? | `python3 -m scripts.robot_baseline --gate` | ~5 min |
-| 4 | Did anything move, anywhere, on any robot? | `python3 -m scripts.robot_baseline --full --diff` | hours |
-| 5 | Does the generated C++ still say what the generated Python says? | `python3 -m scripts.cpp_closed_loop_check --gate --keep` | ~2 min |
+| 3 | Did any path through the tree stop delivering? | `python3 -m scripts.robot_tests --quick` | ~5 min |
+| 4 | Did anything move, anywhere, on any robot? | `python3 -m scripts.robot_tests --full --diff` | hours |
+| 5 | Does the generated C++ still say what the generated Python says? | `python3 -m scripts.cpp_closed_loop_check --strict --keep` | ~2 min |
 | 6 | Does the hybrid method give the *right* answers, not just ones that reach the end-effector-pose? | `python3 -m scripts.hybrid_test` | ~3 min |
 
 Run 1–3 after any edit. Run 4 before a commit that touches the tree, a solver
@@ -93,37 +93,40 @@ no `Inverter`.
 
 The tree is the same for every robot, so this needs no robot and takes seconds.
 
-## 3–4. The sweep — `scripts/robot_baseline.py`
+## 3–4. Test runs — `scripts/robot_tests.py`
 
-**One program answers all three end-to-end questions.** It forks one child per
+**One program answers all three end-to-end questions**, over a **test-robot-set**
+(a hard-coded list of robot names): `--full` runs `ROBOT_LIST` (`ik_robots.py`), `--quick` runs
+the six `QUICK_ROBOTS`, one per path through the tree. A robot can be in several sets or in none;
+each set's comment says why those robots. It forks one child per
 robot (`PYTHONHASHSEED=0`), solves, and hands the result back as fenced JSON.
 
 1. **What solves** — status, solved count, per-variable method, version count,
    whether the hybrid branch took over.
 2. **What crashed** — a child that dies, calls `quit()`, or hangs comes back as
-   a `crash` or `timeout` row with its traceback, and the sweep carries on.
+   a `crash` or `timeout` row with its traceback, and the test run carries on.
 3. **Is the generated code correct** — with `--closed-loop`, every robot that
    produced artifacts is round-tripped through the code IKBT just wrote.
 
 ```bash
-python3 -m scripts.robot_baseline --gate            # 6 robots, one per tree path
-python3 -m scripts.robot_baseline --full            # all 32, codegen + IK check
-python3 -m scripts.robot_baseline --full --diff     # ... and compare to the record
-python3 -m scripts.robot_baseline --robots Puma Wrist --codegen --closed-loop
-python3 -m scripts.robot_baseline --gate --list     # what the six robots stand for
+python3 -m scripts.robot_tests --quick            # 6 robots, one per tree path
+python3 -m scripts.robot_tests --full            # all 32, codegen + IK check
+python3 -m scripts.robot_tests --full --diff     # ... and compare to the record
+python3 -m scripts.robot_tests --robots Puma Wrist --codegen --closed-loop
+python3 -m scripts.robot_tests --quick --list     # what the six robots stand for
 ```
 
-`--gate` is the fast one: the six robots that cover the distinct **paths**
+`--quick` is the fast one: the six robots that cover the distinct **paths**
 through the tree (symbolic 6-DOF, symbolic 5-DOF/prismatic, three one-variable
 solves, hybrid-complete). It saves nothing and asserts everything.
 
-**Most of the sweep asserts nothing.** "Does not solve" is a legitimate entry —
+**Most of a test run asserts nothing.** "Does not solve" is a legitimate entry —
 most of `ROBOT_LIST` does not solve completely. Three things are asserted, all
 *rules* applied to every robot alike; there is no per-robot table of accepted
 results:
 
 - **the artifacts a finished solve owes** (`artifacts_owed()` in
-  `robot_baseline.py`);
+  `robot_tests.py`);
 - **no variable depends on itself** -- an `edge X X` line in a freshly written
   `graphs/<robot>_graph.txt` (`self_edges()`). A solution containing its own
   unknown is not a solution, and the report's TikZ figure leaves such an edge
@@ -147,8 +150,8 @@ changed-solutions, most alarming first.
 **`methods` is recorded but deliberately NOT compared.** Which of two
 equally-good solvers wins moves with almost any change to the tree and has
 repeatedly moved without breaking anything, so `changed-method` was the diff's
-most frequent verdict and its least informative. A gate whose usual answer is
-known-benign is a gate you learn to ignore. What a leaf change must not do is
+most frequent verdict and its least informative. A check whose usual answer is
+known-benign is a check you learn to ignore. What a leaf change must not do is
 change the *answer* — that is what `n_solutions`, the artifact lists and the
 closed-loop counts are for. Wall time is not compared either.
 
@@ -172,12 +175,12 @@ hand-checked, and a failure is the solver's, never the target's.
 
 ```bash
 python3 -m scripts.check_solution_sets Puma              # one robot, 10 random joint-poses
-python3 -m scripts.check_solution_sets Puma Stanford --poses 20 --gate
+python3 -m scripts.check_solution_sets Puma Stanford --poses 20 --strict
 python3 -m scripts.numerical_closed_loop_sol_check Puma
 python3 -m scripts.numerical_closed_loop_sol_check --keep     # don't re-solve
 ```
 
-The second one is what the sweep calls (with `resolve=False`, so nothing is
+The second one is what a test run calls (with `resolve=False`, so nothing is
 solved twice). It covers **all three paths from one command**: `detect_path()`
 reads which generated files are on disk, so you need a robot name and nothing
 else. The hybrid check is
@@ -204,17 +207,17 @@ scores as acceptable floors, and was removed on 2026-10-15 because a table of
 accepted partial scores is a table of hidden flaws. With no robots named, the
 checker runs all of `ROBOT_LIST`. A robot with generated IK that raises or
 returns nothing FAILS; a robot with no generated IK is listed as not solved.
-`robot_baseline` applies exactly the same rules, and so does the C++ checker.
+`robot_tests` applies exactly the same rules, and so does the C++ checker.
 A change in a robot's branch count still shows up, as `changed-solutions` in
-`robot_baseline --diff`.
+`robot_tests --diff`.
 
 Keep the first one for **diagnosis**: when the generated code is wrong, it tells
 you whether the fault is in the closed form or in the code generator.
 
 **It takes a robot name and holds no expectation table.** The closed loop is its
 own oracle — `T` came from `FK`, so a version that does not reproduce it is
-wrong and no stored count is needed to say so — and the sweep role belongs to
-`robot_baseline`, which calls the *second* script. It solves the robot **once**
+wrong and no stored count is needed to say so — and running many robots belongs to
+`robot_tests`, which calls the *second* script. It solves the robot **once**
 and then evaluates the version matrix at several random joint-poses, because the
 solve is independent of the end-effector-pose and is the only expensive step.
 
@@ -256,7 +259,7 @@ several questions:
 
 ```bash
 python3 -m scripts.cpp_closed_loop_check --keep          # ALL THREE PATHS, one command
-python3 -m scripts.cpp_closed_loop_check --all --compile-only   # the compile gate
+python3 -m scripts.cpp_closed_loop_check --all --compile-only   # the compile check
 python3 -m scripts.cpp_closed_loop_check --fk  Puma      # FK/Jacobian, elementwise
 python3 -m scripts.cpp_closed_loop_check --dls Puma      # ikbt_dls.h vs numeric_ik
 python3 -m scripts.cpp_closed_loop_check --onevar C-Arm  # that check on purpose
@@ -314,7 +317,7 @@ zero, so every Pieper triple survives and the derived arm still solves.
 
 It runs under a **test alias**, `Puma_HT` (`ik_robots.HYBRID_TEST_SUFFIX`):
 Puma's DH table under another name, so the test's report, code and FK pickle
-never overwrite the real Puma's. Aliases are not in `ROBOT_LIST`, so no sweep
+never overwrite the real Puma's. Aliases are not in `ROBOT_LIST`, so no test run
 picks them up.
 
 ### End-effector-poses, joint-poses and seeds
@@ -369,7 +372,7 @@ Puma's 32 missing joint-poses are exactly the 8 at each of the 4 seedless end-ef
 
 ## What a finished solve owes — `artifacts_owed()`
 
-`robot_baseline.py` holds the rule for which files a finished solve owes, by
+`robot_tests.py` holds the rule for which files a finished solve owes, by
 path. It is a rule, not a per-robot table:
 
 | path | under the true name | under the derived name |
@@ -401,8 +404,8 @@ python3 -m ikbtfunctions.ik_robots        # validate every Robot_Models/*.json
 ```
 
 **Robot models.** Every robot is a file, `Robot_Models/<name>.json`, and `robot_params()` refuses an
-invalid one with `RobotModelError` (every problem, each with what to change). In a sweep such a robot
-comes back as a `crash` row with that message, and the sweep goes on: today `27W_5p3`, whose DH uses
+invalid one with `RobotModelError` (every problem, each with what to change). In a test run such a robot
+comes back as a `crash` row with that message, and the run goes on: today `27W_5p3`, whose DH uses
 `l_3` without declaring it, left as it is on purpose. The loader's own unit test is `TestSolver034`
 (`ik_robots.py`), in `leavestest`: every rule, did-you-mean, and padding, on fabricated files.
 
@@ -462,7 +465,7 @@ flag, and `disable_sympy_meter()` puts sympy back as it was.
 python3 ikSolver.py <RobotName> --long        # --longreport is the same flag
 ```
 
-Not part of the sweep (which writes the default report, so its record does not
+Not part of a test run (which writes the default report, so its record does not
 move). What to look for: the log must contain no `long report: no origin
 recorded` / `no source equation recorded` line — each one is a solved variable
 whose derivation the report cannot show — and the `.tex` must compile. Unit
@@ -474,9 +477,9 @@ LaTeX, on Puma).
 
 | path | what | keep? |
 |---|---|---|
-| `tests/baselines/robot_baseline.json` | the record `--diff` compares against | **checked in** |
-| `tests/baselines/robot_baseline.txt` | the same, laid out for a person | **checked in** |
-| `logs/baseline/<robot>.log` | one child's full stdout | generated |
+| `tests/records/full_run.json` | the record `--diff` compares against | **checked in** |
+| `tests/records/full_run.txt` | the same, laid out for a person | **checked in** |
+| `logs/robot_tests/<robot>.log` | one child's full stdout | generated |
 | `LaTex/ik_solution_<robot>.tex` | the report | generated |
 | `LaTex_src/IK_preamble.tex` | inlined into every report | **checked in** |
 | `CodeGen/Python/IK_equations<robot>.py` | closed-form IK | generated |
@@ -504,20 +507,20 @@ will not load, or whose DH table no longer matches, is silently recomputed.
   or the caller does — never both.
 - **A record captured with codegen on cannot be diffed against one captured
   with it off** — `n_solutions` and the artifact lists do not mean the same
-  thing. The sweep refuses rather than producing a nonsense diff.
-- **`RECORD_VERSION` mismatches are rejected loudly.** Recapture the baseline
+  thing. `robot_tests` refuses rather than producing a nonsense diff.
+- **`RECORD_VERSION` mismatches are rejected loudly.** Recapture the record
   rather than diffing across versions.
-- **`Issue4` is in `EXCLUDED_FROM_SWEEP`** — for wall time, not for solving. It
+- **`Issue4` is in no test-robot-set** — for wall time, not for solving. It
   is still runnable by name.
 
-## Do not pipe the sweep
+## Do not pipe a test run
 
 ```bash
-python3 -m scripts.robot_baseline --full            # good
-python3 -m scripts.robot_baseline --full | tee x.log # BAD: exit status is tee's
+python3 -m scripts.robot_tests --full            # good
+python3 -m scripts.robot_tests --full | tee x.log # BAD: exit status is tee's
 ```
 
-The sweep signals failure through its **exit status**, and a pipeline reports the status of its last
-command. Piping to `tee` therefore turns a failing gate into a silent success — measured on
-2026-09-05, when a sweep that correctly exited 1 on `Parkman13` was reported as exit 0. Redirect
-instead (`> sweep.log 2>&1`), or `set -o pipefail` first.
+A test run signals failure through its **exit status**, and a pipeline reports the status of its last
+command. Piping to `tee` therefore turns a failing check into a silent success — measured on
+2026-09-05, when a test run that correctly exited 1 on `Parkman13` was reported as exit 0. Redirect
+instead (`> full.log 2>&1`), or `set -o pipefail` first.
