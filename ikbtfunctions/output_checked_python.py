@@ -472,20 +472,29 @@ def solve_**IDENT**(T, repair=False):
 '''
 
 
-def write_checked_module(Robot, dirname=DIR_NAME):
-    '''Write CodeGen/Python/IK_checked<Robot>.py.  Needs the robot's
-       FK_numeric<Robot>.py beside it, which it imports.  Returns the path.'''
+def guarded_closed_form(Robot):
+    '''Everything both languages' checked modes are written from, computed
+       once so the python and the C++ cannot disagree about it:  the arm's
+       constants, the guarded copy of the closed form, the watch catalog,
+       and which versions and watch values each branch uses.
+
+       Returns a dict:
+           name, ident, ndof, jnames, revolute, pvals, length, w_rot
+           cat           the WatchCatalog;  cat.entries is the watch table
+           body          [(variable, [(lhs, guarded rhs), ...]), ...]  in
+                         solve order, with the same emission test as
+                         output_python.output_python_code
+           slot_rows     B lists of version names, JOINT_NAMES order
+           slot_watches  B sorted lists of watch indices
+       Raises ValueError if a joint was not solved.'''
 
     M = Robot.Mech
     name = Robot.name.replace('test: ', '')
-    ident = py_identifier(name)
     ndof = M.ndof
-    jsyms = nik.joint_symbols(M, ndof)
-    jnames = [str(s) for s in jsyms]
+    jnames = [str(s) for s in nik.joint_symbols(M, ndof)]
     revolute = [bool(M.vv[i] == 1) for i in range(ndof)]
     pvals = {str(k): float(v) for k, v in nik.pvals_numeric(M).items()}
     length = float(da.length_scale(M.DH, M.pvals, M.vv, ndof))
-    w_rot = nik.w_rot_for(M, ndof)
     prismatic = {j for j, r in zip(jnames, revolute) if not r}
     cat = WatchCatalog(pvals, length, prismatic)
 
@@ -494,11 +503,9 @@ def write_checked_module(Robot, dirname=DIR_NAME):
     if missing:
         raise ValueError(f'joints {missing} were not solved')
 
-    #  The guarded copy of the closed form:  the same versions, in the same
-    #  order, with the same emission test as output_python.output_python_code.
     body, vwatch = [], {}
     for node in Robot.solution_nodes:
-        body.append(f'    #  {node.symbol}')
+        eqs = []
         col = node.unknown.solveorder - 1
         seen = set()
         for row in range(Robot.nversions):
@@ -514,14 +521,37 @@ def write_checked_module(Robot, dirname=DIR_NAME):
                 continue
             g, ks = cat.rewrite(rhs, str(node.symbol))
             vwatch[lhs] = ks
-            body.append(f'    {lhs} = {g}')
+            eqs.append((lhs, g))
+        body.append((str(node.symbol), eqs))
 
-    rows = Robot.solListMatrix
-    slot_rows, slot_watches = [], []
-    for row in rows:
-        slot_rows.append('[' + ', '.join(row[order.index(j)] for j in jnames) + ']')
-        ks = sorted({k for v in row for k in vwatch.get(v, [])})
-        slot_watches.append(ks)
+    slot_rows = [[row[order.index(j)] for j in jnames]
+                 for row in Robot.solListMatrix]
+    #  From the WHOLE row, sum-of-angle versions (Puma's th_23) included:
+    #  a joint computed from one inherits its watch values.
+    slot_watches = [sorted({k for v in row for k in vwatch.get(v, [])})
+                    for row in Robot.solListMatrix]
+    return {'name': name, 'ident': py_identifier(name), 'ndof': ndof,
+            'jnames': jnames, 'revolute': revolute, 'pvals': pvals,
+            'length': length, 'w_rot': nik.w_rot_for(M, ndof), 'cat': cat,
+            'body': body, 'slot_rows': slot_rows,
+            'slot_watches': slot_watches}
+
+
+def write_checked_module(Robot, dirname=DIR_NAME):
+    '''Write CodeGen/Python/IK_checked<Robot>.py.  Needs the robot's
+       FK_numeric<Robot>.py beside it, which it imports.  Returns the path.'''
+
+    G = guarded_closed_form(Robot)
+    name, ident, ndof = G['name'], G['ident'], G['ndof']
+    jnames, revolute, pvals = G['jnames'], G['revolute'], G['pvals']
+    length, w_rot, cat = G['length'], G['w_rot'], G['cat']
+    slot_watches = G['slot_watches']
+    rows = G['slot_rows']
+    slot_rows = ['[' + ', '.join(r) + ']' for r in rows]
+    body = []
+    for var, eqs in G['body']:
+        body.append(f'    #  {var}')
+        body += [f'    {lhs} = {g}' for lhs, g in eqs]
 
     decl = '\n'.join(f'{p} = {pvals[p]!r}' for p in sorted(pvals))
 

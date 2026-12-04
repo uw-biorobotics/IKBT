@@ -30,6 +30,7 @@ import re
 
 import numpy as np
 
+from ikbtfunctions.output_cpp_common import cpp_identifier
 from ikbtfunctions.output_python import py_identifier
 from ikbtfunctions.solution_keys import SOLUTION_KEYS
 
@@ -170,6 +171,7 @@ def _tt(s):
 def calling_section(name, B):
     '''*Calling the IK: what it returns* (degeneracy_fix_plan.md §3.2).'''
     ident = _tt(py_identifier(name))
+    cid = _tt(cpp_identifier(name))
     nm = _tt(name)
     L = [r'\section{Calling the IK: what it returns}', '',
          r'Three IK modes, each a function of the target end-effector-pose $T$'
@@ -191,11 +193,18 @@ def calling_section(name, B):
          r' by one polished by damped least squares on this arm, which passes the'
          r' forward kinematics check.',
          r'\end{description}', '',
-         r'Each dictionary has these keys:', '',
+         r'The C++ in \texttt{CodeGen/Cpp/' + nm + r'CppCode/' + nm + r'.cpp}'
+         r' has the same three modes in \texttt{namespace ikbt::' + cid + r'}:'
+         r' \texttt{ikin(T)} returns the same ' + str(B) + r' rows as'
+         r' \texttt{std::vector<Eigen::VectorXd>}, NaN rows in place, and'
+         r' \texttt{solve(T)} and \texttt{solve(T, true)} return'
+         r' \texttt{std::vector<ikbt::IKSolution>}, one member for each key'
+         r' below, of the same name.', '',
+         r'Each dictionary has these keys (python type; C++ member type):', '',
          r'\begin{description}']
-    for k, typ, meaning in SOLUTION_KEYS:
-        L.append(r'\item[\texttt{' + _tt(k) + r'}] (' + _tt(typ) + r') '
-                 + _tt(meaning))
+    for k, typ, cpp, meaning in SOLUTION_KEYS:
+        L.append(r'\item[\texttt{' + _tt(k) + r'}] (' + _tt(typ)
+                 + r'; \texttt{' + _tt(cpp) + r'}) ' + _tt(meaning))
     L.append(r'\end{description}')
     return L
 

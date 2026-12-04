@@ -39,6 +39,7 @@
 
 #include <cmath>
 #include <limits>
+#include <string>
 #include <vector>
 
 //  WHICH EIGEN.  One program must never hold two:  the module guards
@@ -142,6 +143,37 @@ inline Eigen::MatrixXd jacobian_base(const Eigen::Matrix4d &T, const Eigen::Matr
     J.bottomRows<3>() = R * J66.bottomRows<3>();
     return J;
 }
+
+
+//  One degenerate condition that is near, at one target
+//  (IKdocs/degeneracy_fix_plan.md §3.2):  which variable's formula, which
+//  form ("denominator", "atan2", "acos", "asin", "sqrt"), the condition
+//  written out, and the watch value here.
+struct Watch {
+    std::string variable;
+    std::string form;
+    std::string condition;
+    double value = std::numeric_limits<double>::quiet_NaN();
+};
+
+
+//  What every IK entry point returns, one per joint-solution-vector:  the
+//  python dict of ikbtfunctions/solution_keys.py, key for member, the same
+//  names.  solve() fills every member;  a member a path does not fill
+//  holds its unset value (NaN, -1, empty).
+struct IKSolution {
+    Eigen::VectorXd q;                       // JOINT_NAMES order;  NaN where undefined
+    int branch = -1;                         // slot = row of the closed form, 0 .. B-1
+    bool exists = true;                      // false:  no such branch at T, q all NaN
+    std::vector<std::string> undefined;      // joints NaN because a formula is undefined
+    std::string source = "symbolic";         // "symbolic" or "repaired"
+    std::vector<IKSolution> alternates;      // repaired mode:  more valid vectors from this branch
+    double fk_error = std::numeric_limits<double>::quiet_NaN();   // ||dp|| + W_ROT*theta
+    double cond_J = std::numeric_limits<double>::quiet_NaN();     // cond(J), rotation rows scaled
+    bool degenerate = false;                 // a watch value of this branch is below WATCH_TOL
+    std::vector<Watch> watch;                // the degenerate conditions that are near
+    std::vector<std::string> warnings;       // empty when clean;  one plain line per problem
+};
 
 }   // namespace ikbt
 
