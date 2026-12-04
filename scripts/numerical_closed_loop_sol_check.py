@@ -8,6 +8,8 @@
 #       python3 -m scripts.numerical_closed_loop_sol_check                 # default robots
 #       python3 -m scripts.numerical_closed_loop_sol_check Puma Stanford    # just these
 #       python3 -m scripts.numerical_closed_loop_sol_check --keep           # don't re-solve
+#       python3 -m scripts.numerical_closed_loop_sol_check Puma --degenerate --keep
+#                       # ... at DEGENERATE targets instead (scripts/degenerate_targets.py)
 #
 #   WHAT IT PROVES, and why it needs no hand-checked answers:
 #
@@ -652,9 +654,20 @@ def main(argv=None):
                     help='use the existing generated code, do not re-solve')
     ap.add_argument('--verbose', action='store_true',
                     help='say why each failing pose failed')
+    ap.add_argument('--degenerate', action='store_true',
+                    help='measure the symbolic path at degenerate targets '
+                         '(tool straight down, joints at multiples of pi/2, '
+                         'axis-aligned), before and after a reference repair')
+    ap.add_argument('--targets', type=int, default=80,
+                    help='--degenerate: pi/2 targets per robot (default 80); '
+                         'tool-down targets are half that')
+    ap.add_argument('--seed', type=int, default=0,
+                    help='--degenerate: random seed (default 0)')
     a = ap.parse_args(argv)
 
     names = a.robots if a.robots else DEFAULT_ROBOTS
+    if a.degenerate:
+        return main_degenerate(names, a)
 
     print('')
     print('  Does the GENERATED code put the arm at the pose it was asked for?')
@@ -704,6 +717,58 @@ def main(argv=None):
         return 1
     print('  PASS: every returned joint vector reproduces T, and the probe')
     print('        joint vector is among them, for every checked robot.')
+    print('')
+    return 0
+
+
+def main_degenerate(names, a):
+    '''--degenerate:  the symbolic path's generated closed form at degenerate
+       targets, before and after the reference repair (stage S1a).  Exit 1
+       if the repair leaves a generating joint-pose missing, or finds no valid
+       joint-solution-vector at an arm-singular target.'''
+
+    import scripts.degenerate_targets as dg
+
+    print('')
+    print('  The generated closed form at DEGENERATE targets, before -> after repair')
+    print('  (definitions: scripts/degenerate_targets.py, IKdocs/degeneracy_fix_plan.md §2.1)')
+    print(f'  seed {a.seed}')
+    print('')
+    failures, skipped = [], []
+    for name in names:
+        if not a.keep:
+            ok, why = solve_robot(name)
+            if not ok:
+                skipped.append(f'{name} ({why[:60]})')
+                continue
+        path, _ = detect_path(name)
+        if path != 'symbolic':
+            skipped.append(f'{name} ({path or "not solved"})')
+            continue
+        try:
+            arm, res = dg.measure(name, n_halfpi=a.targets,
+                                  n_down=max(1, a.targets // 2), seed=a.seed)
+        except Exception as e:
+            print(f'  {name}  could not be measured: {type(e).__name__}: {str(e)[:70]}'
+                  '  <-- FAIL')
+            failures.append(name)
+            continue
+        for line in dg.report(name, arm, res):
+            print(line)
+        bad = dg.failures(res)
+        if bad:
+            print('    <-- FAIL: ' + '; '.join(bad))
+            failures.append(name)
+        print('')
+
+    if skipped:
+        print('  Not measured (symbolic path only): ' + ', '.join(skipped))
+    if failures:
+        print('  FAIL: ' + ', '.join(failures))
+        print('')
+        return 1
+    print('  PASS: after repair, every generating joint-pose is recovered at every')
+    print('        regular target, and every singular target has a valid vector.')
     print('')
     return 0
 
