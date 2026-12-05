@@ -37,8 +37,10 @@ from ikbtbasics.ik_classes import *     # special classes for Inverse kinematics
 #   Watch the commas:  a missing one silently concatenates two names into a
 #   bogus entry and makes the second robot unselectable.
 #
-ROBOT_LIST = [ '27W_5p3',
-               'KinovaLite',
+#   Not in it:  27W_5p3, whose definition below is invalid (its DH uses l_3,
+#   which it does not declare) and is left for a user who needs it to fix.
+#
+ROBOT_LIST = [ 'KinovaLite',
                'C-Arm',
                'ICP5p5_A21', 'KR16',
                'UR5',

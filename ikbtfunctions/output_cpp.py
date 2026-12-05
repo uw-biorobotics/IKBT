@@ -187,8 +187,10 @@ def output_cpp_code(Robot, solution_groups, f, known=None, owner=None):
     print('//', file=f)
     print('//   Solve the unknowns in closed form.', file=f)
     print('//       T   4x4 numerical target for T06, row major', file=f)
-    print('//   Returns one Eigen::VectorXd per finite solution branch, or an EMPTY', file=f)
-    print('//   list if no branch is finite.', file=f)
+    print('//   Returns IK_NBRANCHES Eigen::VectorXd, one per row of the solution', file=f)
+    print('//   set, in that order, whatever T.  A row holding NaN is a branch', file=f)
+    print('//   that does not exist at T, or a joint its formula leaves undefined', file=f)
+    print('//   there;  reject it with q.allFinite().', file=f)
     print('//', file=f)
     print('std::vector<Eigen::VectorXd> %s(%s)' % (funcname, arglist), file=f)
     print('{', file=f)
@@ -202,15 +204,14 @@ def output_cpp_code(Robot, solution_groups, f, known=None, owner=None):
     print('', file=f)
     print('''    /////////////////////////////////////////////////////////////
     //
-    //  REACHABILITY is decided at the END, from the answer itself.
+    //  REACHABILITY is decided by the CALLER, from the answer itself.
     //
     //  std::acos and std::asin return NaN, quietly, when their argument
     //  leaves [-1, 1].  That means the posture this branch describes does
-    //  not exist at this pose -- a normal result, since the solver
-    //  enumerates every combination of the unknowns' branches without
-    //  checking which ones the arm can actually adopt.  The NaN carries
-    //  through the arithmetic below and is caught at the bottom of this
-    //  function.
+    //  not exist at this end-effector-pose -- a normal result, since the
+    //  solver enumerates every combination of the unknowns' branches
+    //  without checking which ones the arm can actually adopt.  The NaN
+    //  carries through the arithmetic below into that branch's row.
     //
     /////////////////////////////////////////////////////////////
 ''', file=f)
@@ -267,28 +268,15 @@ def output_cpp_code(Robot, solution_groups, f, known=None, owner=None):
         print('    }', file=f)
     print('', file=f)
     #
-    #   THE TWO ENTRY POINTS DIFFER HERE, exactly as they do in python.
-    #   ikin() returns only the branches that exist;  ikin_given() returns
-    #   every row in a fixed position, because the search indexes them.
+    #   EVERY row, in a FIXED position, NaN and all, from both entry points,
+    #   exactly as in python:  row b is branch b at every target, so a caller
+    #   (or the 1-D search, or solve()) can index branches by position.
     #
-    if not known:
-        print('    //  Drop the rows holding a non-finite value:  that', file=f)
-        print('    //  posture does not exist at this pose -- an arccosine', file=f)
-        print('    //  out of range, or a negative discriminant.  An EMPTY', file=f)
-        print('    //  list is what python says with False.', file=f)
-        print('    std::vector<Eigen::VectorXd> reachable;', file=f)
-        print('    for (size_t i = 0; i < solution_list.size(); ++i)', file=f)
-        print('        if (solution_list[i].allFinite())', file=f)
-        print('            reachable.push_back(solution_list[i]);', file=f)
-        print('', file=f)
-        print('    return reachable;', file=f)
-    else:
-        print('    //  EVERY row, in a FIXED position, NaN and all.  The 1-D', file=f)
-        print('    //  search indexes branches by position and needs row i to', file=f)
-        print('    //  be the same branch at every value of %s;  it reads a'
-              % known, file=f)
-        print('    //  non-finite row as "this branch is undefined here".', file=f)
-        print('    return solution_list;', file=f)
+    print('    //  EVERY row, in a FIXED position, NaN and all:  row b is', file=f)
+    print('    //  branch b at every target.  A non-finite row is a branch', file=f)
+    print('    //  that does not exist here (an arccosine out of range, a', file=f)
+    print('    //  negative discriminant) or a formula undefined here.', file=f)
+    print('    return solution_list;', file=f)
     print('}', file=f)
 
     #
@@ -300,7 +288,8 @@ def output_cpp_code(Robot, solution_groups, f, known=None, owner=None):
 /////////////////////////////////////////////////////////////
 //
 //  A plain C-array interface, for callers holding a double[4][4].  Fills
-//  solution_list in place and returns 1 for a solved pose, 0 for none.
+//  every row of solution_list in place, NaN rows included, and returns 1
+//  if at least one row is finite, 0 if none is.
 //
 /////////////////////////////////////////////////////////////
 ''', file=f)
@@ -314,14 +303,15 @@ def output_cpp_code(Robot, solution_groups, f, known=None, owner=None):
     print('{', file=f)
     print('    std::vector<Eigen::VectorXd> sols = %s(from_array(T)%s);'
           % (funcname, (', %s' % known) if known else ''), file=f)
-    print('    if (sols.empty())', file=f)
-    print('        return 0;', file=f)
-    print('    for (int i = 0; i < (int) sols.size() && i < IK_NBRANCHES; ++i)',
+    print('    int any = 0;', file=f)
+    print('    for (int i = 0; i < (int) sols.size() && i < IK_NBRANCHES; ++i) {',
           file=f)
+    print('        any = any || sols[i].allFinite();', file=f)
     print('        for (int j = 0; j < (int) sols[i].size() && j < IK_NJOINTS; ++j)',
           file=f)
     print('            solution_list[i][j] = sols[i](j);', file=f)
-    print('    return 1;', file=f)
+    print('    }', file=f)
+    print('    return any;', file=f)
     print('}', file=f)
 
     #  NO main() HERE.  A self-test belongs to the file, and a robot's file
@@ -377,10 +367,6 @@ int main()
     std::printf("**ROBOT**:  inverse kinematics of a sample pose\\n");**KNOWN_NOTE**
 
     std::vector<Eigen::VectorXd> sols = **FUNC**(T**EXTRA_ARG**);
-    if (sols.empty()) {
-        std::printf("  no solution:  that pose is not reachable by this arm\\n");
-        return 0;
-    }
 
     std::printf("  joint order: ");
     for (int j = 0; j < IK_NJOINTS; ++j)
@@ -388,6 +374,10 @@ int main()
     std::printf("\\n");
 
     for (size_t i = 0; i < sols.size(); ++i) {
+        if (!sols[i].allFinite()) {
+            std::printf("Solution %d does not exist at this end-effector-pose\\n", (int) i);
+            continue;
+        }
         std::printf("Solution %d:", (int) i);
         for (int j = 0; j < (int) sols[i].size(); ++j)
             std::printf("  %s = %+.9f", JOINT_NAMES[j], sols[i](j));

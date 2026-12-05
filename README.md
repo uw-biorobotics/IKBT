@@ -3,6 +3,40 @@ A python based system for generating closed-form solutions to the manipulator in
 behavior trees for action selection. 
 Solutions are symbolic where possible, and otherwise symbolic plus numerical, and are output as LaTex, Python, and C++.
 
+# IKBT 3.0.1  Released 4-Dec-2026
+
+**Degenerate cases.** A closed-form IK can fail where the arm itself is fine.
+At some end-effector-poses a denominator in the formula is zero, or both
+arguments of an atan2 are (tool pointing straight down, joints at multiples of
+pi/2), and there the formula returns a wrong joint-solution-vector or none.
+Symbolically solved arms now have **three IK modes**, in Python and C++:
+
+* **symbolic**: `ikin_<R>(T)` / `ikin(T)`, the closed form, as before.
+* **checked**: `solve_<R>(T)` in the new `IK_checked<R>.py` / `solve(T)`.
+  Each branch carries its FK error, the Jacobian condition number, and a flag
+  that says whether it is at or near a degenerate condition.
+* **repaired**: `solve_<R>(T, repair=True)` / `solve(T, true)`. At a degenerate
+  target, wrong or undefined branches are replaced by joint-solution-vectors
+  polished numerically on the true arm (a few ms in C++).
+
+The report gains two sections: *Calling the IK*, and *Degenerate conditions*,
+which lists every condition under which the robot's formula degenerates and
+says whether each is a singularity of the arm or of the formula only.
+`python3 -m scripts.numerical_closed_loop_sol_check <R> --degenerate` (and the
+same flag on `cpp_closed_loop_check`) tests all three modes at such targets;
+every symbolically solved robot in the test set passes.
+
+**Changed return value:** `ikin_<R>(T)` (and C++ `ikin(T)`) now returns
+**every** branch, in a fixed order, with a NaN row where a branch does not
+exist at T. It used to drop those rows, or return `False` when none existed.
+Skip a row with `np.all(np.isfinite(q))` / `q.allFinite()`; code that indexed
+the old, shorter list needs updating.
+
+Also new since 3.0: the [User Manual](IKdocs/USER_MANUAL.pdf); the `--long`
+report option (each solution shows the equations it came from); a drawing of
+the behavior tree (`python3 -m scripts.bt_diagram`); clearer report text and
+progress messages.
+
 # New: User Manual (written with Claude help)  18-Nov-26
 
 [User Manual 7-Nov-26](IKdocs/USER_MANUAL.pdf)

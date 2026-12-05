@@ -63,6 +63,7 @@ python3 -m scripts.check_solution_sets Puma                   # is the SYMBOLIC 
 python3 -m scripts.check_solution_sets Puma --poses 20 --gate # ... exit 1 unless EVERY version reproduces EVERY pose
 python3 -m scripts.numerical_closed_loop_sol_check Puma       # is the GENERATED python IK correct?
 python3 -m scripts.numerical_closed_loop_sol_check Raven-II   # ... same command for a HYBRID robot
+python3 -m scripts.numerical_closed_loop_sol_check Puma --degenerate  # all three IK modes at degenerate targets
 
 python3 -m scripts.cpp_expr_check                             # do the two expression printers agree?
 python3 -m scripts.cpp_closed_loop_check --keep               # is the GENERATED C++ correct, and does it match the python?  (all 3 paths)
@@ -71,6 +72,7 @@ python3 -m scripts.cpp_closed_loop_check --fk Puma            # FK/Jacobian, ele
 python3 -m scripts.cpp_closed_loop_check --dls Puma           # pin ikbt_dls.h against numeric_ik
 python3 -m scripts.cpp_closed_loop_check --onevar C-Arm       # same root set as the python search?  (on purpose)
 python3 -m scripts.cpp_closed_loop_check --hybrid Raven-II    # same refined postures?
+python3 -m scripts.cpp_closed_loop_check --degenerate Puma    # C++ checked mode = python's, repaired mode sound?
 ```
 
 How to compile the report: `cd LaTex && pdflatex ik_solution_<RobotName>.tex`  
@@ -88,7 +90,7 @@ This package produces generated code artifacts, which are not source code for th
 too, for the same reason; its PDF goes to `IKdocs/`.
 
 `Cpp_src/` **is** source too, on exactly that precedent: hand-written C++ headers
-(`ikbt_types.h`, `ikbt_pose_error.h`, `ikbt_dls.h`, `ikbt_search.h`), plus a vendored, unmodified
+(`ikbt_types.h`, `ikbt_pose_error.h`, `ikbt_dls.h`, `ikbt_search.h`, `ikbt_checked.h`), plus a vendored, unmodified
 Eigen 3.4.0 in `Cpp_src/third_party/eigen3/`, that a
 generated `.cpp` reaches by a **relative `#include`** -- `../../../Cpp_src/ikbt_types.h` from a
 robot's directory. They live apart from `CodeGen/Cpp/` so that `CodeGen/cleanCodeGenOutput`
@@ -366,6 +368,63 @@ joint vectors afterwards.
 pose forever and what goes wrong here is pose-dependent. It re-measures each solution's error from the
 joint vector actually returned, rather than reprinting the number the search accepted.
 
+### Three IK modes on the symbolic path (`output_checked_python.py`, `Cpp_src/ikbt_checked.h`)
+
+A closed form can break where the arm is fine: a denominator vanishes, or both atan2 arguments do
+(Diankov 2010, §4.1, "degenerate cases"), and there it returns a wrong joint-solution-vector or none.
+Design and measurements: `IKdocs/degeneracy_fix_plan.md` (on the KinRedunancy branch).
+A caller picks how much checking it wants:
+
+| mode | python | C++ (`namespace ikbt::<R>`) | returns |
+|---|---|---|---|
+| **symbolic** | `ikin_<R>(T)` in `IK_equations<R>.py` | `ikin(T)` | the closed form's B rows, nothing else |
+| **checked** | `solve_<R>(T)` in `IK_checked<R>.py` | `solve(T)` | the same B rows, each a dict / `ikbt::IKSolution` saying how far to trust it |
+| **repaired** | `solve_<R>(T, repair=True)` | `solve(T, true)` | as checked, with wrong or undefined rows at a degenerate target replaced by perturb-and-polish on the true arm |
+
+**THE KEYS ARE ONE TABLE**, `ikbtfunctions/solution_keys.py`: the generated docstrings and the
+report's *Calling the IK* section are written from it, and `TestSolver036` holds
+`ikbt::IKSolution` in `Cpp_src/ikbt_types.h` to it member for member.
+
+**THE CHECKED MODULE CARRIES ITS OWN GUARDED COPY OF THE CLOSED FORM**, written from the same
+sympy expressions in the same run by `guarded_closed_form()`, which both languages share, so
+symbolic mode stays exactly as it was. Every form that can degenerate goes through a guard that
+also records a WATCH VALUE, its distance from the degenerate condition relative to a scale fixed
+at codegen:
+
+| form | guard | watch value |
+|---|---|---|
+| `x / D` | `x / den_w(D)` | \|D\| / scale |
+| `atan2(y, x)` | `atan2_w(y, x)` | hypot(y, x) / scale |
+| `acos(a)`, `asin(a)` | `acos_w`, `asin_w` | 1 - a² |
+| `sqrt(u)` | `sqrt_w(u)` | u / scale |
+
+An exact zero gives NaN: the joint is `undefined`. A negative domain watch means the branch does
+not `exist`. Below `WATCH_TOL` (1e-8) the branch is `degenerate`. **`x / den_w(D)`, NEVER
+`x * (1/D)`**: `den_w` returns D itself, so the guarded copy does the same division as `ikin`,
+and the two agree to the last bit -- `x * (1/D)` rounds differently, and a degenerate condition
+amplifies that into a different joint (JennyGuoSp24 gave 0 in one mode and pi/2 in the other).
+
+Symbolic mode at an exact degenerate condition still gives what the formula gives: atan2(0, 0) = 0,
+or `inf` from a division by zero (`ZeroDivisionError` in python when T holds plain floats rather
+than numpy ones). That is what checked mode is for.
+
+**REPAIR RUNS ONLY WHERE IT IS NEEDED**: at a degenerate target, or where no slot passes the FK
+check (`ACCEPT_TOL` = 1e-6 L). A spurious branch away from any degenerate condition -- a closed-form
+row that never reaches T, as on DZhang or Panda -- is left alone with its "FK check failed"
+warning. Repaired vectors go back into the slot of the branch that seeded them; further ones go
+into that slot's `alternates`. The random numbers restart on every call, so a call is
+deterministic; the two languages draw different numbers, so their repaired modes agree in what
+they find, not bit for bit. On random targets repair never runs.
+
+`cond_<R>(q)` (python `FK_numeric<R>.py`, C++ `cond()`) is the Jacobian's condition number with the
+rotation rows scaled by `w_rot`, so it does not change with the length unit.
+
+**The report gains two sections** from `degenerate_conditions.py`: *Calling the IK* (the three
+modes and the key table) and *Degenerate conditions* (every watch value, its condition written
+out, a plain reading where the condition uses only T, and its class found numerically: **arm
+singularity** where cond(J) is huge at a zero of it, **formula only** where the arm is regular
+there, or **no zero found**). The same list goes to `graphs/<R>_degenerate.txt`.
+
 ### C++ code generation (`ikbtfunctions/output_cpp*.py`, `Cpp_src/`)
 
 **`IKdocs/CPP_API.md` is the caller's reference** -- every type and function in `Cpp_src/` and in
@@ -417,7 +476,8 @@ that is what you compile.  So each C++ function below writes a *section* of `<Ro
 | python | C++ | emits |
 |---|---|---|
 | `output_python.output_python_code()` | `output_cpp.output_cpp_code()` | `ikin()` / `ikin_given()` |
-| `output_numeric_common.write_fk_module()` | `output_cpp_common.fk_body_cpp()` | `fk()` / `jacobian()` |
+| `output_numeric_common.write_fk_module()` | `output_cpp_common.fk_body_cpp()` | `fk()` / `jacobian()` / `cond()` |
+| `output_checked_python.write_checked_module()` | `output_cpp_checked.write_checked_cpp()` | `solve(T, repair)` |
 | `output_hybrid_python.write_hybrid_top()` | `output_cpp_hybrid.write_hybrid_top_cpp()` | `ikin_approx()` / `refine_seed()` |
 | `output_onevar_python.write_onevar_top()` | `output_cpp_onevar.write_onevar_top_cpp()` | `solve()` |
 | -- | `output_cpp_robot.py` | the file around them |
@@ -483,16 +543,14 @@ than assuming two mechanisms stay in step.
 `Pow(x, 1/2)`. Only the two exponents that print as a square root are rewritten; generated code
 contains no other fractional power.
 
-**A NON-FINITE ROW IS A POSTURE THAT DOES NOT EXIST, AND ONLY THAT ROW IS DROPPED.**
-`ikin_<R>()` returns the branches that exist, so the count varies with the pose and an empty
-return means none do. Discarding the whole set whenever any one row is non-finite would throw
-away exact answers -- KR16 at the probe pose has four postures reproducing it to 5.6e-16 and
+**EVERY ENTRY POINT KEEPS EVERY ROW IN PLACE, NaN AND ALL**, in both languages. `ikin_<R>()`
+and `ikin_<R>_given()` return B rows, and row b is branch b at every target; a non-finite row
+is a branch that does not exist there (or a formula undefined there), and the caller rejects
+it with `np.all(np.isfinite(q))` / `q.allFinite()`. Position is what the callers index by:
+`IK_onevar<R>` builds ONE ERROR CURVE PER BRANCH from `ikin_<R>_given()` at hundreds of values,
+and checked mode's slot b is symbolic mode's row b. Rejecting row by row, never the whole set,
+keeps exact answers -- KR16 at the probe pose has four postures reproducing it to 5.6e-16 and
 four that do not exist.
-
-**`ikin_<R>_given()` IS THE EXCEPTION AND KEEPS EVERY ROW IN PLACE.** `IK_onevar<R>` calls it at
-hundreds of values and builds ONE ERROR CURVE PER BRANCH, indexing by POSITION. Dropping a row
-at some values and not others would stitch one branch's error onto another's curve and wreck
-the per-branch domain edges the search hunts roots at.
 
 **AN OUT-OF-DOMAIN ARCCOSINE IS NORMAL, EVEN ON A REACHABLE POSE.** "Reachable" means at least
 one joint vector exists, not that every enumerated branch exists: IKBT discards a spurious
@@ -627,17 +685,4 @@ a *version* name is `th_1v5` (row 5 of the solution matrix).
 
 ## git etiquette
 
-Please keep commit messages to 5 lines or less. 
-
-# Future Work   
-
-## Still open
-
-1. **Division by zero is the one domain asymmetry left.** `1.0/0.0` raises `ZeroDivisionError`
-   in python and gives `inf` in C++, and it is an OPERATOR, so the `acos_dc` treatment does not
-   reach it. The one-variable search already catches it (`branches_at_*` swallows the
-   exception and reads the value as "no solution here"), so what is exposed is the
-   unconditional `ikin_*()`. Not yet seen to bite. 
-
- 
-
+Please keep commit messages to 5 lines or less.

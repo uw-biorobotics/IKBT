@@ -131,7 +131,12 @@ _PHASES = '''
 inline std::vector<Eigen::VectorXd> ikin_approx(const Eigen::Matrix4d &T,
                                           bool filter_spurious = true)
 {
-    std::vector<Eigen::VectorXd> raw = ikin_**DIDENT**(T);
+    //  ikin_X() keeps a branch that does not exist as a NaN row;  a seed
+    //  must be finite, so those are skipped either way.
+    std::vector<Eigen::VectorXd> raw;
+    for (const Eigen::VectorXd &q : ikin_**DIDENT**(T))
+        if (q.allFinite())
+            raw.push_back(q);
     if (!filter_spurious)
         return raw;
 

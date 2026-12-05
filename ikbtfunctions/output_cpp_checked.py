@@ -1,0 +1,157 @@
+#!/usr/bin/python
+#
+#   output_cpp_checked.py --  the CHECKED and REPAIRED IK modes, in C++
+#
+#   The twin of output_checked_python.write_checked_module(), written from
+#   the same guarded_closed_form(), so the two languages share one watch
+#   catalog, index for index.  It emits a SECTION of the robot's <Robot>.cpp
+#   (output_cpp_robot.py assembles the file):
+#
+#       ikin_dc(T, w)       the guarded copy of the closed form
+#       checked_arm()       everything Cpp_src/ikbt_checked.h needs to know
+#                           about this robot
+#       solve(T)            checked mode
+#       solve(T, true)      repaired mode
+#
+#   The check and the repair are generic and live in Cpp_src/ikbt_checked.h.
+#   IKdocs/degeneracy_fix_plan.md §3.
+#
+#   Copyright 2026 University of Washington
+#
+#   Developed by Blake Hannaford
+#   BioRobotics Lab, University of Washington
+
+import sympy as sp
+
+from ikbtfunctions.output_checked_python import (ACCEPT_REL, WATCH_TOL,
+                                                 guarded_closed_form)
+from ikbtfunctions.output_cpp import section_banner
+from ikbtfunctions.output_cpp_common import ALLOWED_FUNCS, pose_unpack_cpp
+
+GUARD_NAMES = ('den_w', 'atan2_w', 'acos_w', 'asin_w', 'sqrt_w')
+
+
+def guarded_cpp(e):
+    '''C++ for one guarded right-hand side:  expr_cpp(), with the guards of
+       Cpp_src/ikbt_checked.h allowed.  x / den_w(D) prints as the same
+       division ikin() does.'''
+
+    src = sp.cxxcode(e, standard='c++11',
+                     user_functions={n: n for n in GUARD_NAMES})
+    if 'Not supported' in src:
+        raise ValueError(f'cannot express in C++: {str(e)[:120]}')
+    for f in e.atoms(sp.Function):
+        nm = type(f).__name__
+        if nm not in ALLOWED_FUNCS and nm not in GUARD_NAMES:
+            raise ValueError(f'generated C++ would need {nm}()')
+    return src
+
+
+def _cstr(s):
+    return '"' + s.replace('\\', '\\\\').replace('"', '\\"') + '"'
+
+
+def write_checked_cpp(Robot, f):
+    '''Emit the checked-and-repaired section of a robot's <Robot>.cpp into
+       the open stream f.  Needs fk(), jacobian() and cond() earlier in the
+       file, and the parameter constants of the ikin() section.'''
+
+    G = guarded_closed_form(Robot)
+    cat = G['cat']
+    ndof, jnames = G['ndof'], G['jnames']
+    B = len(G['slot_rows'])
+    length = G['length']
+
+    p = lambda s='': print(s, file=f)
+    p(section_banner(f'checked and repaired modes   ({G["name"]})'))
+    p('//  solve(T)         CHECKED mode:  ikin()\'s B branches, slot for slot,')
+    p('//                   each an IKSolution saying how far to trust it')
+    p('//  solve(T, true)   REPAIRED mode:  at a degenerate target, a wrong or')
+    p('//                   undefined branch replaced by one polished on this arm')
+    p('//')
+    p('//  ikin() above is symbolic mode, the pure closed form.  ikin_dc()')
+    p('//  below is its GUARDED copy, from the same expressions in the same')
+    p('//  run:  every form that can degenerate goes through a guard of')
+    p('//  Cpp_src/ikbt_checked.h, which records its WATCH VALUE.')
+    p()
+
+    #  The watch table, as IK_checked<R>.py has it.
+    p('//  Every watch value:  {variable, form, condition, scale}.')
+    p('inline const std::vector<WatchInfo> &watches()')
+    p('{')
+    p('    static const std::vector<WatchInfo> W = {')
+    for e in cat.entries:
+        p(f"        {{{_cstr(e['variable'])}, {_cstr(e['form'])},")
+        p(f"         {_cstr(e['condition'])}, {float(e['scale'])!r}}},")
+    p('    };')
+    p('    return W;')
+    p('}')
+    p()
+
+    #  The guarded closed form.
+    p('//  The guarded closed form:  B rows in JOINT_NAMES order, NaN where a')
+    p('//  guard found a formula undefined or a branch missing;  the watch')
+    p('//  values land in w.')
+    p('inline std::vector<Eigen::VectorXd> ikin_dc(const Eigen::Matrix4d &T, WatchBuf &_w)')
+    p('{')
+    p(pose_unpack_cpp())
+    p('    (void) _w;')
+    lhs_all = [lhs for _, eqs in G['body'] for lhs, _ in eqs]
+    for v in lhs_all:
+        p(f'    double {v} = std::numeric_limits<double>::quiet_NaN();')
+    for var, eqs in G['body']:
+        p(f'    //  {var}')
+        for lhs, g in eqs:
+            p(f'    {lhs} = {guarded_cpp(g)};')
+    if lhs_all:
+        p('    ' + '; '.join(f'(void) {v}' for v in lhs_all) + ';')
+    p('    std::vector<Eigen::VectorXd> rows;')
+    p(f'    rows.reserve({B});')
+    for row in G['slot_rows']:
+        p(f'    {{ Eigen::VectorXd s({ndof}); s << {", ".join(row)}; rows.push_back(s); }}')
+    p('    return rows;')
+    p('}')
+    p()
+
+    #  The robot, for the generic code.
+    p('//  This robot, for Cpp_src/ikbt_checked.h.')
+    p('inline const CheckedArm &checked_arm()')
+    p('{')
+    p('    static const CheckedArm A = [] {')
+    p('        CheckedArm a;')
+    p('        a.joint_names = {' + ', '.join(_cstr(j) for j in jnames) + '};')
+    p(f'        a.B = {B};')
+    p('        a.revolute = {' + ', '.join('true' if r else 'false'
+                                           for r in G['revolute']) + '};')
+    p(f'        a.length = {length!r};')
+    p(f'        a.w_rot = {float(G["w_rot"])!r};')
+    p(f'        a.accept_tol = {ACCEPT_REL * length!r};')
+    p(f'        a.watch_tol = {WATCH_TOL!r};')
+    p('        a.singular_cond = 1e8;')
+    p('        a.perturb = 1e-7;')
+    p(f'        a.polish_tol = {1e-12 * length!r};')
+    p('        a.polish_iter = 30;')
+    p('        a.multistart = 32;')
+    p('        a.multistart_iter = 100;')
+    p('        a.watches = watches();')
+    p('        for (const WatchInfo &w : a.watches)')
+    p('            a.scale.push_back(w.scale);')
+    p('        a.slot_watches = {' + ', '.join(
+        '{' + ', '.join(str(k) for k in ks) + '}' for ks in G['slot_watches']) + '};')
+    p('        a.rows = ikin_dc;')
+    p('        a.fk = [](const Eigen::VectorXd &q) { return fk(q); };')
+    p('        a.jac = [](const Eigen::VectorXd &q) { return jacobian(q); };')
+    p('        a.cond = [](const Eigen::VectorXd &q) { return cond(q); };')
+    p('        return a;')
+    p('    }();')
+    p('    return A;')
+    p('}')
+    p()
+    p('//  Target T -> B IKSolutions, one per branch of the closed form, in')
+    p('//  branch order.  repair = false:  checked mode.  repair = true:')
+    p('//  repaired mode.  See checked_solve() in Cpp_src/ikbt_checked.h.')
+    p('inline std::vector<IKSolution> solve(const Eigen::Matrix4d &T, bool repair = false)')
+    p('{')
+    p('    return checked_solve(checked_arm(), T, repair);')
+    p('}')
+    return 'solve'

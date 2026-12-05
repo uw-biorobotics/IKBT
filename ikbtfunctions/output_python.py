@@ -476,13 +476,13 @@ def sqrt_dc(x):
     print(indent + '''
 #############################################################
 #
-#   REACHABILITY is decided at the END, from the answer itself.
+#   REACHABILITY is decided by the CALLER, from the answer itself.
 #
 #   Every arccosine and arcsine below goes through acos_dc / asin_dc, which
 #   return NaN rather than raising when their argument leaves [-1, 1].  A NaN
 #   propagates through the arithmetic that follows, so a posture this arm
-#   cannot adopt at this pose arrives at the bottom of this function as a
-#   non-finite number and is recognised there.
+#   cannot adopt at this end-effector-pose comes back as a non-finite row,
+#   in its own slot.
 #
 #############################################################
  ''', file=f) 
@@ -556,55 +556,33 @@ def sqrt_dc(x):
 
     # we are done.   Return
     #
-    #   THE TWO ENTRY POINTS DIFFER HERE, DELIBERATELY.
-    #
-    #   A row holding a non-finite value is a posture that does not exist at
-    #   this pose -- an arccosine out of range, a negative discriminant.  What
-    #   to do with it depends on who is asking.
-    #
-    if not known:
-        #   THE UNCONDITIONAL FORM DROPS THEM, one row at a time.  A caller
-        #   wants the postures the arm can actually adopt, and the count
-        #   legitimately varies with the pose:  KR16 at the probe pose has
-        #   four postures that reproduce it to 5.6e-16 and four that do not
-        #   exist, so discarding the whole set over any one of them would
-        #   throw away exact answers.
-        print(indent + '#  Drop the rows with a non-finite value:  that posture', file=f)
-        print(indent + '#  does not exist at this pose -- an arccosine out of', file=f)
-        print(indent + '#  range, or a negative discriminant.', file=f)
-        print(indent + 'reachable = [r for r in solution_list', file=f)
-        print(indent + '             if all(isfinite(v) for v in r)]', file=f)
-        print(indent + 'if not reachable:', file=f)
-        print(indent*2 + 'return(False)     #  no branch is finite', file=f)
-        print(indent + 'return(reachable)', file=f)
-    else:
-        #   THE CONDITIONAL FORM KEEPS THEM, IN PLACE.  IK_onevar<Robot>.py
-        #   calls this at hundreds of values of the assumed variable and
-        #   builds ONE ERROR CURVE PER BRANCH, indexing by POSITION -- so
-        #   row i must be the same branch at every value.  Dropping a row at
-        #   some values and not others would stitch one branch's error onto
-        #   another's curve and wreck the per-branch domain edges the search
-        #   hunts roots at.  The caller sees the NaN and reads it as "this
-        #   branch is undefined here", which is exactly what errors_*() does.
-        print(indent + '#  EVERY row, in a FIXED position, NaN and all.  The', file=f)
-        print(indent + '#  1-D search indexes branches by position and needs', file=f)
-        print(indent + '#  row i to be the same branch at every value of', file=f)
-        print(indent + '#  %s;  it reads a non-finite row as "this branch' % known, file=f)
-        print(indent + '#  is undefined here".', file=f)
-        print(indent + 'return(solution_list)', file=f)
+    #   EVERY ROW, IN A FIXED POSITION, NaN AND ALL -- both entry points.
+    #   Row b is branch b at every target, so the list always has B entries
+    #   and a caller can follow one posture by its index.  A row holding a
+    #   non-finite value is a branch that does not exist at this target (an
+    #   arccosine out of range, a negative discriminant) or a joint the
+    #   formula leaves undefined there (a division by zero);  the caller
+    #   rejects it with np.all(np.isfinite(q)), as it already rejects the
+    #   branches it does not want.  IK_onevar<Robot>.py depends on this for
+    #   ikin_given():  it builds ONE ERROR CURVE PER BRANCH, indexing by
+    #   POSITION, and dropping a row at some values and not others would
+    #   stitch one branch's error onto another's curve.
+    print(indent + '#  EVERY row, in a FIXED position, NaN and all:  row b is', file=f)
+    print(indent + '#  branch b at every target.  A non-finite row is a branch', file=f)
+    print(indent + '#  that does not exist here, or a joint the formula leaves', file=f)
+    print(indent + '#  undefined here;  reject it with np.all(np.isfinite(q)).', file=f)
+    print(indent + 'return(solution_list)', file=f)
 
     #  A labelled view of the same answer, for callers who would rather
     #  not index by position.  The numeric list stays the fast path.
     print('''
 
+
 #
 #   The same solutions, keyed by joint name.
 #
 def ''' + funcname + '''_labeled(''' + arglist + '''):
-    sols = ''' + funcname + '''(''' + arglist + ''')
-    if sols is False:
-        return False
-    return [dict(zip(JOINT_NAMES, s)) for s in sols]
+    return [dict(zip(JOINT_NAMES, s)) for s in ''' + funcname + '''(''' + arglist + ''')]
 ''', file=f)
 
     # __main__()  code for testing:
@@ -657,14 +635,14 @@ if __name__ == "__main__":
 
     sols = ''' + funcname + '''(''' + ('T1' if not known else 'T1, 0.3') + ''')
 
-    if sols is False:
-        print('  no solution:  that pose is not reachable by this arm')
-    else:
-        print('  joint order: ', JOINT_NAMES)
-        for i, sol in enumerate(sols):
-            print('')
+    print('  joint order: ', JOINT_NAMES)
+    for i, sol in enumerate(sols):
+        print('')
+        if all(isfinite(v) for v in sol):
             print('Solution ', i)
             print(dict(zip(JOINT_NAMES, sol)))
+        else:
+            print('Solution ', i, ' does not exist at this end-effector-pose')
 
 
     ''', file=f)

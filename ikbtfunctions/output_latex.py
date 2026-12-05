@@ -746,7 +746,8 @@ def _file_table(rows):
     return sec + r'\end{tabular}\par' + eol
 
 
-def generated_files_section(orig_name, solved_name, hybrid=None, onevar=None):
+def generated_files_section(orig_name, solved_name, hybrid=None, onevar=None,
+                            checked=False):
     r"""The last section of every report:  every file this run of IKBT
        writes for the robot, by name, with one line on what it is for.
 
@@ -817,16 +818,24 @@ def generated_files_section(orig_name, solved_name, hybrid=None, onevar=None):
             (f'{py}FK_numeric{R}.py', fk_true),
         ]
     else:
+        entry = r'' if checked else r'\textbf{the entry point.}  '
         rows = [
             (f'{py}IK_equations{R}.py',
-             r'\textbf{the entry point.}  ' + _tt(f'ikin_{rid}(T)')
-             + r' returns every posture that reaches $T$, a list of joint-poses,'
-             r' or {\tt False} if none does.  Run it as a script for a'
-             r' self-test.'),
+             entry + r'symbolic mode, the pure closed form:  ' + _tt(f'ikin_{rid}(T)')
+             + r' returns one joint-pose per branch, in a fixed order, a row'
+             r' of NaN where that branch does not exist at $T$.  Run it as a'
+             r' script for a self-test.'),
             (f'{py}FK_numeric{R}.py',
              fk_true + r'  Written only when every parameter of the robot has'
              r' a numeric value.'),
         ]
+        if checked:
+            rows.insert(1, (f'{py}IK_checked{R}.py',
+             r'\textbf{the entry point:}  ' + _tt(f'solve_{rid}(T)')
+             + r' (checked mode) gives the same branches, each saying how far'
+             r' to trust it;  ' + _tt(f'solve_{rid}(T, repair=True)')
+             + r' (repaired mode) also fixes the branches a degenerate'
+             r' condition broke.  Section~\ref{sec:calling}.'))
     sec += _file_table(rows)
     if hybrid or onevar:
         sec += (r'The entry point loads its sibling modules by path, so keep'
@@ -835,7 +844,9 @@ def generated_files_section(orig_name, solved_name, hybrid=None, onevar=None):
     ####  C++
     sec += r'\subsection{C++}' + eol
     what_ik = {
-        'symbolic': _tt('ikin(T)') + r', the closed form',
+        'symbolic': _tt('ikin(T)') + r', the closed form' + (
+                     (r', and ' + _tt('solve(T)') + ' / ' + _tt('solve(T, true)')
+                      + r', the checked and repaired modes') if checked else ''),
         'onevar':   (_tt('solve(T)') + r', the search, and '
                      + _tt('ikin_given()') + r', the closed form it evaluates'),
         'hybrid':   (_tt('ikin_approx()') + ', ' + _tt('refine_seed()') + ', '
@@ -869,6 +880,10 @@ def generated_files_section(orig_name, solved_name, hybrid=None, onevar=None):
             (f'fk_eqns/{R}_pickle.p',
              r'cached forward kinematics, written the first time this robot is'
              r' solved.  Safe to delete at any time.')]
+    if checked:
+        rows.append((f'graphs/{R}_degenerate.txt',
+                     r'the degenerate conditions of Section~\ref{sec:degenerate},'
+                     r' as plain text.'))
     if hybrid:
         rows.append((f'fk_eqns/{D}_pickle.p',
                      r'the same, for the simplified arm.'))
@@ -1339,6 +1354,12 @@ def output_latex_solution(Robot, variables, groups, hybrid=None, R_true=None,
     #LF.sections.append(metsection.splitlines())
 
 
+    ####################  Calling the IK;  Degenerate conditions
+    #  Symbolic path only:  ik_driver.emit_outputs() builds them from
+    #  IK_checked<Robot>.py (ikbtfunctions/degenerate_conditions.py).
+    for sec in getattr(Robot, 'ik_mode_sections', None) or []:
+        LF.sections.append(sec)
+
     ####################  Jacobian Matrix
 
     jsection =r'''\newpage
@@ -1377,8 +1398,9 @@ def output_latex_solution(Robot, variables, groups, hybrid=None, R_true=None,
     LF.sections.append(onevar_search_section(onevar, orig_name))
 
     ####################  Every file this run writes, on every path
-    LF.sections.append(generated_files_section(orig_name, solved_name,
-                                               hybrid=hybrid, onevar=onevar))
+    LF.sections.append(generated_files_section(
+        orig_name, solved_name, hybrid=hybrid, onevar=onevar,
+        checked=bool(getattr(Robot, 'ik_mode_sections', None))))
 
     # Write out the file!!
     LF.output()
