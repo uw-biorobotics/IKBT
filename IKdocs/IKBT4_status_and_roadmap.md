@@ -25,6 +25,7 @@ id, never by release.
 | **S3** | Foundations, no symbolic work | | 4.0 | `redundancy_design.md` |
 | S3a | … rank gate | `subspace.py`, `subspace_rank` and the banner, `is_square` / `is_redundant`, `load_kinematics` in the tree, `numeric_only` stub (done) | | §3, §5.1 |
 | S3b | … null space | `nullspace.py`: N, guards, merits (done) | | §4.4, §5.2 |
+| S3m | … lengths in metres | every `Robot_Models` file in metres (seven converted from mm, cm, inches), the stretched-out-length check with `length_note`, units in every report (done); **declared record change** | | — |
 | S3c | … closest | `L_reach`, DLS `stationary` stop, `closest_<R>`, the real-part seed measurement; **declared record change** | | §1.1, §4.5 |
 | **S4** | Chart singularities | watch values for `ikin_<R>_given`, locate-seed-polish in the one-variable search, symbolic special-case branches | 4.0 | `redundancy_design.md` §4.6 |
 | **S5** | Redundant solver | the given-variable branch with p free joints, `IK_redundant<R>.py` returning the family dict, `numeric_only` filled in, sums of angles of any length; every redundant arm with n ≤ 6 (Planar4R, Planar5R) solved end to end; kr ≤ 2 | 4.0 | `redundancy_design.md` §3.4, §4.3 |
@@ -44,6 +45,10 @@ each in its own commit with its own diff:
   unchanged (`degeneracy_fix_plan.md` §4).
 - **S2** (done): the onevar and hybrid entry points return the common dict keys; the
   hybrid Phase I returns all B rows. The record's artifacts and counts are unchanged.
+- **S3m** (done): ICP5p5_A21, KawasakiRS007L, KawasakiRS05L, KinovaLite and Raven-II were in mm,
+  RR7 in cm and MiniDD in inches; all are now in metres. The only recorded entry that moved is
+  Raven-II's simplification, now written in metres (`a_5: 0.013 -> 0`, was `13 -> 0`), with its
+  seed error in metres; every answer is unchanged.
 - **S3c**: the rotation weight becomes `L_reach`, which changes recorded error numbers but not
   answers.
 - **S4**: the one-variable search gains find-then-polish, so it can find more roots, and a robot
@@ -61,7 +66,7 @@ are the two run-time steps of a hybrid solve, unrelated to these stages.
 
 ## How far ahead of the code are we?
 
-**S0 is done (2026-12-03), S1 is released as v3.0.1 (2026-12-04), S2 is done, and S3a (the rank gate) and S3b (null space, guards, merits) are built (2026-12-05).** Every robot is a file in `Robot_Models/`, read
+**S0 is done (2026-12-03), S1 is released as v3.0.1 (2026-12-04), S2 is done, and S3a (the rank gate), S3b (null space, guards, merits) and S3m (every length in metres) are built (2026-12-05).** Every robot is a file in `Robot_Models/`, read
 by a validating loader, and the five test arms are in, in the test-robot-set `REDUNDANT_ROBOTS`. Beyond that there
 are about 2,600 lines of design and theory (1,700 in the Markdown notes, 900 in the paper),
 detailed enough to implement from: modules, BT nodes, stages and tests.

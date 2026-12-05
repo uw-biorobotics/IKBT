@@ -140,7 +140,11 @@ and the blackboard starts from the robot's name.
 1. `robot_params(name)` (`ikbtfunctions/ik_robots.py`) returns `[dh, vv, params, pvals, unknowns]` for a named
    robot, read from **`Robot_Models/<name>.json`**. To add a robot, add a file there; there is no python
    to edit (format: the docstring of `ik_robots.py`). **An invalid file stops the run**: `RobotModelError`
-   lists every problem with what to change, and a mistyped name gets the closest names. A file describes the robot only; which tests
+   lists every problem with what to change, and a mistyped name gets the closest names. **Every length is in
+   metres**: `ikSolver.py` and `fkOnly.py` query an arm whose stretched-out length (sum of constant |a|, |d|)
+   is outside 0.5-2.5 m, naming the cm/mm/inch reading that would fit, and wait for Enter at a terminal;
+   a file whose unusual length is right says why in `"length_note"` (`ik_robots.length_check()`). Every
+   report states the units beside the DH parameters. A file describes the robot only; which tests
    run it is a **test-robot-set**, a hard-coded list of names (`ROBOT_LIST`, the full set, is in
    `ik_robots.py`; each set's comment says why those robots).
 2. **The rank gate**, `subspace_rank` (`ikbtleaves/redundancy.py`, on `ikbtbasics/subspace.py`): n joints,

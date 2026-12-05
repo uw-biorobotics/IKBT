@@ -559,7 +559,8 @@ hybrid-test alias, `number_unknowns()`, and the hybrid path's derived arms, whic
   "unknowns": ["th_1", "th_2", "th_3", "th_4", "th_5", "th_6"],
   "params": ["d_1", "a_2", "a_3", "d_3", "d_4"],
   "pvals": {"d_1": 0.6, "a_2": 0.432, "a_3": 0.0203, "d_3": 0.1245, "d_4": 0.432},
-  "joint_limits": null
+  "joint_limits": null,
+  "length_note": "optional: why an unusual total length is right"
 }
 ```
 

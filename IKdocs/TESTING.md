@@ -480,7 +480,9 @@ invalid one with `RobotModelError` (every problem, each with what to change). In
 comes back as a `crash` row with that message, and the run goes on. The one invalid file today,
 `27W_5p3` (its DH uses `l_3` without declaring it, left as it is on purpose), is in no
 test-robot-set. The loader's own unit test is `TestSolver034`
-(`ik_robots.py`), in `leavestest`: every rule, did-you-mean, and padding, on fabricated files.
+(`ik_robots.py`), in `leavestest`: every rule, did-you-mean, padding, and the metre check
+(an out-of-range total names the unit that would fit, a `length_note` settles it, and every
+shipped file is settled), on fabricated files.
 
 ## The cold FK cache — why one test is slower than the rest
 

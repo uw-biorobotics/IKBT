@@ -72,7 +72,15 @@ To add your robot,
   \item \code{"vv"} has one entry per DH row: {\tt 1} for a rotary joint and {\tt 0} for a prismatic one.
   \item List the joint variables in \code{"unknowns"} (chain order) and the constant symbols in
   \code{"params"}, and give every parameter a numeric value in \code{"pvals"}.
+  \textbf{Every length is in metres.}
 \end{enumerate}
+
+IKBT cannot see a unit, so it checks that the arm, stretched out (the sum of every constant
+$|a|$ and $|d|$), measures between 0.5 and 2.5\,m.  If it does not, the solve stops before it
+starts, says which reading (cm, mm or inches) would fit, and waits for Enter.  If an unusual length
+is right --- a 0.2\,m desktop arm, a textbook arm with lengths 1, 2, 3 --- say why in an optional
+\code{"length\_note"} field, and IKBT no longer asks.  Every report states the units, the
+stretched-out length and the note beside the DH parameters.
 
 If the file has a mistake, IKBT stops before any work and lists every problem with what to change.
 \code{python3 -m ikbtfunctions.ik_robots} checks every file at once.  A mistyped robot name prints
@@ -585,6 +593,10 @@ one-variable:  ``reached MAX\_SAMPLES'' warning
 one-variable:  \code{[]} for an end-effector-pose you believe reachable
   & raise \code{n_samples}/\code{max_samples}, and plot \code{error_curves_<R>(T)} to
     see the error curves. \\\hline
+``UNITS?'' before a solve starts
+  & the arm's stretched-out length is outside 0.5--2.5\,m.  Convert the lengths to metres
+    (the message names the unit that would fit), or add a \code{"length\_note"} saying why the
+    length is right. \\\hline
 a ``KINEMATICALLY REDUNDANT'' banner, and nothing written
   & the arm has more joints than independent end-effector directions.  The banner names
     the likely cause;  if you did not intend it, fix the DH table in
