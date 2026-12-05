@@ -43,6 +43,7 @@ import os
 from io import StringIO
 
 import ikbtfunctions.output_cpp as oc
+import ikbtfunctions.output_cpp_checked as occ
 import ikbtfunctions.output_cpp_hybrid as och
 import ikbtfunctions.output_cpp_onevar as oco
 from ikbtfunctions.output_cpp_common import (cpp_identifier, fk_body_cpp,
@@ -53,11 +54,11 @@ from ikbtfunctions.output_cpp_common import (cpp_identifier, fk_body_cpp,
 #  The Cpp_src/ headers each path needs, in dependency order -- types,
 #  pose_error, dls, search.
 #
-#  The symbolic path includes ikbt_pose_error.h although it does not use it.
-#  It is 120 lines, and it is what the first thing anyone does with a
-#  closed-form answer needs:  round-trip it through fk() and ask how far off
-#  it is.  A generated file should be able to check its own work.
-SYMBOLIC_HEADERS = ['ikbt_types.h', 'ikbt_pose_error.h']
+#  The symbolic path's checked and repaired modes (solve()) use all four:
+#  the pose error for the FK check, the DLS for repair, and ikbt_checked.h
+#  for the generic check-and-repair around this robot's guarded closed form.
+SYMBOLIC_HEADERS = ['ikbt_types.h', 'ikbt_pose_error.h', 'ikbt_dls.h',
+                    'ikbt_checked.h']
 
 
 def _assemble(name, dirname, what, headers, sections, main_text, solved_by,
@@ -155,21 +156,34 @@ def _clear_superseded(dirname):
 
 
 def write_symbolic_cpp(R, solution_groups, dirname=None):
-    '''<Robot>.cpp for a robot solved symbolically:  FK, Jacobian, ikin(T).'''
+    '''<Robot>.cpp for a robot solved symbolically:  FK, Jacobian, cond(),
+       ikin(T) (symbolic mode), and solve(T, repair) (checked and repaired
+       modes).'''
 
     name = R.name.replace('test: ', '')
+    have_fk = []
 
     def fk(f):
         print(oc.section_banner('forward kinematics and Jacobian'), file=f)
         fk_body_cpp(R.Mech, name, f, jacobian=True, owner=name)
+        have_fk.append(True)
 
     def ik(f):
         oc.output_cpp_code(R, solution_groups, f, owner=name)
 
+    #  Checked and repaired modes call fk(), jacobian() and cond():  without
+    #  them (incomplete pvals) the section is skipped, as python skips
+    #  IK_checked<R>.py, and symbolic mode is unaffected.
+    def checked(f):
+        if not have_fk:
+            raise ValueError('no forward kinematics (incomplete pvals)')
+        occ.write_checked_cpp(R, f)
+
     return _assemble(name, dirname,
                      'C++ kinematics for %s -- FK, Jacobian and a closed-form IK'
                      % name,
-                     SYMBOLIC_HEADERS, [(fk, False), (ik, True)],
+                     SYMBOLIC_HEADERS,
+                     [(fk, False), (ik, True), (checked, False)],
                      oc.MAIN_BLOCK
                      .replace('**FUNC**', 'ikin')
                      .replace('**ROBOT**', name)

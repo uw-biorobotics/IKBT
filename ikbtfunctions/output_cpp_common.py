@@ -461,6 +461,25 @@ def fk_body_cpp(M, name, f, jacobian=True, owner=None, inline=True):
         print('    return J;', file=f)
         print('}', file=f)
         print('', file=f)
+        #  cond() beside jacobian(), the twin of output_numeric_common.COND_PY
+        #  (degeneracy_fix_plan.md §3.6).  The weight is local, not a
+        #  namespace constant:  the hybrid file already has a W_ROT.
+        print('//  Condition number of the base-frame Jacobian at q, rotation', file=f)
+        print('//  rows scaled by w_rot (one arm length per radian, the weight', file=f)
+        print('//  the DLS uses):  sigma_max / sigma_min over the min(n, 6)', file=f)
+        print('//  singular values.  INF where the arm is singular.', file=f)
+        print(f'{kw}double cond{sfx}(const Eigen::VectorXd &q)', file=f)
+        print('{', file=f)
+        print(f'    const double w_rot = {float(nik.w_rot_for(M, ndof))!r};', file=f)
+        print(f'    Eigen::MatrixXd J = jacobian_base(fk{sfx}(q), jacobian{sfx}(q));', file=f)
+        print('    J.bottomRows<3>() *= w_rot;', file=f)
+        #  The full-pivoting QR preconditioner:  the most accurate, and the
+        #  default one draws GCC's -Wmaybe-uninitialized from inside Eigen.
+        print('    const Eigen::VectorXd s = Eigen::JacobiSVD<Eigen::MatrixXd,', file=f)
+        print('        Eigen::FullPivHouseholderQRPreconditioner>(J).singularValues();', file=f)
+        print('    return s(s.size() - 1) > 0 ? s(0) / s(s.size() - 1) : INF;', file=f)
+        print('}', file=f)
+        print('', file=f)
 
     _out.write(f.getvalue())
     return ident

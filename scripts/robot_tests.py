@@ -81,7 +81,7 @@ FENCE_CLOSE = '#### ROBOT-TESTS-JSON-END ####'
 #    What a finished solve owes the user, and where it lands
 #
 
-#  Seven kinds.  The three paths write different sets, and WHICH set appeared
+#  Eight kinds.  The three paths write different sets, and WHICH set appeared
 #  is the thing worth asserting:  a path that emits some of what it owes and
 #  not the rest is a half-finished path.
 #
@@ -91,10 +91,11 @@ FENCE_CLOSE = '#### ROBOT-TESTS-JSON-END ####'
 #      hybrid       the two-phase top level       hybrid path, TRUE name only
 #      onevar       the 1-D search                one-variable path
 #      cond         closed form given one value   one-variable path
+#      checked      checked and repaired IK       symbolic path
 #      fk           FK (+ Jacobian) callables     every path
 #      cpp_robot    ALL of the above, in C++      every path, TRUE name only
 #
-#  ONE C++ KEY, WHERE PYTHON HAS FIVE.  The C++ is one translation unit per
+#  ONE C++ KEY, WHERE PYTHON HAS SIX.  The C++ is one translation unit per
 #  robot -- <Robot>.cpp, holding FK, Jacobian and whichever IK was found -- so
 #  there is one artifact to owe however the robot was solved.  The python side
 #  keeps a module per artifact because a python module is the unit of import.
@@ -117,6 +118,7 @@ def artifact_paths(name, robot=None):
         'onevar': os.path.join('CodeGen', 'Python', 'IK_onevar%s.py' % name),
         'cond':   os.path.join('CodeGen', 'Python', 'IK_conditional%s.py' % name),
         'fk':     os.path.join('CodeGen', 'Python', 'FK_numeric%s.py' % name),
+        'checked': os.path.join('CodeGen', 'Python', 'IK_checked%s.py' % name),
 
         #  The C++, all of it.  Named for the ROBOT, not for this arm:  on the
         #  hybrid path the derived arm has no file of its own, it is sections
@@ -199,7 +201,7 @@ def artifacts_owed(branch, complete):
     if branch == 'onevar':
         return (frozenset({'tex', 'onevar', 'cond', 'fk', 'cpp_robot'}),
                 NOTHING)
-    return frozenset({'tex', 'py', 'fk', 'cpp_robot'}), NOTHING
+    return frozenset({'tex', 'py', 'checked', 'fk', 'cpp_robot'}), NOTHING
 
 
 def fresh_since(paths, t0):

@@ -184,8 +184,31 @@ def write_fk_module(M, name, jacobian=True, dirname=DIR_NAME, what=None):
             print('    return ' + _matrix_py(J, '    '), file=f)
             print('', file=f)
             print(JACOBIAN_BASE_PY, file=f)
+            print(COND_PY.replace('**IDENT**', ident)
+                         .replace('**W_ROT**', repr(nik.w_rot_for(M, ndof))),
+                  file=f)
 
     return path
+
+
+#  cond_<R>(q), written beside jacobian_<R>() (degeneracy_fix_plan.md §3.6).
+#  The rotation rows are scaled by W_ROT, the weight the DLS uses, so the
+#  number is the same whether the model is in metres or millimetres.
+COND_PY = """
+#  One characteristic arm length per radian, in the DH table's length unit:
+#  the weight that puts orientation and position error in the same units.
+W_ROT = **W_ROT**
+
+
+def cond_**IDENT**(q):
+    '''Condition number of the base-frame Jacobian at q, rotation rows
+       scaled by W_ROT:  sigma_max / sigma_min over the min(n, 6) singular
+       values.  inf where the arm is singular.'''
+    J = jacobian_base(fk_**IDENT**(q), jacobian_**IDENT**(q))
+    J = np.diag([1.0, 1.0, 1.0, W_ROT, W_ROT, W_ROT]) @ J
+    s = np.linalg.svd(J, compute_uv=False)
+    return float(s[0] / s[-1]) if s[-1] > 0 else float('inf')
+"""
 
 
 

@@ -247,16 +247,18 @@ def check_one(name, verbose=False):
         res['note'] = '%s: %s' % (type(e).__name__, str(e)[:60])
         return res
 
-    res['total'] = len(rows)
-    if not rows:
-        res['note'] = 'ikin_*() reports the pose unreachable'
+    #  ikin() keeps every branch in its slot, NaN where it does not exist.
+    finite = [r for r in rows if np.all(np.isfinite(r))]
+    res['total'] = len(finite)
+    if not finite:
+        res['note'] = 'ikin_*() returns no finite branch at a reachable end-effector-pose'
         return res
 
     #  SOUNDNESS.  The C++ columns are in JOINT_NAMES order, which IS the DH
     #  chain order (the generator builds it by filtering joint_symbols), so a
     #  returned row is already a q vector.
     worst = 0.0
-    for i, row in enumerate(rows):
+    for i, row in enumerate(finite):
         try:
             err = float(np.max(np.abs(np.asarray(fk(row), dtype=float) - T)))
         except Exception:
@@ -275,19 +277,25 @@ def check_one(name, verbose=False):
         buf = io.StringIO()
         with contextlib.redirect_stdout(buf):
             psols = fn(np.matrix(T))
-        if psols is False:
-            res['agree'] = 'python reports the pose unreachable'
-        elif len(psols) != len(rows):
+        #  Both languages keep every branch in its slot:  the same B rows,
+        #  NaN in the same places.
+        if len(psols) != len(rows):
             res['agree'] = ('python returned %d branches, C++ %d'
                             % (len(psols), len(rows)))
         else:
             worst_a = 0.0
-            for prow, crow in zip(psols, rows):
-                pq = [float(prow[k]) for k in jcol]
-                worst_a = max(worst_a,
-                              float(np.max(np.abs(np.array(pq)
-                                                  - np.array(crow)))))
-            res['agree'] = worst_a
+            for b, (prow, crow) in enumerate(zip(psols, rows)):
+                pq = np.array([float(prow[k]) for k in jcol])
+                cq = np.array(crow, dtype=float)
+                if not np.array_equal(np.isfinite(pq), np.isfinite(cq)):
+                    res['agree'] = f'branch {b} is NaN in one language only'
+                    break
+                fin = np.isfinite(pq)
+                if fin.any():
+                    worst_a = max(worst_a,
+                                  float(np.max(np.abs(pq[fin] - cq[fin]))))
+            else:
+                res['agree'] = worst_a
     except Exception as e:
         res['agree'] = '%s: %s' % (type(e).__name__, str(e)[:50])
 
@@ -328,14 +336,16 @@ FK_DRIVER_JAC = """    Eigen::MatrixXd J = jacobian_**IDENT**(q);
     for (int i = 0; i < (int) J.rows(); ++i)
         for (int j = 0; j < (int) J.cols(); ++j)
             std::printf("%.17g\\n", J(i, j));
+    std::printf("%.17g\\n", cond_**IDENT**(q));
 """
 
 
 def check_fk(name, n_trials=8, seed=11, verbose=False):
     '''Elementwise agreement of the C++ and python FK (and Jacobian).
 
-       Returns (worst_T, worst_J, note).  worst_* is None when that piece was
-       not generated;  a note means the check could not run.'''
+       Returns (worst_T, worst_J, worst_cond, note).  worst_cond is cond()'s
+       relative difference.  worst_* is None when that piece was not
+       generated;  a note means the check could not run.'''
 
     import importlib.util
     import random
@@ -352,7 +362,7 @@ def check_fk(name, n_trials=8, seed=11, verbose=False):
             hpath = write_fk_module_cpp(M, name, jacobian=True, dirname=tmp)
             ppath = write_fk_module(M, name, jacobian=True, dirname=tmp)
     except Exception as e:
-        return None, None, '%s: %s' % (type(e).__name__, str(e)[:70])
+        return None, None, None, '%s: %s' % (type(e).__name__, str(e)[:70])
 
     ident = cpp_identifier(name)
     ndof = M.ndof
@@ -372,7 +382,7 @@ def check_fk(name, n_trials=8, seed=11, verbose=False):
                         capture_output=True, text=True)
     if cc.returncode != 0:
         first = next((l for l in cc.stderr.split('\n') if 'error:' in l), '')
-        return None, None, 'compile: %s' % first.split('error: ')[-1][:70]
+        return None, None, None, 'compile: %s' % first.split('error: ')[-1][:70]
 
     spec = importlib.util.spec_from_file_location('genfk_' + ident, ppath)
     mod = importlib.util.module_from_spec(spec)
@@ -383,12 +393,13 @@ def check_fk(name, n_trials=8, seed=11, verbose=False):
     rng = random.Random(seed)
     worst_T = 0.0
     worst_J = 0.0 if py_jac else None
+    worst_c = 0.0 if py_jac else None
     for _ in range(n_trials):
         q = [rng.uniform(-2.5, 2.5) for _ in range(ndof)]
         r = subprocess.run([bpath], input='\n'.join('%.17g' % v for v in q),
                            capture_output=True, text=True)
         if r.returncode != 0:
-            return None, None, 'the compiled FK exited %d' % r.returncode
+            return None, None, None, 'the compiled FK exited %d' % r.returncode
         vals = [float(x) for x in r.stdout.split()]
         cT = np.array(vals[:16]).reshape(4, 4)
         worst_T = max(worst_T, float(np.max(np.abs(cT - np.asarray(py_fk(q),
@@ -398,11 +409,15 @@ def check_fk(name, n_trials=8, seed=11, verbose=False):
             worst_J = max(worst_J,
                           float(np.max(np.abs(cJ - np.asarray(py_jac(q),
                                                               dtype=float)))))
+            #  cond(), RELATIVE:  two SVDs agree to rounding times cond.
+            cc, pc = vals[16 + 6 * ndof], getattr(mod, 'cond_' + ident)(q)
+            if np.isfinite(pc) and pc < 1e8:
+                worst_c = max(worst_c, abs(cc - pc) / pc)
         if verbose:
             print('      q = %s  dT %.1e' % (['%.2f' % v for v in q], worst_T))
 
     shutil.rmtree(tmp, ignore_errors=True)
-    return worst_T, worst_J, ''
+    return worst_T, worst_J, worst_c, ''
 
 
 ###############################################################################
@@ -812,6 +827,196 @@ def check_hybrid(name, n_poses=3, seed=19, verbose=False):
         shutil.rmtree(tmp, ignore_errors=True)
 
 
+###############################################################################
+#
+#    Checked and repaired modes at degenerate targets  (--degenerate)
+#
+#  IKdocs/degeneracy_fix_plan.md §4.  The C++ solve() over the target
+#  families of scripts/degenerate_targets.py, against the python
+#  IK_checked<R>.py on the same targets:
+#
+#    slots      both modes return exactly B
+#    parity     checked mode's slot b is python checked mode's slot b:  the
+#               same q (NaN in the same places), exists, undefined, and
+#               degenerate.  The two run the same guarded closed form.
+#    flagged    every finite checked slot that misses T carries a warning
+#    unsound    a repaired slot that misses T with no warning, or an
+#               alternate that misses T
+#    missing    a regular target whose generating q0 repaired mode did not
+#               return;  none:  a singular target with no valid vector
+#
+#  Repaired mode draws different random numbers in each language, so it is
+#  judged by what it finds, not compared value for value.
+#
+
+DEGEN_DRIVER = """
+
+#ifdef IKBT_CHECK_DRIVER
+#include <chrono>
+#include <cstdio>
+using namespace ikbt;
+using namespace ikbt::**IDENT**;
+
+static void put(const IKSolution &s)
+{
+    std::printf("%d %d %d %d %d %.17g", (int) s.exists, (int) s.undefined.size(),
+                (int) (s.source == "repaired"), (int) s.degenerate,
+                (int) s.warnings.size(), s.fk_error);
+    for (int j = 0; j < s.q.size(); ++j)
+        std::printf(" %.17g", s.q(j));
+    std::printf("\\n");
+}
+
+int main(void)
+{
+    Eigen::Matrix4d T;
+    for (;;) {
+        for (int i = 0; i < 4; ++i)
+            for (int j = 0; j < 4; ++j)
+                if (std::scanf("%lf", &T(i, j)) != 1)
+                    return 0;
+        for (int mode = 0; mode < 2; ++mode) {
+            const auto t0 = std::chrono::steady_clock::now();
+            const std::vector<IKSolution> sl = solve(T, mode == 1);
+            const double ms = std::chrono::duration<double, std::milli>(
+                std::chrono::steady_clock::now() - t0).count();
+            std::printf("%d %.6g\\n", (int) sl.size(), ms);
+            for (const IKSolution &s : sl) {
+                put(s);
+                std::printf("%d\\n", (int) s.alternates.size());
+                for (const IKSolution &a : s.alternates)
+                    put(a);
+            }
+        }
+    }
+}
+#endif
+"""
+
+
+def _parse_degen(text, n_targets):
+    """The driver's output:  per target, (checked, ms, repaired, ms), each a
+       list of slot dicts with their alternates."""
+    tok = iter(text.split('\n'))
+
+    def sol(line):
+        f = line.split()
+        return {'exists': f[0] == '1', 'n_undefined': int(f[1]),
+                'repaired': f[2] == '1', 'degenerate': f[3] == '1',
+                'n_warnings': int(f[4]), 'fk_error': float(f[5]),
+                'q': np.array([float(x) for x in f[6:]])}
+
+    out = []
+    for _ in range(n_targets):
+        modes = []
+        for _ in range(2):
+            n, ms = next(tok).split()
+            slots = []
+            for _ in range(int(n)):
+                s = sol(next(tok))
+                s['alternates'] = [sol(next(tok)) for _ in range(int(next(tok)))]
+                slots.append(s)
+            modes += [slots, float(ms)]
+        out.append(modes)
+    return out
+
+
+def check_degenerate(name, seed=0, verbose=False):
+    """Returns (rows, failures):  one count dict per target family, and the
+       rule breaches as plain lines."""
+    from scripts import degenerate_targets as dt
+
+    src = os.path.join(cpp_dir(name), '%s.cpp' % name)
+    if detect_path(name) != 'symbolic':
+        return None, ['not a symbolic solve']
+    if 'checked_solve' not in open(src).read():
+        return None, ['no checked mode in %s' % src]
+    arm = dt.Arm(name)
+    if arm.solve is None:
+        return None, ['no python IK_checked%s.py to compare with' % name]
+
+    rng = np.random.default_rng(seed)
+    fams = {'halfpi': dt.halfpi_targets(arm, 80, rng),
+            'axis': dt.axis_targets(arm, 2, rng)[0],
+            'down': dt.down_targets(arm, 40, rng)[0],
+            'random': dt.random_targets(arm, 80, rng)}
+    targets = [(fam, T, q0) for fam, lst in fams.items() for _, T, q0 in lst]
+
+    tmp = tempfile.mkdtemp(prefix='ikbt_degen_')
+    try:
+        bpath, note = _build_appended(src, DEGEN_DRIVER.replace(
+            '**IDENT**', cpp_identifier(name)), tmp, 'degen_' + cpp_identifier(name))
+        if bpath is None:
+            return None, [note]
+        stdin = '\n'.join(' '.join('%.17g' % v for v in np.asarray(T).ravel())
+                          for _, T, _ in targets) + '\n'
+        r = subprocess.run([bpath], input=stdin, capture_output=True, text=True)
+        if r.returncode != 0:
+            return None, ['the compiled solve() exited %d' % r.returncode]
+        got = _parse_degen(r.stdout, len(targets))
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)
+
+    keys = ('targets', 'singular', 'slots', 'parity', 'flagged', 'unsound',
+            'missing', 'none', 'py_missing', 'ms_checked', 'ms_repaired', 'ms_max')
+    rows = {f: dict.fromkeys(keys, 0) for f in fams}
+    for (fam, T, q0), (ck, ms_c, rp, ms_r) in zip(targets, got):
+        c = rows[fam]
+        c['targets'] += 1
+        singular = arm.cond(q0) > dt.SINGULAR_COND
+        c['singular'] += singular
+        c['ms_checked'] += ms_c
+        c['ms_repaired'] += ms_r
+        c['ms_max'] = max(c['ms_max'], ms_r)
+        ok = lambda q: np.all(np.isfinite(q)) and arm._mod_ok(q, T)
+
+        pck = arm.solve(T)
+        c['slots'] += not (len(ck) == len(rp) == len(pck) == arm.B)
+        for s, p in zip(ck, pck):
+            pq = np.asarray(p['q'], dtype=float)
+            same_nan = np.array_equal(np.isfinite(s['q']), np.isfinite(pq))
+            fin = np.isfinite(pq)
+            close = same_nan and (not fin.any() or np.max(np.abs(s['q'][fin] - pq[fin]))
+                                  < 1e-9 * max(1.0, float(np.max(np.abs(pq[fin])))))
+            bad = not (close and s['exists'] == p['exists']
+                       and s['n_undefined'] == len(p['undefined'])
+                       and s['degenerate'] == p['degenerate'])
+            c['parity'] += bad
+            if bad and verbose:
+                print(f'      parity {fam} slot q C++ {s["q"]}  python {pq}')
+            if np.all(np.isfinite(s['q'])) and not ok(s['q']):
+                c['flagged'] += s['n_warnings'] == 0
+
+        valid = []
+        for s in rp:
+            for v in [s] + s['alternates']:
+                if not np.all(np.isfinite(v['q'])):
+                    continue
+                if ok(v['q']):
+                    valid.append(v['q'])
+                else:
+                    c['unsound'] += v is not s or v['n_warnings'] == 0
+        pvalid = [v['q'] for s in arm.solve(T, repair=True)
+                  for v in [s] + s['alternates'] if ok(v['q'])]
+        if singular:
+            c['none'] += not valid
+        else:
+            c['missing'] += not arm.has(valid, q0)
+            c['py_missing'] += not arm.has(pvalid, q0)
+
+    fails = []
+    for fam, c in rows.items():
+        for k, what in (('slots', 'targets where a mode did not return B slots'),
+                        ('parity', 'checked slots that differ from python'),
+                        ('flagged', 'wrong checked slots with no warning'),
+                        ('unsound', 'repaired vectors that miss T unflagged'),
+                        ('missing', 'regular targets whose q0 repaired mode lost'),
+                        ('none', 'singular targets with no valid repaired vector')):
+            if c[k]:
+                fails.append(f'{fam}: {c[k]} {what}')
+    return rows, fails
+
+
 def detect_path(name):
     """Which branch answered for this robot, from the artifact on disk.
 
@@ -848,6 +1053,9 @@ def main():
                     help='one-variable path:  same root set as the python?')
     ap.add_argument('--hybrid', action='store_true',
                     help='hybrid path:  same refined postures as the python?')
+    ap.add_argument('--degenerate', action='store_true',
+                    help='checked and repaired modes at degenerate targets, '
+                         'against the python IK_checked')
     ap.add_argument('--strict', action='store_true',
                     help='exit 1 on any unexpected result')
     ap.add_argument('-v', '--verbose', action='store_true')
@@ -864,6 +1072,26 @@ def main():
         names = list(ROBOT_LIST)
     else:
         names = DEFAULT_ROBOTS
+
+    if args.degenerate:
+        bad = []
+        for n in names:
+            if detect_path(n) != 'symbolic':
+                continue
+            rows, fails = check_degenerate(n, verbose=args.verbose)
+            print(f'  {n}', flush=True)
+            for fam, c in (rows or {}).items():
+                t = max(c['targets'], 1)
+                print(f"    {fam:<7} {c['targets']:3d} targets ({c['singular']} singular),"
+                      f"  parity {c['parity']},  flagged {c['flagged']},  unsound {c['unsound']},"
+                      f"  missing {c['missing']} (python {c['py_missing']}),  none {c['none']},"
+                      f"  {c['ms_checked'] / t:.2f} / {c['ms_repaired'] / t:.2f} ms"
+                      f" (max {c['ms_max']:.0f}) checked / repaired", flush=True)
+            for x in fails:
+                print(f'    <-- FAIL: {x}', flush=True)
+                bad.append(f'{n}: {x}')
+        print('\n%d problem(s)' % len(bad) if bad else '\nno problems')
+        return 1 if (bad and args.strict) else 0
 
     if args.onevar or args.hybrid:
         which = 'one-variable' if args.onevar else 'hybrid'
@@ -934,16 +1162,17 @@ def main():
     if args.fk:
         #  Generates its own artifacts into a temp dir, so it never needs a
         #  solve and never touches CodeGen/.
-        print('%-18s %-14s %-14s %s'
-              % ('robot', 'max |dT|', 'max |dJ|', 'note'), flush=True)
-        print('-' * 66, flush=True)
+        print('%-18s %-14s %-14s %-14s %s'
+              % ('robot', 'max |dT|', 'max |dJ|', 'cond rel.', 'note'), flush=True)
+        print('-' * 80, flush=True)
         bad = []
         for n in names:
-            wT, wJ, note = check_fk(n, verbose=args.verbose)
-            print('%-18s %-14s %-14s %s'
+            wT, wJ, wc, note = check_fk(n, verbose=args.verbose)
+            print('%-18s %-14s %-14s %-14s %s'
                   % (n,
                      'n/a' if wT is None else '%.2e' % wT,
                      'n/a' if wJ is None else '%.2e' % wJ,
+                     'n/a' if wc is None else '%.2e' % wc,
                      note), flush=True)
             if note:
                 bad.append('%s: %s' % (n, note))
@@ -952,7 +1181,9 @@ def main():
                     bad.append('%s: FK differs by %.2e' % (n, wT))
                 if wJ is not None and wJ > AGREE_TOL:
                     bad.append('%s: Jacobian differs by %.2e' % (n, wJ))
-        print('-' * 66, flush=True)
+                if wc is not None and wc > 1e-6:
+                    bad.append('%s: cond() differs by %.2e, relative' % (n, wc))
+        print('-' * 80, flush=True)
         if bad:
             print('\n%d problem(s):' % len(bad))
             for x in bad:

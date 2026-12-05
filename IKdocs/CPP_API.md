@@ -18,7 +18,9 @@ first that works, so **your robot got exactly one of them**. Which one you got d
 function you call; the rest of the generated file is the same either way.
 
 - **Symbolic** — a complete closed form: an explicit equation for every joint in terms of the goal
-  pose. One call, `ikin(T)`, returns every posture at once, exactly, in microseconds.
+  pose. One call, `ikin(T)`, returns every posture at once, exactly, in microseconds. Beside it,
+  `solve(T)` says how far to trust each one, and `solve(T, true)` also repairs the ones a formula
+  gets wrong at a degenerate target (2d).
 - **One-variable** — no complete closed form exists, but if ONE variable is treated as though it
   were already known, the rest of the arm does solve in closed form. The generated code searches
   that one variable over its whole range for the values that reproduce the goal pose. **Nothing
@@ -120,8 +122,9 @@ The hybrid path is the busiest example, and the only one where control crosses t
 
 The one-variable path has the same shape with different parts: `solve()` calls
 `Cpp_src/ikbt_search.h :: onevar_solve()`, which calls back into the generated `branches_at()` and
-`errors()`. The symbolic path never leaves the generated file at all, except to use `pose_error()`
-in its self-test.
+`errors()`. The symbolic path's `ikin()` never leaves the generated file;  its `solve()` calls
+`Cpp_src/ikbt_checked.h :: checked_solve()`, which calls back into the generated `ikin_dc()`,
+`fk()`, `jacobian()` and `cond()`, and into `ikbt_dls.h` when it repairs.
  
 
 ### What else is in the directory
@@ -187,33 +190,36 @@ int main()
     q0 << 0.30, -0.80, 0.50, 1.10, 0.70, -0.40;
     const Eigen::Matrix4d T = Puma::fk(q0);
 
-    std::vector<Eigen::VectorXd> sols = Puma::ikin(T);          // 0..8 postures
-    if (sols.empty()) {
-        printf("no branch of the closed form exists at this pose\n");
-        return 1;
-    }
+    std::vector<Eigen::VectorXd> sols = Puma::ikin(T);          // always 8 rows
+    size_t best = sols.size();
     for (size_t i = 0; i < sols.size(); ++i) {
+        if (!sols[i].allFinite()) {                             // no such branch here
+            printf("posture %zu  does not exist at this pose\n", i);
+            continue;
+        }
         //  CHECK IT: round-trip the posture through the arm's own FK.
         const ikbt::PoseError e = ikbt::pose_error(Puma::fk(sols[i]), T, 0.4);
         printf("posture %zu  err=%.2e :", i, e.metric);
         for (int j = 0; j < sols[i].size(); ++j)
             printf(" %s=%8.4f", Puma::JOINT_NAMES[j], sols[i](j));
         printf("\n");
-    }
 
-    //  Eigen at work:  which posture is nearest the arm's current one?
-    size_t best = 0;
-    for (size_t i = 1; i < sols.size(); ++i)
-        if ((sols[i] - q0).norm() < (sols[best] - q0).norm())
+        //  Eigen at work:  which posture is nearest the arm's current one?
+        if (best == sols.size() || (sols[i] - q0).norm() < (sols[best] - q0).norm())
             best = i;
+    }
+    if (best == sols.size()) {
+        printf("no branch of the closed form exists at this pose\n");
+        return 1;
+    }
     printf("nearest to q0: posture %zu, %.1e away\n", best,
            (sols[best] - q0).norm());
     return 0;
 }
 ```
 
-All eight come back at ~1e-16, and posture 1 is `q0` recovered exactly — which the last three
-lines find with one Eigen expression, `(sols[i] - q0).norm()`:
+All eight come back at ~1e-16, and posture 1 is `q0` recovered exactly — which the loop finds
+with one Eigen expression, `(sols[i] - q0).norm()`:
 
 ```
 posture 0  err=1.24e-16 : th_1=  3.9837 th_2=  1.9160 th_3=  0.5000 th_4= -0.9574 th_5=  1.9730 th_6= -2.4012
@@ -229,6 +235,73 @@ pose the arm cannot reach in *orientation* and it still returns eight finite row
 position and are wrong by up to 1.0 in the metric. This one check tells the two cases apart, and
 it needs no extra include: `pose_error()` is pulled in by every robot file, on every path,
 precisely so that a file can check its own work.
+
+**A row of NaN is a branch that does not exist at this pose.** `ikin()` always returns
+`IK_NBRANCHES` rows, row b being branch b at every pose, so skip a row that is not `allFinite()`.
+
+### 2d. Checked and repaired modes (Puma, at a degenerate target)
+
+With the tool pointing straight down, both arguments of Puma's `th_6` atan2 vanish. The arm is
+fine there; the formula is not. `solve(T)` (checked mode) returns the same eight branches as
+`ikin()`, each an `ikbt::IKSolution` saying how far to trust it, and `solve(T, true)` (repaired
+mode) replaces each wrong or undefined one with a joint-solution-vector polished by damped least
+squares on the arm itself:
+
+```cpp
+#include "CodeGen/Cpp/PumaCppCode/Puma.cpp"
+#include <cstdio>
+
+namespace Puma = ikbt::Puma;
+
+int main()
+{
+    //  Tool pointing straight down:  a degenerate condition of Puma's
+    //  closed form (th_4's and th_6's atan2 lose both arguments), though
+    //  the arm itself is regular there.
+    const double c = std::cos(0.4), s = std::sin(0.4);
+    Eigen::Matrix4d T = Eigen::Matrix4d::Identity();
+    T.topLeftCorner<3, 3>() << c, s, 0,  s, -c, 0,  0, 0, -1;
+    T.block<3, 1>(0, 3) << 0.4, 0.2, -0.1;
+
+    for (bool repair : {false, true}) {
+        printf("%s mode\n", repair ? "repaired" : "checked");
+        for (const ikbt::IKSolution &sol : Puma::solve(T, repair)) {
+            printf("  branch %d  %-9s fk_error %.1e", sol.branch,
+                   sol.source.c_str(), sol.fk_error);
+            if (!sol.warnings.empty())
+                printf("  <- %.48s...", sol.warnings[0].c_str());
+            printf("\n");
+        }
+    }
+    return 0;
+}
+```
+
+```
+checked mode
+  branch 0  symbolic  fk_error nan  <- th_6: atan2 near its degenerate condition, watch...
+  branch 1  symbolic  fk_error nan  <- th_6: atan2 near its degenerate condition, watch...
+  branch 2  symbolic  fk_error nan  <- th_6: atan2 near its degenerate condition, watch...
+  branch 3  symbolic  fk_error nan  <- th_6: atan2 near its degenerate condition, watch...
+  branch 4  symbolic  fk_error nan  <- th_6: atan2 near its degenerate condition, watch...
+  branch 5  symbolic  fk_error nan  <- th_6: atan2 near its degenerate condition, watch...
+  branch 6  symbolic  fk_error nan  <- th_6: atan2 near its degenerate condition, watch...
+  branch 7  symbolic  fk_error nan  <- th_6: atan2 near its degenerate condition, watch...
+repaired mode
+  branch 0  repaired  fk_error 1.0e-16  <- repaired from branch 0, whose closed-form vector...
+  branch 1  repaired  fk_error 6.2e-17  <- repaired from branch 1, whose closed-form vector...
+  branch 2  repaired  fk_error 2.0e-16  <- repaired from branch 2, whose closed-form vector...
+  branch 3  repaired  fk_error 1.5e-16  <- repaired from branch 3, whose closed-form vector...
+  branch 4  repaired  fk_error 1.5e-16  <- repaired from branch 4, whose closed-form vector...
+  branch 5  repaired  fk_error 8.8e-17  <- repaired from branch 5, whose closed-form vector...
+  branch 6  repaired  fk_error 3.9e-17  <- repaired from branch 6, whose closed-form vector...
+  branch 7  repaired  fk_error 1.1e-16  <- repaired from branch 7, whose closed-form vector...
+```
+
+Away from a degenerate condition, checked mode costs one FK and one `cond()` per branch, and
+repaired mode does nothing more. Repair runs only at a degenerate target or where no branch is
+right, and costs about a millisecond. A branch the closed form gets wrong away from any degenerate
+condition (a spurious branch) is left alone, with its "FK check failed" warning.
 
 ### 2b. One-variable (C-Arm)
 
@@ -357,9 +430,11 @@ it needs by itself, and sections 1 and 2 are enough to call it. Read on when you
 - know what the types in those signatures are — `Eigen::Matrix4d`, `Eigen::VectorXd`, `std::vector<Eigen::VectorXd>` (3.1);
 - measure the distance between two poses yourself, with the same definition IKBT uses (3.2);
 - read the fields of what the hybrid path returns (`SolveResult`, 3.3) or what the one-variable
-  path returns (`OneVarSolution`, 3.4), or change their tolerances.
+  path returns (`OneVarSolution`, 3.4), or change their tolerances;
+- read what the symbolic path's `solve()` returns (`IKSolution`, 3.1) and how it checks and
+  repairs (3.5).
 
-`Cpp_src/` is four hand-written header files plus a vendored copy of Eigen — **not generated, and
+`Cpp_src/` is five hand-written header files plus a vendored copy of Eigen — **not generated, and
 one copy serves every robot**, so a fix in them reaches robots that were generated months ago.
 Everything in them is `inline` or a template, so there is no library to build and nothing to link:
 a generated file picks them up with a relative `#include` (`../../../Cpp_src/ikbt_types.h`, from
@@ -375,12 +450,32 @@ you get, and an answer goes straight into any Eigen code with no conversion:
 |---|---|
 | `Eigen::Matrix4d` | an end-effector-pose, a homogeneous transform. `T(row, col)`; `T(0, 3)` is x |
 | `Eigen::VectorXd` | one joint-pose. Dynamic size, so the shared numerics are not templated on DOF |
-| `std::vector<Eigen::VectorXd>` | one joint-pose per posture. A `std::vector` because the count varies with the end-effector-pose; empty means unreachable |
+| `std::vector<Eigen::VectorXd>` | one joint-pose per branch. From `ikin()`, always `IK_NBRANCHES` rows, a NaN row where that branch does not exist |
+| `ikbt::IKSolution` | one joint-solution-vector from `solve()`, with how far to trust it (below) |
+| `ikbt::Watch` | one degenerate condition that is near: `variable`, `form`, `condition`, `value` |
 | `Eigen::MatrixXd` | a Jacobian (6 x NDOF) |
 | `Eigen::Matrix3d` | a rotation |
 | `Eigen::Matrix<double, 6, 1>` | a pose residual `[dp ; w_rot*theta*axis]` |
 
 `ikbt::INF` (`std::numeric_limits<double>::infinity()`) is the one constant.
+
+**`ikbt::IKSolution`**, what `solve()` returns one of per branch. Its members have the names of
+the keys of the python dict `solve_<R>()` returns, and `ikbtfunctions/solution_keys.py` is the one
+table of both (a unit test holds this struct to it):
+
+| member | type | meaning |
+|---|---|---|
+| `q` | `Eigen::VectorXd` | the joint-solution-vector, `JOINT_NAMES` order; NaN where undefined |
+| `branch` | `int` | slot number = row of the closed form, 0 .. B-1 |
+| `exists` | `bool` | false: this branch does not exist at T (an arccosine or arcsine out of range, a negative square root); `q` is all NaN |
+| `undefined` | `std::vector<std::string>` | joints that are NaN because their formula is undefined at T (a division by zero, atan2(0, 0)) |
+| `source` | `std::string` | `"symbolic"` (the closed form's own value) or `"repaired"` |
+| `alternates` | `std::vector<IKSolution>` | repaired mode: further valid joint-solution-vectors seeded from this branch |
+| `fk_error` | `double` | `‖dp‖ + w_rot·θ` between `fk(q)` and T; NaN if `q` has NaN |
+| `cond_J` | `double` | `cond()` at `q` |
+| `degenerate` | `bool` | a watch value of this branch is below `watch_tol`: the formula is at or near a degenerate condition |
+| `watch` | `std::vector<Watch>` | the degenerate conditions that are near |
+| `warnings` | `std::vector<std::string>` | empty when clean; one plain line per problem |
 
 | function | line | what it does |
 |---|---|---|
@@ -534,6 +629,29 @@ in a spike of slope 1000 (a pole, which stays finite, is not probed: CLAUDE.md, 
 
 ---
 
+### 3.5 `ikbt_checked.h` — checked and repaired modes (symbolic path)
+
+`checked_solve(const CheckedArm &arm, const Eigen::Matrix4d &T, bool repair)` is what a robot's
+`solve()` calls. It is the C++ twin of the generated python `IK_checked<Robot>.py`, function for
+function, and everything robot-specific comes in through the `CheckedArm` the robot file fills
+(`checked_arm()`): its guarded closed form `ikin_dc()`, `fk()`, `jacobian()`, `cond()`, the watch
+table and the tolerances (`accept_tol` = 1e-6 L, `watch_tol` = 1e-8).
+
+**The guards** are here too: `den_w`, `atan2_w`, `acos_w`, `asin_w`, `sqrt_w`. The robot's
+`ikin_dc()` is `ikin()` with every form that can degenerate passed through one of them. Each
+computes its function and records a WATCH VALUE, its distance from the degenerate condition, in a
+`WatchBuf`; an exact zero gives NaN (the joint is `undefined`) where `ikin()` gives atan2(0, 0) = 0
+or `inf`. `x / den_w(D)` returns `D` itself, so `ikin_dc()` does exactly the division `ikin()` does
+and the two agree to the last bit.
+
+**Repair is perturb-and-polish.** Seeds come from the closed form at T, at three targets moved
+1e-7 off T, and at targets around each vector found; each is polished by `solve_numeric()` on the
+true arm and kept only if it passes the FK check. A polished vector goes back to the slot of the
+branch that seeded it; further ones go into that slot's `alternates`. The random numbers restart
+at seed 0 on every call, so a call is deterministic. They are not python's numbers, so the two
+languages' repaired modes agree in what they find, not bit for bit; checked mode agrees value for
+value (`cpp_closed_loop_check --degenerate`).
+
 ## 4. What is inside `<Robot>.cpp`
 
 Every name below is in `namespace ikbt::<Robot>`, and the subsections follow the order the file
@@ -549,6 +667,7 @@ whatever the path; 4.1, 4.2 and 4.3 are mutually exclusive, and your file has ex
 | `const char* const SOLUTION_PATH` | `"symbolic"`, `"onevar"` or `"hybrid"` — which path produced this file |
 | `Eigen::Matrix4d fk(const Eigen::VectorXd &q)` | q -> 4x4 transform of frame 6 in the base frame |
 | `Eigen::MatrixXd jacobian(const Eigen::VectorXd &q)` | q -> 6 x NDOF Jacobian **expressed in frame 6** |
+| `double cond(const Eigen::VectorXd &q)` | the condition number of the base-frame Jacobian, rotation rows scaled by `w_rot`, so it does not change with the length unit. `INF` where the arm is singular |
 | `FK_JOINT_NAMES[]`, `N_FK_JOINT_NAMES`, `NDOF` | the DH **chain** order a `q` must be in |
  
 
@@ -559,20 +678,23 @@ the surplus columns of an arm with less than 6DOF are **not** zero.
 
 | symbol | what it is |
 |---|---|
-| `std::vector<Eigen::VectorXd> ikin(const Eigen::Matrix4d &T)` | the closed form. **One row per posture that EXISTS at `T`** |
-| `int ikin_array(double T[4][4], double sol[IK_NBRANCHES][IK_NJOINTS])` | a plain C-array interface, for callers holding a `double[4][4]`. Returns 1 if any posture was found, 0 if none |
+| `std::vector<Eigen::VectorXd> ikin(const Eigen::Matrix4d &T)` | symbolic mode, the closed form. **`IK_NBRANCHES` rows, row b is branch b, NaN where that branch does not exist at `T`** |
+| `std::vector<IKSolution> solve(const Eigen::Matrix4d &T, bool repair = false)` | checked mode, and with `repair = true` repaired mode (2d, 3.5) |
+| `int ikin_array(double T[4][4], double sol[IK_NBRANCHES][IK_NJOINTS])` | a plain C-array interface, for callers holding a `double[4][4]`. Fills every row, NaN rows included; returns 1 if any row is finite, 0 if none |
+| `std::vector<Eigen::VectorXd> ikin_dc(const Eigen::Matrix4d &T, WatchBuf &w)` | the guarded copy of the closed form that `solve()` runs |
+| `const CheckedArm &checked_arm()`, `watches()` | this robot, as `ikbt_checked.h` needs it, and its table of watch values |
 | `JOINT_NAMES[]`, `N_JOINT_NAMES` | the order of a returned row: which joint sits at each position |
 | `AUX_NAMES[]`, `N_AUX_NAMES` | sum-of-angle intermediates: computed, **not returned** |
-| `IK_NJOINTS`, `IK_NBRANCHES` | `IK_NBRANCHES` is the *maximum*; the returned count is usually smaller |
+| `IK_NJOINTS`, `IK_NBRANCHES` | the row length, and the number of rows every call returns |
 | link lengths (`a_2`, `d_4`, …) | baked in as `const double` from the robot's `pvals` |
 
 **A returned row goes straight back into `fk()`.** `JOINT_NAMES` (the order of a returned row) and
 `FK_JOINT_NAMES` (the order `fk()` wants) are generated separately, but they are identical for
 every robot in the repo, which is what lets the round-trip check in 2a be written the way it is.
 
-**A non-finite row is a posture that does not exist, and only that row is dropped.** The returned
-count therefore varies with the pose, and an empty list means none exist. (The generated python returns
-`False` there; an empty list says the same thing without needing a second return type.)
+**Every row stays in place, NaN and all.** Row b is branch b at every pose, in both languages, so
+a caller can index branches by position; a non-finite row is a branch that does not exist at this
+pose, and you skip it with `.allFinite()`.
 
 **`ikin_array`, not `ikin`.** The fixed-array wrapper has a name of its own so that `ikin` means
 exactly one function.
@@ -601,11 +723,9 @@ searches for the values that are right.
 
 Two things to know about `ikin_given()`:
 
-- **It is the one function here that keeps non-finite rows.** Everywhere else a row of NaN is
-  dropped; here it is left in place, because `solve()` calls `ikin_given()` at hundreds of values
-  and builds one error curve per branch, indexed by position — dropping a row at some values and
-  not others would stitch one branch's error onto another branch's curve. So if you call it
-  directly, test each row with `.allFinite()` yourself.
+- **It keeps every row in place, NaN and all**, as `ikin()` does on the symbolic path:
+  `solve()` calls `ikin_given()` at hundreds of values and builds one error curve per branch,
+  indexed by position. If you call it directly, test each row with `.allFinite()` yourself.
 - **`ikin_given`, never `ikin`.** The plain name means an *unconditional* inverse kinematics for the
   robot, and these equations are exact only where the assumed value is right. (The generated python
   says the same thing with a file name: `IK_conditional<Robot>.py`, never `IK_equations<Robot>.py`.)
@@ -652,14 +772,15 @@ branches; a posture can fail to exist at a pose the arm reaches. It is data, not
 
 **A NaN in a returned joint value is not a bug — it is that branch saying it does not exist.**
 `acos`, `asin` and `sqrt` all return NaN when their argument leaves their domain, and all three
-mean the same thing when they do: *this branch has no solution at this pose*. The generated code
-tests for it and drops the row, which is why the number of postures returned varies with the pose.
-(The generated python raises an exception instead, via `acos_dc`/`asin_dc`/`sqrt_dc`;
+mean the same thing when they do: *this branch has no solution at this pose*. The row stays in
+place with NaN in it. (The generated python gets the same NaN via `acos_dc`/`asin_dc`/`sqrt_dc`;
 `scripts/cpp_expr_check` checks case by case that the two languages agree about which cases those
 are.)
 
-Division by zero is the one place the two languages still differ — python raises, C++ gives `inf`
-— and it has not yet been seen to cause trouble.
+**At a degenerate condition `ikin()` gives what the formula gives** — atan2(0, 0) = 0, or `inf`
+from a division by zero, either of which can come out as a finite, wrong angle. `solve()` is what
+catches that: its guards turn an exact zero into NaN and list the joint in `undefined`, its watch
+values flag a near one, and `solve(T, true)` repairs it.
 
 **`#ifdef IKBT_MAIN` is the C++ spelling of `if __name__ == "__main__":`.** Every robot file has one
 self-test behind it, and exactly one. Build it with
@@ -672,11 +793,11 @@ g++ -std=c++17 -O2 -DIKBT_MAIN CodeGen/Cpp/PumaCppCode/Puma.cpp -o ik_test -lm &
 `using namespace ikbt::<Robot>;`. Omitting `-DIKBT_MAIN` is how a robot file can be linked into your
 application program without a stray `main()`. 
 
-**Three robots solve "completely" and their generated code is still wrong** — Arm_3, JennyGuoSp24,
-UR5. One defect, and it is the solver's, not the generator's: the solution for a variable contains
-that variable. The C++ compiles, reads the self-reference as NaN and returns **no** branches, which
-is an empty answer wearing "unreachable" as a disguise. If you are working with one of these, that
-is the reason.
+**Five robots return some rows that do not reach T** — DZhang, Mackler13, MiniDD, Panda,
+Parkman13. The defect is the solver's, not the generator's: branches `disambiguate` could not
+resolve stay in the solution, and they are spurious at every target. Python returns the same rows.
+`ikin()` cannot tell them apart; `solve(T)` can: a spurious row's `IKSolution` has a large
+`fk_error` and the warning "FK check failed". If you are working with one of these, call `solve()`.
 
 ---
 
@@ -782,7 +903,8 @@ you compile. So each C++ function below produces a *section* of `<Robot>.cpp`, a
 | python | C++ | emits |
 |---|---|---|
 | `output_python.output_python_code()` | `output_cpp.output_cpp_code()` | `ikin()` / `ikin_given()` |
-| `output_numeric_common.write_fk_module()` | `output_cpp_common.fk_body_cpp()` | `fk()` / `jacobian()` |
+| `output_numeric_common.write_fk_module()` | `output_cpp_common.fk_body_cpp()` | `fk()` / `jacobian()` / `cond()` |
+| `output_checked_python.write_checked_module()` | `output_cpp_checked.write_checked_cpp()` | `ikin_dc()` / `solve()` |
 | `output_hybrid_python.write_hybrid_top()` | `output_cpp_hybrid.write_hybrid_top_cpp()` | `ikin_approx()` / `refine_seed()` |
 | `output_onevar_python.write_onevar_top()` | `output_cpp_onevar.write_onevar_top_cpp()` | `solve()` |
 | — | `output_cpp_robot.py` | the file around them |
@@ -790,12 +912,13 @@ you compile. So each C++ function below produces a *section* of `<Robot>.cpp`, a
 | `numeric_ik.solve_numeric()` / `DLS_CORE` | `Cpp_src/ikbt_dls.h` | — (source, not generated) |
 | `output_numeric_common.POSE_ERROR_CORE` | `Cpp_src/ikbt_pose_error.h` | — |
 | `output_onevar_python.SEARCH_CORE` | `Cpp_src/ikbt_search.h` | — |
+| `output_checked_python.GUARDS` / `SOLVE_CORE` | `Cpp_src/ikbt_checked.h` | — |
 
 `output_cpp_common.write_fk_module_cpp()` still writes a standalone `FK_numeric<R>.h`, for the three
 callers that want FK on its own: `fkOnly.py`, and the `--fk` and `--dls` probes below. Its names stay
 suffixed (`fk_<R>`), because a bare header has no robot namespace to sit in.
 
-The last three rows are copies, and a copy is a liability, so they are pinned:
+The last four rows are copies, and a copy is a liability, so they are pinned:
 
 ```bash
 python3 -m scripts.cpp_expr_check                  # do the two expression printers agree?
@@ -805,6 +928,7 @@ python3 -m scripts.cpp_closed_loop_check --fk Puma        # FK/Jacobian, element
 python3 -m scripts.cpp_closed_loop_check --dls Puma       # ikbt_dls.h vs numeric_ik, iteration for iteration
 python3 -m scripts.cpp_closed_loop_check --onevar C-Arm   # same root set as the python search
 python3 -m scripts.cpp_closed_loop_check --hybrid Raven-II   # same refined postures
+python3 -m scripts.cpp_closed_loop_check --degenerate Puma    # checked mode = python's;  repaired mode sound
 ```
 
 `detect_path()` in that script reads `SOLUTION_PATH` out of the robot file, which is how one command

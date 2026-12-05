@@ -128,8 +128,10 @@ call.
 
 \begin{description}
 \item[Symbolic.]  A complete closed form:  an explicit equation for every joint.\\
-  Python:  \code{ikin_<Robot>(T)} in \file{IK_equations<Robot>.py}.
-  C++:  \code{ikin(T)}.
+  Python:  \code{solve_<Robot>(T)} in \file{IK_checked<Robot>.py}
+  (or the bare closed form, \code{ikin_<Robot>(T)} in \file{IK_equations<Robot>.py}).
+  C++:  \code{solve(T)} (or \code{ikin(T)}).
+  Section~\ref{sec:modes} explains the difference.
 \item[One-variable.]  No full closed form, but once ONE variable is assumed
   known, the rest is closed form;  a 1-D search finds the right value(s) of that
   variable.  Exact --- nothing about the arm is approximated.\\
@@ -175,7 +177,8 @@ it, so edit a copy, never the original.
 file & what & method \\
 \midrule
 \file{LaTex/ik_solution_<R>.tex} & the report (Section~\ref{sec:report} of this document) & all \\
-\file{CodeGen/Python/IK_equations<R>.py} & closed-form IK & symbolic \\
+\file{CodeGen/Python/IK_equations<R>.py} & closed-form IK (symbolic mode) & symbolic \\
+\file{CodeGen/Python/IK_checked<R>.py} & checked and repaired modes --- \textbf{entry point} & symbolic \\
 \file{CodeGen/Python/IK_onevar<R>.py} & the 1-D search --- \textbf{entry point} & one-variable \\
 \file{CodeGen/Python/IK_conditional<R>.py} & closed form \emph{given} the assumed variable & one-variable \\
 \file{CodeGen/Python/IK_hybrid_<R>.py} & approximate, then correct --- \textbf{entry point} & hybrid \\
@@ -185,6 +188,7 @@ file & what & method \\
 \file{CodeGen/Cpp/<R>CppCode/<R>.cpp} & \textbf{all} the C++ for the robot:  FK, Jacobian, and the IK & all \\
 \file{Cpp_src/} & shared C++ headers and a bundled Eigen (source, not generated) & all \\
 \file{graphs/<R>_graph.txt} & the solution graph as data & all \\
+\file{graphs/<R>_degenerate.txt} & the closed form's degenerate conditions, as text & symbolic \\
 \file{fk_eqns/<R>_pickle.p} & FK cache;  safe to delete & all \\
 \bottomrule
 \end{tabularx}
@@ -230,22 +234,67 @@ ik = load('CodeGen/Python/IK_equationsPuma.py')
 fk = load('CodeGen/Python/FK_numericPuma.py')
 
 T = fk.fk_Puma([0.3, -0.5, 0.4, 0.2, 0.7, -0.1])  # a reachable end-effector-pose
-sols = ik.ikin_Puma(T)       # list of joint-poses (JOINT_NAMES order), or False
-if sols is False:
-    print('unreachable')
-else:
-    for q in sols:
-        print(np.abs(fk.fk_Puma(q) - T).max())  # ~1e-16: every one reaches T
+sols = ik.ikin_Puma(T)       # 8 joint-poses (JOINT_NAMES order), one per branch
+for b, q in enumerate(sols):
+    if np.all(np.isfinite(q)):              # branch b exists at T
+        print(b, np.abs(fk.fk_Puma(q) - T).max())  # ~1e-16: it reaches T
 \end{lstlisting}
 
 \begin{itemize}
-\item Returns \textbf{one row per posture that exists at $T$},   Puma gives 8.  \code{False} means none exist
-(an unreachable end-effector-pose).  For a few arms, the count varies
-  with the end-effector-pose.  This is under investigation.
+\item Returns \textbf{one row per branch of the closed form, always in the same
+  order}:  Puma always gives 8, and row $b$ is branch $b$ at every $T$.  A row
+  containing NaN is a branch that does not exist at this $T$ (an \code{acos} or
+  \code{asin} out of range, a negative square root), or a joint the formula
+  leaves undefined there;  skip it with \code{np.all(np.isfinite(q))}.  When every
+  row contains NaN, no posture exists:  $T$ is unreachable.
 \item \code{ikin_Puma_labeled(T)} returns the same rows as dicts keyed by joint
   name.
 \item Link lengths are module-level constants (\code{d_1 = 0.6}, \ldots), visible
   at the top of the file.
+\end{itemize}
+
+\subsection{Checked and repaired modes (symbolic solutions)}\label{sec:modes}
+
+A closed form can fail where the arm itself is fine.  At some end-effector-poses
+a denominator in the formula is zero, or both arguments of an \code{atan2} are
+(``degenerate cases''), and there the formula gives a wrong joint-pose or none.
+Tool pointing straight down, or joints at multiples of $\pi/2$, are typical.
+So a symbolically solved robot has \textbf{three IK modes}:
+
+\begin{center}\small
+\begin{tabularx}{\textwidth}{@{}lp{0.36\textwidth}L@{}}
+\toprule
+mode & Python (C++) & returns \\
+\midrule
+symbolic & \code{ikin_<R>(T)} (\code{ikin(T)}) & the closed form's rows, nothing else;  fastest \\
+checked  & \code{solve_<R>(T)} (\code{solve(T)}) & the same rows, each a dict saying how far to trust it \\
+repaired & \code{solve_<R>(T, repair=True)} (\code{solve(T, true)}) & as checked, with rows a degenerate condition broke replaced by joint-poses polished numerically on the arm \\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+\begin{lstlisting}
+ck = load('CodeGen/Python/IK_checkedPuma.py')
+for s in ck.solve_Puma(T, repair=True):   # one dict per branch, branch order
+    if s['exists'] and not s['warnings']:
+        s['q']          # the joint-pose;  it reaches T
+    s['fk_error']       # ||dp|| + W_ROT*theta between FK(q) and T
+    s['degenerate']     # True: this branch is at or near a degenerate condition
+    s['source']         # 'symbolic', or 'repaired' (polished numerically)
+    s['alternates']     # repaired mode:  further valid joint-poses, same keys
+\end{lstlisting}
+
+\begin{itemize}
+\item \textbf{Which to use.}  Checked mode costs about 1\,ms in Python;  use it
+  unless you know your targets avoid degenerate conditions.  Repaired mode costs
+  the same away from a degenerate condition (the repair does not run) and up to
+  a few hundred ms in Python (a few ms in C++) at one.
+\item \textbf{\code{warnings}} is \code{[]} for a branch you can use;  otherwise
+  one plain sentence per problem.  Every key is listed in the report's
+  \emph{Calling the IK} section.
+\item The report's \emph{Degenerate conditions} section lists, for your robot,
+  every condition under which the formula degenerates, and says whether each one
+  is a singularity of the arm or only of the formula.
 \end{itemize}
 
 \subsection{One-variable Solution}
@@ -317,6 +366,7 @@ fk = load('CodeGen/Python/FK_numericPuma.py')
 T  = fk.fk_Puma(q)                 # 4x4 numpy array
 J6 = fk.jacobian_Puma(q)           # 6 x 6, EXPRESSED IN FRAME 6
 J0 = fk.jacobian_base(T, J6)       # the same, rotated into the base frame
+c  = fk.cond_Puma(q)               # Jacobian condition number (huge: singular)
 \end{lstlisting}
 
 
@@ -329,8 +379,9 @@ function, and a compiled-and-run program for each method.  The short version:
 \begin{itemize}
 \item \textbf{One file per robot}, \file{CodeGen/Cpp/<R>CppCode/<R>.cpp},
   everything in \code{namespace ikbt::<R>}:  \code{fk()}, \code{jacobian()}, and
-  the IK (\code{ikin()}, \code{solve()}, or \code{ikin_approx()} +
-  \code{refine_seed()}, as in Section~\ref{sec:method}).  Use it by including it:
+  the IK:  \code{ikin()} and \code{solve()} (symbolic), \code{solve()}
+  (one-variable), or \code{ikin_approx()} + \code{refine_seed()} (hybrid), as in
+  Section~\ref{sec:method}.  Use it by including it:
 \begin{lstlisting}
 #include "CodeGen/Cpp/PumaCppCode/Puma.cpp"
 // T is an Eigen::Matrix4d
@@ -348,9 +399,12 @@ g++ -std=c++17 -O2 -DIKBT_MAIN CodeGen/Cpp/PumaCppCode/Puma.cpp -o ik && ./ik
   robot file reaches the shared headers by a relative \texttt{\#include}
   (\file{../../../Cpp_src/...}).  To build elsewhere, copy \file{Cpp_src/} along
   with it at the same relative depth.
-\item Unreachable is an \textbf{empty vector}, not \code{false}.  The search
-  parameters, joint-name arrays and the two hybrid calls mirror the Python one
-  for one.
+\item \code{ikin(T)} returns every branch in a fixed order, NaN where it does
+  not exist, exactly as in Python;  test a row with \code{q.allFinite()}.
+  \code{solve(T)} and \code{solve(T, true)} return a
+  \code{std::vector<ikbt::IKSolution>} whose members have the names of the Python
+  dict keys.  The search parameters, joint-name arrays and the two hybrid calls
+  mirror the Python one for one.
 \end{itemize}
 
 %======================================================================
@@ -411,7 +465,11 @@ Perform the above steps for Python code
 \code{python3 -m scripts.cpp_closed_loop_check <R> --keep}\\[0.1in]
 Perform the above steps for generated C++ code.\\[0.4in]
 \code{python3 -m scripts.check_solution_sets <R>}\\[0.1in]
-Perform the above steps for the internal {\tt sympy} solution code.\\
+Perform the above steps for the internal {\tt sympy} solution code.\\[0.4in]
+\code{python3 -m scripts.numerical_closed_loop_sol_check <R> --keep --degenerate}\\
+\code{python3 -m scripts.cpp_closed_loop_check <R> --keep --degenerate}\\[0.1in]
+Symbolic solutions:  the same test at \emph{degenerate} end-effector-poses
+(tool straight down, joints at multiples of $\pi/2$), in all three IK modes.\\
 \end{tabular}
 \end{center}
 
@@ -479,13 +537,16 @@ code generators, not output:  the cleanup
 \begin{tabular}{p{0.36\textwidth}|p{0.64\textwidth}}
 \hline
 you see & it means \\\hline
-\code{ikin_<R>()} returns \code{False} (Python) or an empty vector (C++)
+every row of \code{ikin_<R>()} contains NaN
   & no posture exists at that end-effector-pose.  Check it is in the workspace,
     and in the DH table's units. \\\hline
-fewer joint-poses than the report's solution table has rows
-  & normal:  rows whose \code{acos}/\code{asin}/\code{sqrt} argument leaves its
-    domain at this end-effector-pose are postures that do not exist there, and
-    are dropped. \\\hline
+some rows contain NaN
+  & normal:  a row whose \code{acos}/\code{asin}/\code{sqrt} argument leaves its
+    domain at this end-effector-pose is a posture that does not exist there. \\\hline
+a finite row that does not reach $T$, at a ``special'' $T$ (tool straight down, axes aligned)
+  & a degenerate condition of the closed form.  Use \code{solve_<R>(T,
+    repair=True)};  the report's \emph{Degenerate conditions} section lists
+    them. \\\hline
 g++ dies on ``\code{XXXXX}'' in the C++ compile
   & a parameter has no \code{pvals} entry.  Deliberate:  a missing link length
     is never silently defaulted.  Add it to the robot's \file{Robot_Models/<R>.json} and re-solve, or
