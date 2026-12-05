@@ -301,22 +301,26 @@ for s in ck.solve_Puma(T, repair=True):   # one dict per branch, branch order
 
 \begin{lstlisting}
 ov = load('CodeGen/Python/IK_onevarC-Arm.py')
-for s in ov.solve_C_Arm(T):
+for s in ov.solve_C_Arm(T):  # one dict per joint-pose found
     s['q']            # the joint-pose, JOINT_NAMES order, ready for FK
-    s['error']        # ||dp|| + W_ROT*theta at q; accepted only if <= ACCEPT_TOL
+    s['fk_error']     # ||dp|| + W_ROT*theta between FK(q) and T
     s['known_value']  # the value of KNOWN_VARIABLE it was found at
     s['branch']       # which branch of the closed form it came from
     s['n_samples']    # the search resolution it settled at
+    s['warnings']     # [] unless something is worth knowing
 \end{lstlisting}
 
 \begin{itemize}
 \item The answers are \textbf{exact} --- the equations are your real arm's.
   Typical cost:  about 0.1\,s per call.
+\item Each dict has the keys of checked mode (Section~\ref{sec:modes}) plus
+  \code{known_value} and \code{n_samples};  \code{source} is \code{'onevar'}.
+  Every key is listed in the report's \emph{Calling the IK} section.
 \item \code{[]} means no solution was \textbf{found}, which is not quite the same
   as unreachable.
-\item If \code{n_samples == MAX_SAMPLES}, the search was still finding new
-  solutions when it stopped;  every returned one is still correct, but some may
-  be missing.  Raise \code{max_samples} for that end-effector-pose:
+\item If the search reached \code{MAX_SAMPLES}, it was still finding new
+  solutions when it stopped, and each dict's \code{warnings} says so:  every
+  returned one is still correct, but some may be missing.  Raise \code{max_samples} for that end-effector-pose:
   \code{solve_C_Arm(T, max_samples=16384)}.
 \item \code{ikin_<R>_given(T, value)}, in \file{IK_conditional<R>.py}, is the
   closed form at one assumed value.  It is exact \textbf{only} at a correct
@@ -333,13 +337,15 @@ Using generated code from the hybrid solution requires two separate calls:
 \begin{lstlisting}
 hy = load('CodeGen/Python/IK_hybrid_Raven-II.py')
 
-approx = hy.ikin_Raven_II_approx(T)       # one approximate joint-pose per posture
-q, err, iters = hy.refine_seed_Raven_II(T, approx[0])  # Numerical refinement for true arm
-if err <= 1e-9:
-    ...                                      # q puts the REAL arm at T
+approx = hy.ikin_Raven_II_approx(T)  # one approximate joint-pose per posture,
+                                     # NaN where that posture does not exist
+seed = next(q for q in approx if np.all(np.isfinite(q)))  # pick a posture
+r = hy.refine_seed_Raven_II(T, seed)  # numerical refinement on the true arm
+if not r['warnings']:                # converged:  r['fk_error'] <= 1e-9
+    r['q']                           # puts the REAL arm at T
 
-for r in hy.refine_all_Raven_II(T):          # hybrid-solve all solution poses
-    r['index'], r['q'], r['error'], r['converged']
+for r in hy.refine_all_Raven_II(T):  # every posture, refined;  entry b from row b
+    r['branch'], r['exists'], r['q'], r['fk_error'], r['iterations']
 \end{lstlisting}
 
 \begin{itemize}
@@ -350,8 +356,12 @@ Only a corrected joint-pose, solved by the numerical solver
 \item \textbf{\code{refine_seed} takes a joint-pose, not an index}, because
   choosing where to start \emph{is} choosing the posture --- the numerical solver stays
   near its starting point.
-\item \textbf{Test the error.}  \code{converged} can legitimately be false:  the
-  real arm may not reach $T$ in that posture, or at all.
+\item \textbf{Test the warnings.}  A refinement can legitimately fail to
+  converge (its \code{warnings} say so):  the real arm may not reach $T$ in that
+  posture, or at all.
+\item Each dict has the keys of checked mode (Section~\ref{sec:modes}) plus
+  \code{q_seed} and \code{iterations};  \code{source} is \code{'hybrid'}.
+  Every key is listed in the report's \emph{Calling the IK} section.
 \item \code{refine_all} is for learning,   which postures the real arm can
   actually reach.
 \item The module's header states how the approximate model was derived
@@ -381,7 +391,9 @@ function, and a compiled-and-run program for each method.  The short version:
   everything in \code{namespace ikbt::<R>}:  \code{fk()}, \code{jacobian()}, and
   the IK:  \code{ikin()} and \code{solve()} (symbolic), \code{solve()}
   (one-variable), or \code{ikin_approx()} + \code{refine_seed()} (hybrid), as in
-  Section~\ref{sec:method}.  Use it by including it:
+  Section~\ref{sec:method}.  Every \code{solve()}, \code{refine_seed()} and
+  \code{refine_all()} returns \code{ikbt::IKSolution}, whose members are the
+  Python dict's keys.  Use it by including it:
 \begin{lstlisting}
 #include "CodeGen/Cpp/PumaCppCode/Puma.cpp"
 // T is an Eigen::Matrix4d
@@ -554,11 +566,11 @@ g++ dies on ``\code{XXXXX}'' in the C++ compile
 no \file{FK_numeric<R>.py} after a symbolic solve
   & same cause:  FK needs every parameter to have a value.  The IK is still
     fine. \\\hline
-hybrid:  \code{converged} false / large error
+hybrid:  ``did not converge'' warning
   & the real arm does not reach $T$ from that starting joint-pose.  Try
     another, or the arm's current joint-pose;  if none converges, $T$ may be
     unreachable. \\\hline
-one-variable:  \code{n_samples == MAX_SAMPLES}
+one-variable:  ``reached MAX\_SAMPLES'' warning
   & the search has not settled;  raise \code{max_samples}. \\\hline
 one-variable:  \code{[]} for an end-effector-pose you believe reachable
   & raise \code{n_samples}/\code{max_samples}, and plot \code{error_curves_<R>(T)} to

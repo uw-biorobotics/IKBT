@@ -318,43 +318,48 @@ int main()
     q0 << 0.35, 0.60, -0.40, 0.90, 0.25, -0.70;
     const Eigen::Matrix4d T = CArm::fk(q0);
 
-    std::vector<ikbt::OneVarSolution> sols = CArm::solve(T);   // the 1-D search
+    std::vector<ikbt::IKSolution> sols = CArm::solve(T);   // the 1-D search
     if (sols.empty()) {
         printf("no solution FOUND -- which is not quite 'unreachable'\n");
         return 1;
     }
-    for (size_t i = 0; i < sols.size(); ++i) {
+    for (const ikbt::IKSolution &s : sols) {
         printf("q =");
-        for (int j = 0; j < sols[i].q.size(); ++j)
-            printf(" %8.4f", sols[i].q(j));
-        printf("   %s=%7.4f  err=%.2e  branch=%d  n=%d\n",
-               CArm::KNOWN_VARIABLE, sols[i].known_value,
-               sols[i].error, sols[i].branch, sols[i].n_samples);
+        for (int j = 0; j < s.q.size(); ++j)
+            printf(" %8.4f", s.q(j));
+        printf("   %s=%7.4f  fk_error=%.2e  branch=%d  n=%d\n",
+               CArm::KNOWN_VARIABLE, s.known_value,
+               s.fk_error, s.branch, s.n_samples);
+        for (const std::string &w : s.warnings)       // e.g. MAX_SAMPLES reached
+            printf("   WARNING: %s\n", w.c_str());
     }
-    if (sols[0].n_samples >= CArm::MAX_SAMPLES)
-        printf("WARNING: hit MAX_SAMPLES -- the set was still changing\n");
     return 0;
 }
 ```
 
-Eight postures in 9 ms, the first of them `q0` recovered to 7.9e-17:
+Eight postures in 7 ms, `q0` among them (the fourth) to 1.8e-16:
 
 ```
-q =   0.3500   0.6000  -0.4000   0.9000   0.2500  -0.7000   th_2= 0.6000  err=7.85e-17  branch=0  n=256
-q =   1.5111  -1.1905  -0.5291   0.4102  -1.5700  -0.2131   th_2=-1.1905  err=1.76e-16  branch=0  n=256
+q =   0.0393   0.9938  -0.5133   0.7176   0.6242  -0.3798   th_6=-0.3798  fk_error=5.55e-17  branch=1  n=256
+q =   0.4343  -2.7163   1.0077   0.9286   3.0142   1.7259   th_6= 1.7259  fk_error=5.55e-17  branch=1  n=256
+q =   0.4343   0.4253   2.1339   2.2130  -0.1273   1.7259   th_6= 1.7259  fk_error=1.57e-16  branch=0  n=256
+q =   0.3500   0.6000  -0.4000   0.9000   0.2500  -0.7000   th_6=-0.7000  fk_error=1.76e-16  branch=1  n=256
 ...
 ```
 
-`sols[i].q` is a **complete** joint vector in `ONEVAR_JOINT_NAMES` order, with the assumed variable
-already in its own chain position, so it goes straight into `CArm::fk()`.
+Each `s` is an `ikbt::IKSolution` (3.1), the type every path returns, with `source` `"onevar"`.
+`s.q` is a **complete** joint vector in `ONEVAR_JOINT_NAMES` order, with the assumed variable
+already in its own chain position, so it goes straight into `CArm::fk()`. `s.branch` is the row of
+the conditional closed form the root lies on, and several roots can share one.
 
 ### 2c. Hybrid (Raven-II) — two steps, on purpose
 
 **The two steps are called Phase I and Phase II**, and the generated code uses those names:
 
 - **Phase I**, `ikin_approx(T)` — the *derived* arm's closed form, evaluated at your goal pose. It
-  returns a list of joint vectors, one per posture. **They are seeds, not answers:** each one puts
-  the derived arm on the goal pose, and your arm is not the derived arm.
+  returns its B rows, one per posture, a NaN row where that posture does not exist at `T`.
+  **They are seeds, not answers:** each one puts the derived arm on the goal pose, and your arm is
+  not the derived arm.
 - **Phase II**, `refine_seed(T, q_seed)` — damped least squares against your TRUE arm's FK and
   Jacobian, starting from one seed. This is the call that returns an answer. (The file calls the
   one-seed version Phase IIa, and `refine_all(T)`, which runs it over every seed, Phase II.)
@@ -377,30 +382,32 @@ int main()
     q0 << 0.30, 1.20, 50.0, 0.40, 0.60, -0.25;
     const Eigen::Matrix4d T = Raven::fk(q0);
 
-    //  PHASE I -- seeds from the APPROXIMATE arm.  Not answers.
+    //  PHASE I -- seeds from the APPROXIMATE arm, B rows, NaN where a
+    //  posture does not exist at T.  Not answers.
     const std::vector<Eigen::VectorXd> seeds = Raven::ikin_approx(T);
-    printf("%zu seeds\n", seeds.size());
-    if (seeds.empty())
-        return 1;
+    printf("%zu rows\n", seeds.size());
 
     //  Pick the posture you want -- normally the seed nearest where the arm
     //  is now.  Here the arm is "now" at q0 plus a small offset.
     const Eigen::VectorXd q_now = q0 + Eigen::VectorXd::Constant(6, 0.05);
-    size_t pick = 0;
-    for (size_t i = 1; i < seeds.size(); ++i)
-        if ((seeds[i] - q_now).norm() < (seeds[pick] - q_now).norm())
-            pick = i;
-    printf("nearest seed: %zu\n", pick);
+    int pick = -1;
+    for (size_t i = 0; i < seeds.size(); ++i)
+        if (seeds[i].allFinite() && (pick < 0 ||
+                (seeds[i] - q_now).norm() < (seeds[pick] - q_now).norm()))
+            pick = (int) i;
+    if (pick < 0)
+        return 1;
+    printf("nearest seed: %d\n", pick);
 
     //  PHASE IIa -- correct it against the TRUE arm.
-    const ikbt::SolveResult r = Raven::refine_seed(T, seeds[pick]);
-    if (!r.converged) {
-        printf("did not converge: %s (metric %.3e)\n", r.reason, r.metric);
+    const ikbt::IKSolution r = Raven::refine_seed(T, seeds[pick]);
+    if (!r.warnings.empty()) {
+        printf("%s\n", r.warnings[0].c_str());     // e.g. did not converge
         return 1;
     }
     for (int j = 0; j < r.q.size(); ++j)
         printf(" %s=%8.4f", Raven::HYBRID_JOINT_NAMES[j], r.q(j));
-    printf("\n  %d iterations, metric %.3e\n", r.iterations, r.metric);
+    printf("\n  %d iterations, fk_error %.3e\n", r.iterations, r.fk_error);
     return 0;
 }
 ```
@@ -408,10 +415,10 @@ int main()
 Which prints:
 
 ```
-8 seeds
+8 rows
 nearest seed: 3
  th_1=  0.3000 th_2=  1.2000 d_3= 50.0000 th_4=  0.4000 th_5=  0.6000 th_6= -0.2500
-  3 iterations, metric 9.479e-12
+  3 iterations, fk_error 9.479e-12
 ```
 
 **A seed that has not been through Phase II does not put the real robot where you asked.** The
@@ -429,10 +436,9 @@ it needs by itself, and sections 1 and 2 are enough to call it. Read on when you
 
 - know what the types in those signatures are — `Eigen::Matrix4d`, `Eigen::VectorXd`, `std::vector<Eigen::VectorXd>` (3.1);
 - measure the distance between two poses yourself, with the same definition IKBT uses (3.2);
-- read the fields of what the hybrid path returns (`SolveResult`, 3.3) or what the one-variable
-  path returns (`OneVarSolution`, 3.4), or change their tolerances;
-- read what the symbolic path's `solve()` returns (`IKSolution`, 3.1) and how it checks and
-  repairs (3.5).
+- read the members of `IKSolution` (3.1), what every path's entry point returns, or change the
+  tolerances of the hybrid path's damped least squares (3.3) or the one-variable search (3.4);
+- read how the symbolic path's `solve()` checks and repairs (3.5).
 
 `Cpp_src/` is five hand-written header files plus a vendored copy of Eigen — **not generated, and
 one copy serves every robot**, so a fix in them reaches robots that were generated months ago.
@@ -451,7 +457,7 @@ you get, and an answer goes straight into any Eigen code with no conversion:
 | `Eigen::Matrix4d` | an end-effector-pose, a homogeneous transform. `T(row, col)`; `T(0, 3)` is x |
 | `Eigen::VectorXd` | one joint-pose. Dynamic size, so the shared numerics are not templated on DOF |
 | `std::vector<Eigen::VectorXd>` | one joint-pose per branch. From `ikin()`, always `IK_NBRANCHES` rows, a NaN row where that branch does not exist |
-| `ikbt::IKSolution` | one joint-solution-vector from `solve()`, with how far to trust it (below) |
+| `ikbt::IKSolution` | one joint-solution-vector from any path's entry point, with how far to trust it (below) |
 | `ikbt::Watch` | one degenerate condition that is near: `variable`, `form`, `condition`, `value` |
 | `Eigen::MatrixXd` | a Jacobian (6 x NDOF) |
 | `Eigen::Matrix3d` | a rotation |
@@ -459,29 +465,36 @@ you get, and an answer goes straight into any Eigen code with no conversion:
 
 `ikbt::INF` (`std::numeric_limits<double>::infinity()`) is the one constant.
 
-**`ikbt::IKSolution`**, what `solve()` returns one of per branch. Its members have the names of
-the keys of the python dict `solve_<R>()` returns, and `ikbtfunctions/solution_keys.py` is the one
-table of both (a unit test holds this struct to it):
+**`ikbt::IKSolution`**, what every path's entry point returns one of per joint-solution-vector:
+`solve()` on the symbolic and one-variable paths, `refine_seed()` and `refine_all()` on the hybrid
+path. Its members have the names of the keys of the python dicts those return, and
+`ikbtfunctions/solution_keys.py` is the one table of both (a unit test holds this struct to it).
+A member a path does not fill holds its unset value (NaN, -1, empty); the last column says which
+paths fill it:
 
-| member | type | meaning |
-|---|---|---|
-| `q` | `Eigen::VectorXd` | the joint-solution-vector, `JOINT_NAMES` order; NaN where undefined |
-| `branch` | `int` | slot number = row of the closed form, 0 .. B-1 |
-| `exists` | `bool` | false: this branch does not exist at T (an arccosine or arcsine out of range, a negative square root); `q` is all NaN |
-| `undefined` | `std::vector<std::string>` | joints that are NaN because their formula is undefined at T (a division by zero, atan2(0, 0)) |
-| `source` | `std::string` | `"symbolic"` (the closed form's own value) or `"repaired"` |
-| `alternates` | `std::vector<IKSolution>` | repaired mode: further valid joint-solution-vectors seeded from this branch |
-| `fk_error` | `double` | `‖dp‖ + w_rot·θ` between `fk(q)` and T; NaN if `q` has NaN |
-| `cond_J` | `double` | `cond()` at `q` |
-| `degenerate` | `bool` | a watch value of this branch is below `watch_tol`: the formula is at or near a degenerate condition |
-| `watch` | `std::vector<Watch>` | the degenerate conditions that are near |
-| `warnings` | `std::vector<std::string>` | empty when clean; one plain line per problem |
+| member | type | meaning | filled by |
+|---|---|---|---|
+| `q` | `Eigen::VectorXd` | the joint-solution-vector, `JOINT_NAMES` order; NaN where undefined | all |
+| `branch` | `int` | the row of the closed form it came from, 0 .. B-1 (one-variable: of the conditional closed form, which several roots can share; hybrid: of the derived arm's, -1 from `refine_seed()`) | all |
+| `exists` | `bool` | false: this branch does not exist at T (an arccosine or arcsine out of range, a negative square root); `q` is all NaN | all |
+| `undefined` | `std::vector<std::string>` | joints that are NaN because their formula is undefined at T (a division by zero, atan2(0, 0)) | symbolic |
+| `source` | `std::string` | `"symbolic"` (the closed form's own value), `"repaired"`, `"onevar"` or `"hybrid"` | all |
+| `alternates` | `std::vector<IKSolution>` | repaired mode: further valid joint-solution-vectors seeded from this branch | symbolic |
+| `fk_error` | `double` | `‖dp‖ + w_rot·θ` between `fk(q)` and T; NaN if `q` has NaN | all |
+| `cond_J` | `double` | `cond()` at `q` | all |
+| `degenerate` | `bool` | a watch value of this branch is below `watch_tol`: the formula is at or near a degenerate condition | symbolic |
+| `watch` | `std::vector<Watch>` | the degenerate conditions that are near | symbolic |
+| `warnings` | `std::vector<std::string>` | empty when clean; one plain line per problem | all |
+| `known_value` | `double` | the value of the assumed variable at this root | one-variable |
+| `n_samples` | `int` | the grid resolution the search settled at | one-variable |
+| `q_seed` | `Eigen::VectorXd` | the joint-pose damped least squares started from | hybrid |
+| `iterations` | `int` | damped-least-squares steps taken | hybrid |
 
 | function | line | what it does |
 |---|---|---|
-| `Eigen::Matrix4d from_array(const double T[4][4])` | 114 | interop with a plain row-major C array |
-| `void to_array(const Eigen::Matrix4d &M, double T[4][4])` | 124 | the other direction |
-| `Eigen::MatrixXd jacobian_base(const Eigen::Matrix4d &T, const Eigen::MatrixXd &J66)` | 137 | `J_0 = blkdiag(R,R) . J_66` — frame 6 into the base frame. Here because every generated file includes this header, so it is callable whichever path wrote the file |
+| `Eigen::Matrix4d from_array(const double T[4][4])` | 115 | interop with a plain row-major C array |
+| `void to_array(const Eigen::Matrix4d &M, double T[4][4])` | 125 | the other direction |
+| `Eigen::MatrixXd jacobian_base(const Eigen::Matrix4d &T, const Eigen::MatrixXd &J66)` | 138 | `J_0 = blkdiag(R,R) . J_66` — frame 6 into the base frame. Here because every generated file includes this header, so it is callable whichever path wrote the file |
 
 Line numbers are as of 2026-10-27 and will drift; the symbol names will not.
 
@@ -551,7 +564,9 @@ factorisation as numpy's `np.linalg.solve` — because `--dls` pins this against
 iteration for iteration. A singular system is a **rejected step**, not an error: that is what the
 damping is for.
 
-- **`converged` means `metric <= tol`.**  
+- **`converged` means `metric <= tol`.** `SolveResult` is the solver's own record; the generated
+  `refine_seed()` turns it into an `IKSolution`, and its `reason` into the warning of a
+  refinement that did not converge.
 
 - `reason` is one of `"converged"`, `"max_iter"`, `"lam_max"`.
 - `history` is the metric after every accepted step.
@@ -570,30 +585,31 @@ J06 in any robot's file.
 Generic, and written once for all robots. The generated `solve()` hands it two callbacks — "what
 does the closed form give at this value of the assumed variable" and "how wrong is each of those
 answers" — and it returns every value that reaches the goal pose. **You call `solve()`, not this.**
-The two types below are what `solve()` hands back and what configures it; the rest is here for
-diagnosis.
+`SearchRoot` is what it hands `solve()`, which turns each into an `IKSolution` (3.1), and
+`SearchConfig` configures it; the rest is here for diagnosis.
 
 **Types**
 
 | symbol | line | meaning |
 |---|---|---|
-| `struct OneVarSolution` | 76 | `Eigen::VectorXd q`, `double known_value`, `int branch`, `double error`, `int n_samples` |
-| `struct SearchConfig` | 85 | `lo`, `hi`, `periodic`, `n_samples`, `max_samples`, `accept_tol`, `dedup_tol`, `refine_iters` — defaults `[-pi, pi]`, periodic, 128, 4096, 1e-6, 1e-6, 80 |
-| `BranchesFn` | 103 | `std::function<std::vector<Eigen::VectorXd>(const Eigen::Matrix4d &, double)>` — "what does the closed form give at this value" |
-| `ErrorsFn` | 104 | `std::function<std::vector<double>(const Eigen::Matrix4d &, double)>` — "how wrong is each branch there" |
-| `ErrorCache` | 106 | `std::map<double, std::vector<double>>` — memo keyed on the sample value |
+| `struct SearchRoot` | 78 | `Eigen::VectorXd q`, `double known_value`, `int branch`, `double error`, `int n_samples`, `bool settled` |
+| `struct SearchConfig` | 88 | `lo`, `hi`, `periodic`, `n_samples`, `max_samples`, `accept_tol`, `dedup_tol`, `refine_iters` — defaults `[-pi, pi]`, periodic, 128, 4096, 1e-6, 1e-6, 80 |
+| `BranchesFn` | 106 | `std::function<std::vector<Eigen::VectorXd>(const Eigen::Matrix4d &, double)>` — "what does the closed form give at this value" |
+| `ErrorsFn` | 107 | `std::function<std::vector<double>(const Eigen::Matrix4d &, double)>` — "how wrong is each branch there" |
+| `ErrorCache` | 109 | `std::map<double, std::vector<double>>` — memo keyed on the sample value |
 
 **The entry point**
 
 | function | line |
 |---|---|
-| `std::vector<OneVarSolution> onevar_solve(const Eigen::Matrix4d &T, const BranchesFn &, const ErrorsFn &, const SearchConfig &)` | 529 |
+| `std::vector<SearchRoot> onevar_solve(const Eigen::Matrix4d &T, const BranchesFn &, const ErrorsFn &, const SearchConfig &)` | 533 |
 
 Climbs a **doubling ladder** — scan at `n_samples`, then 2n, 4n — and returns as soon as two
 successive resolutions agree about the whole set of postures, or when doubling would pass
-`max_samples`. Each returned solution carries the resolution it settled at in `n_samples`;
-**a value equal to `max_samples` means the answer was still changing**. Solutions returned there are
-still *sound* (each reaches `T` to within `accept_tol`) but their completeness is unproven.
+`max_samples`. Each returned root carries the resolution it settled at in `n_samples`, and
+**`settled` false means the answer was still changing** (the generated `solve()` turns that into a
+warning). Roots returned there are still *sound* (each reaches `T` to within `accept_tol`) but
+their completeness is unproven.
 
 An empty result means no solution was found, which is not quite "unreachable".
 
@@ -603,21 +619,21 @@ An empty result means no solution was found, which is not quite "unreachable".
 
 | function | line | what it does |
 |---|---|---|
-| `sample_values(cfg, n)` | 118 | n ascending values. `lo + span*(k/n)`, not an accumulated step, so a doubling re-uses the coarse grid's cached values *exactly* |
-| `wrap_value(t, cfg)` | 131 | back into `[lo, hi)` on a periodic domain |
-| `cached_errors(T, v, cache, errors)` | 147 | `errors()`, with the result cached against the value |
-| `error_of(T, t, b, cache, errors, cfg)` | 158 | one branch's error at one value; `INF` past the end of the branch list |
-| `scan_curves(T, n, cache, errors, cfg, values, curves)` | 177 | `curves[branch][i]`. **Gives every real sample two neighbours** — a wrap on a periodic domain, one extra step past each end on a finite one — without which a root at either end is never bracketed |
-| `golden(f, a, b, iters, fx, xtol)` | 232 | golden section. Not a derivative method: near a solution the error is a V, not a parabola |
-| `local_minima(curve)` | 272 | indices where the curve dips. A neighbour of `INF` is allowed and is often exactly where a solution is |
-| `max_abs_diff(a, b)` | 285 | `INF` on a size mismatch |
-| `dedup(found, tol)` | 300 | one entry per posture, keeping the most accurate |
-| `roots_in(...)` | 321 | bracket every dip in one branch's curve and refine it. **Accepted only if it reaches `accept_tol`** — a minimum that stops above it is a feature of the curve, not a solution |
-| `hunt_near(...)` | 357 | the **twin hunt**: re-scan one grid step around each root at 16x, three rounds |
-| `domain_edges(curve)` | 408 | adjacent finite/infinite pairs |
-| `hunt_edges(...)` | 420 | the **domain-edge probe**: bisect to the edge, then walk inward in halving steps |
-| `solve_at(T, n, ...)` | 478 | every root at ONE resolution — grid, then edges, then twins |
-| `same_postures(a, b, tol)` | 501 | the ladder's stopping test |
+| `sample_values(cfg, n)` | 121 | n ascending values. `lo + span*(k/n)`, not an accumulated step, so a doubling re-uses the coarse grid's cached values *exactly* |
+| `wrap_value(t, cfg)` | 134 | back into `[lo, hi)` on a periodic domain |
+| `cached_errors(T, v, cache, errors)` | 150 | `errors()`, with the result cached against the value |
+| `error_of(T, t, b, cache, errors, cfg)` | 161 | one branch's error at one value; `INF` past the end of the branch list |
+| `scan_curves(T, n, cache, errors, cfg, values, curves)` | 180 | `curves[branch][i]`. **Gives every real sample two neighbours** — a wrap on a periodic domain, one extra step past each end on a finite one — without which a root at either end is never bracketed |
+| `golden(f, a, b, iters, fx, xtol)` | 235 | golden section. Not a derivative method: near a solution the error is a V, not a parabola |
+| `local_minima(curve)` | 275 | indices where the curve dips. A neighbour of `INF` is allowed and is often exactly where a solution is |
+| `max_abs_diff(a, b)` | 288 | `INF` on a size mismatch |
+| `dedup(found, tol)` | 303 | one entry per posture, keeping the most accurate |
+| `roots_in(...)` | 324 | bracket every dip in one branch's curve and refine it. **Accepted only if it reaches `accept_tol`** — a minimum that stops above it is a feature of the curve, not a solution |
+| `hunt_near(...)` | 361 | the **twin hunt**: re-scan one grid step around each root at 16x, three rounds |
+| `domain_edges(curve)` | 412 | adjacent finite/infinite pairs |
+| `hunt_edges(...)` | 424 | the **domain-edge probe**: bisect to the edge, then walk inward in halving steps |
+| `solve_at(T, n, ...)` | 482 | every root at ONE resolution — grid, then edges, then twins |
+| `same_postures(a, b, tol)` | 505 | the ladder's stopping test |
 
 **Why three algorithms and not one.** Roots hide in three ways and each algorithm finds cases the
 others cannot. The ladder is the general one and is *not* proof — two successive grids can step over
@@ -710,7 +726,7 @@ searches for the values that are right.
 
 | symbol | what it is |
 |---|---|
-| `std::vector<OneVarSolution> solve(const Eigen::Matrix4d &T, int n_samples = N_SAMPLES)` | **the entry point.** Every joint vector that reaches `T` |
+| `std::vector<IKSolution> solve(const Eigen::Matrix4d &T, int n_samples = N_SAMPLES)` | **the entry point.** Every joint-solution-vector that reaches `T`, with `known_value` and `n_samples` set |
 | `std::vector<Eigen::VectorXd> ikin_given(const Eigen::Matrix4d &T, double <known>)` | the conditional closed form. The assumed value is an **argument**, not a constant |
 | `int ikin_array_given(double T[4][4], double sol[][], double <known>)` | fixed-array interface |
 | `void error_curves(const Eigen::Matrix4d &T, int n, std::vector<double> &values, std::vector<std::vector<double>> &curves)` | the raw scan at ONE resolution — for plotting, and for understanding a pose that comes back empty |
@@ -718,7 +734,7 @@ searches for the values that are right.
 | `std::vector<double> errors(const Eigen::Matrix4d &T, double value)` | the `ErrorsFn`. `INF` where a branch is undefined |
 | `SearchConfig search_config(int n_samples = N_SAMPLES)` | the baked-in config |
 | `ROBOT`, `KNOWN_VARIABLE`, `COND_KNOWN_VARIABLE` | the robot, and which variable was assumed known |
-| `ONEVAR_JOINT_NAMES[]`, `ONEVAR_NDOF` | the order of `OneVarSolution::q` |
+| `ONEVAR_JOINT_NAMES[]`, `ONEVAR_NDOF` | the order of `IKSolution::q` |
 | `SEARCH_LO`, `SEARCH_HI`, `PERIODIC`, `N_SAMPLES`, `MAX_SAMPLES`, `ACCEPT_TOL`, `DEDUP_TOL`, `ONEVAR_W_ROT` | the search parameters |
 
 Two things to know about `ikin_given()`:
@@ -744,12 +760,12 @@ derived arm's name**, which is in `APPROXIMATE_ARM`.
 
 | symbol | what it is |
 |---|---|
-| `std::vector<Eigen::VectorXd> ikin_approx(const Eigen::Matrix4d &T, bool filter_spurious = true)` | **PHASE I** — seeds from the approximate arm. `filter_spurious` drops branches that do not reach `T` on the approximate arm's own FK; pass `false` to see the raw list |
-| `SolveResult refine_seed(const Eigen::Matrix4d &T, const Eigen::VectorXd &q_seed, double tol = 1e-9, int max_iter = 100)` | **PHASE IIa** — the operational call. DLS against the **true** arm |
-| `std::vector<RefineRecord> refine_all(const Eigen::Matrix4d &T, double tol = 1e-9, int max_iter = 100)` | **PHASE II** — Phase IIa over every seed. `RefineRecord` is `{int index; Eigen::VectorXd q_seed; SolveResult result;}` |
+| `std::vector<Eigen::VectorXd> ikin_approx(const Eigen::Matrix4d &T)` | **PHASE I** — seeds from the approximate arm: its `IK_NBRANCHES` rows, a NaN row where that posture does not exist at `T` |
+| `IKSolution refine_seed(const Eigen::Matrix4d &T, const Eigen::VectorXd &q_seed, double tol = REFINE_TOL, int max_iter = 100)` | **PHASE IIa** — the operational call. DLS against the **true** arm; `branch` -1, `q_seed` and `iterations` set, a warning if `fk_error > tol` |
+| `std::vector<IKSolution> refine_all(const Eigen::Matrix4d &T, double tol = REFINE_TOL, int max_iter = 100)` | **PHASE II** — Phase IIa over every row of `ikin_approx(T)`, entry b with `branch` b; a NaN row gives `exists` false |
 | `TRUE_ROBOT`, `APPROXIMATE_ARM`, `DH_CHANGES` | which arm is which, and what was changed |
-| `HYBRID_JOINT_NAMES[]`, `NDOF` | the order of `q_seed` and of `result.q` |
-| `W_ROT`, `APPROX_TOL` | the metric weight; the Phase I acceptance tolerance |
+| `HYBRID_JOINT_NAMES[]`, `NDOF` | the order of `q_seed` and of `q` |
+| `W_ROT`, `REFINE_TOL` | the metric weight; Phase II's convergence tolerance (1e-9) |
 | `ikin_<D>(const Eigen::Matrix4d &T)`, `ikin_array_<D>(...)` | the **derived** arm's closed form |
 | `fk_<D>(q)`, `FK_JOINT_NAMES_<D>[]`, `NDOF_<D>` | the **derived** arm's forward kinematics. No Jacobian: nothing wants one for it |
 | `JOINT_NAMES[]`, `AUX_NAMES[]`, `IK_NJOINTS`, `IK_NBRANCHES` | the row order and sizes of the derived arm's closed form |

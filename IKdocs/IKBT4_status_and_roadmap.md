@@ -21,7 +21,7 @@ id, never by release.
 | S1c | … C++ | the same in `<Robot>.cpp`, `ikbt_checked.h` | | §3.7 |
 | S1d | … docs | CLAUDE.md, USER_MANUAL, CPP_API, TESTING, DEV_NOTES | | |
 | S1e | … release | merge into `main`, test there, tag v3.0.1 on `main`, fast-forward `release-3.0`, merge into `KinRedunancy` | | §5 |
-| **S2** | One return format | the list of joint-solution-vector dicts on the one-variable and hybrid paths | 4.0 | `degeneracy_fix_plan.md` §3.2 |
+| **S2** | One return format | the list of joint-solution-vector dicts on the one-variable and hybrid paths (done) | 4.0 | `degeneracy_fix_plan.md` §3.2 |
 | **S3** | Foundations, no symbolic work | | 4.0 | `redundancy_design.md` |
 | S3a | … rank gate | `subspace.py`, `subspace_rank` and the banner, `is_square` / `is_redundant`, `load_kinematics` in the tree, `numeric_only` stub | | §3, §5.1 |
 | S3b | … null space | `nullspace.py`: N, guards, merits | | §4.4, §5.2 |
@@ -42,7 +42,8 @@ each in its own commit with its own diff:
 - **S1** (done): `ikin_<R>` keeps NaN joint-solution-vectors in place, and the record gains the
   `checked` artifact (`IK_checked<R>.py`) for every symbolic robot; every recorded outcome is
   unchanged (`degeneracy_fix_plan.md` §4).
-- **S2**: the onevar and hybrid entry points return the common dict keys.
+- **S2** (done): the onevar and hybrid entry points return the common dict keys; the
+  hybrid Phase I returns all B rows. The record's artifacts and counts are unchanged.
 - **S3c**: the rotation weight becomes `L_reach`, which changes recorded error numbers but not
   answers.
 - **S4**: the one-variable search gains find-then-polish, so it can find more roots, and a robot
@@ -228,7 +229,8 @@ joint-solution-vector (`degeneracy_fix_plan.md` §3.2, which defines it for ever
 it for the symbolic path, with the common keys `q`, `branch`, `exists`, `undefined`, `source`,
 `alternates`, `fk_error`, `cond_J`, `degenerate`, `watch`, `warnings`. In S2 the one-variable and
 hybrid entry points return the same list, with their own keys beside the common ones
-(`known_value`, `n_samples`; `q_seed`, `iterations`). On the symbolic and hybrid paths B is the
+(`known_value`, `n_samples`; `q_seed`, `iterations`), and `ikin_<R>_approx` keeps all B rows in
+place. On the symbolic and hybrid paths B is the
 number of branches; on the one-variable path it is the number of roots found at T. A redundant arm
 has B infinite, so from S5 its `solve` returns **one family dict** (the closed form q(ψ),
 `ikin_given`, `nullspace`, and the optima, each an ordinary joint-solution-vector dict). In C++ the

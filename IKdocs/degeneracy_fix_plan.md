@@ -166,9 +166,8 @@ is unaffected.
 
 ### 3.2 The returned values: a list of dicts, on every path
 
-This section defines what every IK entry point returns, on every path, in both languages. S1
-builds it for the symbolic path, S2 brings the one-variable and hybrid paths onto it, and S5 adds
-the redundant form.
+This section defines what every IK entry point returns, on every path, in both languages. The
+symbolic path (S1), the one-variable and hybrid paths (S2) return it; S5 adds the redundant form.
 
 **Every entry point returns a list of dicts, one per joint-solution-vector.** The common keys are
 the same on every path; path-specific keys are added beside them. The list's length is B:
@@ -176,17 +175,17 @@ the same on every path; path-specific keys are added beside them. The list's len
 | path | B | from stage |
 |---|---|---|
 | symbolic (all three IK modes) | the branches of the closed form, fixed for the robot, in branch order, whatever T | S1 |
-| hybrid | the branches of the derived arm: one per seed, a non-finite seed kept with `exists = False` | S2 |
+| hybrid | the branches of the derived arm: entry b refined from row b of its closed form, a row that does not exist at T kept with `exists = False` | S2 |
 | one-variable | one per root the search accepts, so it varies with T; `branch` says which branch of the conditional closed form it came from | S2 |
 | redundant | infinite, so no list: **one family dict** instead (below) | S5 |
 
 ```python
 {
   'q':          np.array, n floats, chain order    # the joint-solution-vector; NaN where undefined
-  'branch':     int                                # slot = row of the closed form, 0 .. B-1
+  'branch':     int                                # row of the closed form it came from, 0 .. B-1
   'exists':     bool                               # False: branch does not exist at T, q all NaN
   'undefined':  [joint names]                      # NaN because a formula is undefined (§3.1); [] if none
-  'source':     'symbolic' | 'repaired'            # ... | 'onevar' | 'hybrid' (S2) | 'redundant' (S5)
+  'source':     'symbolic' | 'repaired' | 'onevar' | 'hybrid'   # ... | 'redundant' (S5)
   'alternates': [dict, ...]                        # repaired mode: further valid vectors seeded from this branch
   'fk_error':   float                              # ||dp|| + w_rot*theta of FK(q) against T; NaN if q has NaN
   'cond_J':     float                              # §3.6
@@ -214,14 +213,22 @@ repaired from branch 3 (DLS, 4 iterations)
 arm singular: cond_J 4e+12, q is one of a continuum of joint-solution-vectors
 ```
 
+On the one-variable and hybrid paths the common keys `undefined`, `alternates` and `watch` are
+`[]` and `degenerate` is False (S4 adds watch values to `ikin_<R>_given`). `fk_error` is
+re-measured from the returned q on every path; on the hybrid path a refinement that did not reach
+`REFINE_TOL` (1e-9) says so in `warnings`, and on the one-variable path so does a root found when
+the search reached `MAX_SAMPLES`. The hybrid entry points: `ikin_<R>_approx(T)` returns the derived
+arm's B rows, NaN rows in place (the seeds); `refine_all_<R>(T)` refines every row, entry b with
+`branch = b`; `refine_seed_<R>(T, q_seed)` refines one seed and returns one dict, `branch = -1`.
+
 **Path-specific keys**, beside the common ones:
 
 | key | path | meaning |
 |---|---|---|
 | `known_value` | one-variable | the assumed variable's value at this root |
 | `n_samples` | one-variable | the grid resolution the search settled at |
-| `q_seed` | hybrid | the derived arm's joint-solution-vector that seeded this one |
-| `iterations` | hybrid; repaired slots | DLS iterations |
+| `q_seed` | hybrid | the joint-pose DLS started from: the derived arm's row b, or the caller's seed |
+| `iterations` | hybrid | DLS iterations |
 | `T_star`, `dist` | m < 6 (`closest_<R>`, and the redundant optima) | the closest reachable end-effector-pose, and how far T is from it |
 | `psi`, `merit`, `cond_Js` | redundant optima | the free joints' values, the merit there, cond(J_s) |
 
@@ -246,8 +253,7 @@ the merit search found, each of those an ordinary joint-solution-vector dict.
 ```
 
 **C++.** A dict has no direct C++ equivalent, so each becomes a struct in `Cpp_src/ikbt_types.h`,
-standard library and Eigen only. S1 built `IKSolution` and `Watch` with the common keys; S2 adds
-the path-specific members and S5 `IKFamily`.
+standard library and Eigen only: `IKSolution` and `Watch`, and from S5 `IKFamily`.
 
 - a joint-solution-vector dict is `ikbt::IKSolution`, and the list is
   `std::vector<ikbt::IKSolution>`. Every key is a member of the same name: `q` an
@@ -261,7 +267,7 @@ the path-specific members and S5 `IKFamily`.
   members bound to the namespace's own `ikin_given()` and `nullspace()`.
 
 **One table defines the keys**, `ikbtfunctions/solution_keys.py`: each key's name, python type,
-C++ type and a one-line meaning (S2 adds the paths that fill it). The generated docstrings and
+C++ type, the paths that fill it, and a one-line meaning. The generated docstrings and
 the report section below are written from it, and `TestSolver036` holds `ikbt::IKSolution` to it
 member for member, so they cannot disagree. `cpp_closed_loop_check --degenerate` compares the two
 languages' checked modes slot for slot.

@@ -1019,7 +1019,7 @@ enumerated branch exists.** Three separate reasons, all normal:
    correcting exactly that displacement is what Phase II is for.
 2. **IKBT does not discard spurious branches.** It enumerates combinations of each unknown's
    solution branches without checking them against the original equations — which is why
-   Phase I has a `filter_spurious` argument at all, and why `expected.EXPECT` records robots
+   checked mode flags a branch that misses T, and why `expected.EXPECT` records robots
    whose branches legitimately do not all reproduce the pose.
 3. **A posture can fail to exist at a pose the arm reaches.** Elbow-up may exist where
    elbow-down does not. The arccosine leaving `[-1, 1]` is the *correct signal* that this
