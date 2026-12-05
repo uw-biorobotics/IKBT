@@ -1,6 +1,7 @@
 # Redundant and sub-6 arms: high-level design
 
-*Started 2026-11-19. Stage S3a (the rank gate, §3.2–3.3, §5.1) is built; the rest is design.*
+*Started 2026-11-19. Stages S3a (the rank gate, §3.2–3.3, §5.1) and S3b (null space, guards and
+merits, §4.4, §5.2) are built; the rest is design.*
 
 This turns two feasibility notes into one design: `IKdocs/redundant_arms_feasibility.md`
 ("feasibility") and `IKdocs/manip_subspace.md` ("subspace"). Section numbers like "feasibility §2"
@@ -505,10 +506,12 @@ self-test. `python3 -m scripts.subspace_report` tabulates n, m and the cause for
 
 ### 5.2 New: `ikbtbasics/nullspace.py`, numeric redundancy tools
 
-`row_space(J, m)`, `null_basis(J, free_idx)`, `cond_pair(...)`, `manipulability(J, m)`,
-`jl_merit(q, limits, beta)`. This module is the **test oracle** for the generated `nullspace`, in
-the role `numeric_ik` plays for DLS. It is validated on Planar4R, whose 3×4 Jacobian can be checked
-by hand.
+`row_space(J, m)`, `null_basis(J, free, m)`, `cond_pair(J, m, free)`, `manipulability(J, m)`,
+`jl_merit(q, limits, beta)`, and `nullspace()` / `merit()`, which scale the rotation rows by `w_rot`
+first. This module is the **test oracle** for the generated `nullspace`, in the role `numeric_ik`
+plays for DLS. It is validated on Planar4R, whose 3×4 Jacobian and closed form with th_1 given are
+checked by hand, and on the spatial test arms against the SVD null space, through
+`subspace.arm_numeric()` (FK and Jacobian from the DH table, any number of rows).
 
 ### 5.3 New and changed leaves
 

@@ -89,6 +89,11 @@ alpha is not a multiple of pi/2, each banner cause on an arm built to have it, a
 `pvals`. `TestSolver038` (`ikbtleaves/redundancy.py`) runs the gate's leaves, and the whole default
 tree on every arm in `REDUNDANT_ROBOTS`: each stops at the gate in seconds, writes nothing, and
 creates no FK pickle.
+`TestSolver039` (`ikbtbasics/nullspace.py`) checks the null-space basis, guards and merits on
+Planar4R by hand (its planar Jacobian, a finite difference of its hand-worked closed form with
+th_1 given, Cauchy-Binet), on Planar5R (kr = 2) and the three spatial test arms against the SVD
+null space, for unit invariance, at a chart singularity that cond(J) does not see, and the
+joint-limit merit's values and smoothness.
 
 **This is where solver-method coverage belongs.** Re-solving a whole robot to
 reach one leaf pays minutes for what a unit test buys in milliseconds.

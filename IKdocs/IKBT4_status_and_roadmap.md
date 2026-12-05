@@ -24,7 +24,7 @@ id, never by release.
 | **S2** | One return format | the list of joint-solution-vector dicts on the one-variable and hybrid paths (done) | 4.0 | `degeneracy_fix_plan.md` §3.2 |
 | **S3** | Foundations, no symbolic work | | 4.0 | `redundancy_design.md` |
 | S3a | … rank gate | `subspace.py`, `subspace_rank` and the banner, `is_square` / `is_redundant`, `load_kinematics` in the tree, `numeric_only` stub (done) | | §3, §5.1 |
-| S3b | … null space | `nullspace.py`: N, guards, merits | | §4.4, §5.2 |
+| S3b | … null space | `nullspace.py`: N, guards, merits (done) | | §4.4, §5.2 |
 | S3c | … closest | `L_reach`, DLS `stationary` stop, `closest_<R>`, the real-part seed measurement; **declared record change** | | §1.1, §4.5 |
 | **S4** | Chart singularities | watch values for `ikin_<R>_given`, locate-seed-polish in the one-variable search, symbolic special-case branches | 4.0 | `redundancy_design.md` §4.6 |
 | **S5** | Redundant solver | the given-variable branch with p free joints, `IK_redundant<R>.py` returning the family dict, `numeric_only` filled in, sums of angles of any length; every redundant arm with n ≤ 6 (Planar4R, Planar5R) solved end to end; kr ≤ 2 | 4.0 | `redundancy_design.md` §3.4, §4.3 |
@@ -61,7 +61,7 @@ are the two run-time steps of a hybrid solve, unrelated to these stages.
 
 ## How far ahead of the code are we?
 
-**S0 is done (2026-12-03), S1 is released as v3.0.1 (2026-12-04), S2 is done, and S3a, the rank gate, is built (2026-12-05).** Every robot is a file in `Robot_Models/`, read
+**S0 is done (2026-12-03), S1 is released as v3.0.1 (2026-12-04), S2 is done, and S3a (the rank gate) and S3b (null space, guards, merits) are built (2026-12-05).** Every robot is a file in `Robot_Models/`, read
 by a validating loader, and the five test arms are in, in the test-robot-set `REDUNDANT_ROBOTS`. Beyond that there
 are about 2,600 lines of design and theory (1,700 in the Markdown notes, 900 in the paper),
 detailed enough to implement from: modules, BT nodes, stages and tests.

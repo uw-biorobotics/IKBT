@@ -271,6 +271,24 @@ Two non-obvious requirements, both learned the hard way:
 Output is **line-oriented, never `\r`-animated** — a `\r` progress bar collapses in a captured log
 into one unreadable multi-kilobyte line. Do not add animation.
 
+### Null space, guards and merits (`ikbtbasics/nullspace.py`)
+
+Numeric tools for a redundant arm at one joint-pose, from its Jacobian alone (no closed form, no
+target, no branch): `null_basis()` gives **N = dq/dpsi = [I ; -J_s^-1 J_p]**, the null-space basis in
+the coordinates of the free joints psi, which is exactly the derivative of the closed form q(psi);
+`cond_pair()` the two advisory guards, **cond(J_m)** (is the ARM near a singularity) and
+**cond(J_s)** (is psi a good COORDINATE here -- a chart singularity, which cond(J) cannot see);
+`manipulability()` Yoshikawa's w over the m nonzero singular values; `jl_merit()` the product of
+smootherstep joint-limit merits, flat over the middle 80% of each range. `nullspace()` and `merit()`
+scale the rotation rows by `w_rot` first, as `cond_<R>` and the DLS do, so a threshold means the
+same on a metre and a millimetre model; N does not depend on the scaling. For m < 6, J_m is
+U_m^T J from the SVD. It is the **test oracle** for the generated `nullspace_<R>(q)` (stage S5),
+validated on Planar4R by hand (the planar Jacobian, a finite difference of the hand-worked closed
+form q(th_1), Cauchy-Binet) and on RR7, Panda7, RailPanda8 against the SVD null space.
+`subspace.arm_numeric()` supplies FK and the geometric Jacobian straight from the DH table, for
+arms with no `FK_numeric` module and any number of rows. Theory:
+`IKdocs/redundant_arms_feasibility.md` §2-§6.
+
 ### Hybrid code generation (`ikbtfunctions/output_hybrid_python.py`)
 
 What a hybrid solve delivers, for `Raven-II` (true) simplified to `Raven-II_a_5_0` (derived) --
