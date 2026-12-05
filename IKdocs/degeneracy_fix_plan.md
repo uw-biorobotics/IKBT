@@ -1,8 +1,9 @@
-# Degenerate cases in the symbolic path: fix plan for v3.0.1 (stage S1)
+# Degenerate cases in the symbolic path: design (stage S1, v3.0.1)
 
-*Plan only, no code yet. The numbers in §1 and §2 come from a throwaway prototype run on
-2026-11-22 against generated code on `KinRedunancy`, whose code generation is identical to
-`release-3.0`. Stage S1a measures them again under the definitions in §2.1 and replaces them.*
+*Built and released as v3.0.1 (2026-12-04). The numbers in §1 and §2 come from the prototype
+that motivated the design (2026-11-22). Measurements of the built code, the tolerances, and the
+decisions made while building it are in `DEV_NOTES.md`, "Degenerate cases: checked and repaired
+IK modes".*
 
 *Stage ids (S1, S1a … S1e, S2, S4) are defined in `IKBT4_status_and_roadmap.md`, which owns the
 numbering for all the planning documents.*
@@ -20,9 +21,10 @@ A closed form can break at a joint-pose where the arm is regular, because of whi
 taken from: a denominator vanishes, or both atan2 arguments do. Diankov (2010, §4.1) calls these
 **degenerate cases** and has IKFast emit special-case branches for them. IKBT 3.0 does not treat
 them. At the exact condition it either returns a **wrong** joint-solution-vector (atan2(0, 0) = 0)
-or **drops** a real one. Division by an exact zero raises `ZeroDivisionError` in python, which
-loses every vector of the call. In C++ it gives `inf`, which can come out the far side as a finite,
-wrong angle (`atan2(inf, x)` = π/2). Near
+or **drops** a real one. Division by an exact zero gives `inf` in both languages when T holds
+numpy floats (python adds a RuntimeWarning), and `inf` can come out the far side as a finite,
+wrong angle (`atan2(inf, x)` = π/2). When T holds plain python floats it raises
+`ZeroDivisionError` instead, which loses every vector of the call. Near
 the condition it loses digits, about 1e-16 / D.
 
 Random targets never hit an exact zero, so every existing check passes. Targets people actually
@@ -47,7 +49,7 @@ do command such targets need IK that is right there, and an opt-in repaired mode
 
 ### 2.1 What the counts mean
 
-Three target families (the same three are the tests in §4):
+Three target families (the tests of §4 use these three, plus random targets as a control):
 
 - **π/2 joint-poses**: q0 with every revolute joint at a multiple of π/2 and prismatic joints at
   random values. T = FK(q0), with every entry within 1e-12 of 0 or ±1 snapped to it.
@@ -103,7 +105,8 @@ Prototype results (`numeric_ik.solve_numeric`, 30 iterations, de-duplicated modu
 - **Fewer than 6 joints: mostly fixed.** Missing, before → after: Bartell 76 → 0 of 80, Axtman13
   20 → 0, DZhang 32 → 0. Still missing after repair: Wachtveitl 18 of 49, Palm13 7 of 80, Sims11 6 of
   80, Mackler13 and MiniDD 1 each. All five have prismatic joints and recover q0 on every generic
-  target, so what remains is degeneracy. Stage S1a investigates it (§6).
+  target, so what remains is degeneracy. The built repair adds a random multistart (§3.4), and with
+  it every generating q0 is recovered on every robot (`DEV_NOTES.md`).
 - **Arm-singular joint-poses** (cond(J) > 1e8, about half of the π/2 targets: th_5 ∈ {0, π}): the
   generating q0 is one point of a continuum, so the test asks only for some valid
   joint-solution-vector. It gets one on nearly every target.
@@ -140,8 +143,8 @@ repair, which are numerical, live in a separate module.
   kept in its slot instead of dropped, so the count is always B (the rule `ikin_<R>_given` already follows).
   `IK_equations<R>.py` imports nothing new, gives no warnings, and has no new guards. So at an exact
   degenerate condition, symbolic mode still gives what the formula gives: atan2(0, 0) = 0, a wrong
-  angle; in C++ `inf` from 1/0, which can come out as a finite, wrong angle; and in python a
-  `ZeroDivisionError` that fails the whole call.
+  angle; `inf` from 1/0, which can come out as a finite, wrong angle; and in python, when T
+  holds plain floats, a `ZeroDivisionError` that fails the whole call.
 - **Checked mode never adds, drops or moves a joint-solution-vector.** Slot b holds symbolic mode's vector b, with
   NaN only where §3.3's guards find a joint undefined. Elsewhere it annotates exactly what symbolic mode
   returned, wrong ones included, so a user sees the closed form's own answer and how far to trust
@@ -150,13 +153,16 @@ repair, which are numerical, live in a separate module.
   Repaired ones say so, and carry the warning that made the repair necessary. A slot can still be
   NaN when its branch does not exist at T.
 
-`IK_checked<R>.py` carries **its own copy of the closed form**, `_ikin_dc_<R>(T)`, with every
-division guarded by `inv_dc` (§3.3). It is written from the same sympy expressions in the same run
-as `IK_equations<R>.py`, so the two cannot drift apart. They give the same B vectors on every
-target where no guard fires. It imports its sibling `FK_numeric<R>`, which every path
-already writes (precedent: `IK_onevar` and `IK_hybrid_` import siblings). It emits `REFINE_CORE`
+`IK_checked<R>.py` carries **its own guarded copy of the closed form**, `_ikin_dc_<R>(T)`, in
+which every form that can degenerate goes through a guard (§3.3). It is written from the same
+sympy expressions in the same run as `IK_equations<R>.py`, by `guarded_closed_form()`, which the
+C++ generator shares, so the copies cannot drift apart. They give the same B vectors, to the last
+bit, on every target where no guard fires. It imports its sibling `FK_numeric<R>`, which every path
+already writes (precedent: `IK_onevar` and `IK_hybrid_` import siblings), and emits the DLS solver
 verbatim, so it still stands on numpy alone. On a solve with incomplete `pvals` there is no FK
-module, so `IK_checked<R>.py` is not written and the report says why. Symbolic mode is unaffected.
+module, so `IK_checked<R>.py` is not written: the solve prints why, and the report has neither the
+*Calling the IK* nor the *Degenerate conditions* section and does not list the file. Symbolic mode
+is unaffected.
 
 ### 3.2 The returned values: a list of dicts, on every path
 
@@ -240,7 +246,8 @@ the merit search found, each of those an ordinary joint-solution-vector dict.
 ```
 
 **C++.** A dict has no direct C++ equivalent, so each becomes a struct in `Cpp_src/ikbt_types.h`,
-standard library and Eigen only:
+standard library and Eigen only. S1 built `IKSolution` and `Watch` with the common keys; S2 adds
+the path-specific members and S5 `IKFamily`.
 
 - a joint-solution-vector dict is `ikbt::IKSolution`, and the list is
   `std::vector<ikbt::IKSolution>`. Every key is a member of the same name: `q` an
@@ -253,10 +260,11 @@ standard library and Eigen only:
   `std::map<std::string, std::vector<std::string>>`, and the two methods as `std::function`
   members bound to the namespace's own `ikin_given()` and `nullspace()`.
 
-**One table defines the keys.** Name, python type, C++ member and type, the paths that fill it,
-and a one-line meaning, in one python table in the generator. The python docstrings, the C++
-struct comments, the report section below, USER_MANUAL and CPP_API.md are all written from it, so
-they cannot disagree; `cpp_closed_loop_check` compares the two languages key by member.
+**One table defines the keys**, `ikbtfunctions/solution_keys.py`: each key's name, python type,
+C++ type and a one-line meaning (S2 adds the paths that fill it). The generated docstrings and
+the report section below are written from it, and `TestSolver036` holds `ikbt::IKSolution` to it
+member for member, so they cannot disagree. `cpp_closed_loop_check --degenerate` compares the two
+languages' checked modes slot for slot.
 
 **The report defines the returned values.** Every report gains a section, *Calling the IK: what
 it returns*, beside *Files Produced*: the entry point, B for this robot's path (the number, on the
@@ -264,47 +272,51 @@ symbolic path), and the table restricted to the keys this path fills, with the C
 each. A user reading one robot's report can call its code without the manual. Written from the
 same table; `generated_files_section()` and this section change together.
 
-### 3.3 Warnings come from watch values, outside the closed form
+### 3.3 Watch values, recorded by the guards
 
-At code generation, walk each solution expression's sympy tree and record a **watch value** for
-every form that can degenerate:
+At code generation, `guarded_closed_form()` walks each solution expression's sympy tree and wraps
+every form that can degenerate in a **guard**. The guard computes what the form computes, and
+also records the form's **watch value**, its distance from the degenerate condition, relative to
+a scale fixed at codegen:
 
-| form | watch value | flagged when |
-|---|---|---|
-| `x / D` (any negative power) | D | small relative to its scale |
-| `atan2(y, x)` | x² + y² | small relative to its scale |
-| `acos(a)`, `asin(a)` | 1 − a² | small (two branches meet) |
-| `sqrt(u)` | u | small (two branches meet) |
+| form | guard | watch value | an exact zero |
+|---|---|---|---|
+| `x / D` (any negative power) | `x / den_w(D)` | \|D\| / scale | NaN: the joint is `undefined` |
+| `atan2(y, x)` | `atan2_w(y, x)` | hypot(y, x) / scale | NaN: the joint is `undefined` |
+| `acos(a)`, `asin(a)` | `acos_w`, `asin_w` | 1 − a² | below zero: the branch does not `exist` |
+| `sqrt(u)` | `sqrt_w(u)` | u / scale | below zero: the branch does not `exist` |
 
-Every watch value is an expression in the elements of T, the parameters, and joint variables, and
-every joint variable it uses is already in the joint-solution-vector. So `IK_checked<R>.py`
-contains a generated `watch_<R>(T, q)` that evaluates them for one vector, after the fact. **The
-closed form is not instrumented for this**, and symbolic mode stays as it is. The scale and the
-threshold are set in S1a, in the arm's units (`w_rot_for`).
+A branch with a watch value below `WATCH_TOL` (1e-8) is `degenerate`. The digits a formula loses
+there are about 1e-16 / value, so a branch flagged at that threshold is still good to about 1e-8.
+Each slot knows which watch values its branch uses, including those of its sum-of-angles
+intermediates, so a slot's `watch` and `warnings` name only its own formulas.
 
-**The guards live only in the numeric code.** When `IK_checked<R>.py` writes its copy of the closed
-form, `dc_rewrite()` swaps in two more checked functions, beside `acos_dc`/`asin_dc`/`sqrt_dc`:
+**`den_w` returns D itself**, so the guarded copy does the same division as `ikin`, `x / D`,
+never `x * (1/D)`. The two round differently, and a degenerate condition amplifies that into a
+different joint.
 
-- `inv_dc(D)`: `1/D`, except that D = 0 exactly gives NaN instead of raising (python) or `inf`
-  (C++). Every negative power `D**-k` becomes `inv_dc(D)**k`.
-- `atan2_dc(y, x)`: `atan2(y, x)`, except that y = x = 0 exactly gives NaN instead of 0.
-
-Each guard records which kind fired, per slot: acos/asin/sqrt mean the branch does not exist
-(`exists = False`), `inv_dc`/`atan2_dc` mean the joint is undefined (`undefined`). Only an exact zero
-is NaN; a value merely near zero is kept, and `watch_<R>` warns about the digits it lost.
-`IK_equations<R>.py` is written without these two swaps. The C++ `solve()` uses the same guards
-(in `ikbt_types.h`) in its own copy; C++ `ikin()` does not. CLAUDE.md "Still open 1" is then closed
-for checked and repaired modes, and documented as symbolic-mode behaviour.
+**The guards exist only in the guarded copy.** `IK_equations<R>.py` and C++ `ikin()` are written
+without them. The C++ guards are in `Cpp_src/ikbt_checked.h`. So at an exact degenerate
+condition the 1/0 of §1 is NaN in checked and repaired modes, and stays `inf` (or
+`ZeroDivisionError`) in symbolic mode, as documented.
 
 ### 3.4 Repair (repaired mode)
 
-Repair runs on a slot when its vector fails the FK check (wrong), has undefined joints, or is
-flagged by `watch_<R>` (imprecise). A slot whose branch does not exist is left alone, unless a
-perturbed target shows that branch existing next to T (two branches meeting, an acos argument of
-exactly ±1).
+**Repair runs only where it is needed:** when some slot is `degenerate`, or when no slot passes
+the FK check (`fk_error` below `ACCEPT_TOL` = 1e-6 L, L the arm's length scale). A closed-form
+row that misses T away from any degenerate condition is a spurious branch of the solve, not a
+degeneracy (DZhang, Mackler13, MiniDD, Panda, Parkman13 have them at every target); it is left
+alone, with its "FK check failed" warning. So on random targets repair never runs, and checked
+and repaired modes cost the same.
 
-Seed and polish as in §2.2. Every seed comes from some branch b, either at T or at a perturbed T',
-and **a polished vector goes back to the slot of the branch that seeded it**:
+Seed and polish as in §2.2: DLS on the true arm to `POLISH_TOL` = 1e-12 L in at most 30
+iterations, from every seed. Where those seeds still leave a degenerate slot undefined or wrong,
+a multistart of 32 random joint-poses, 100 iterations each, follows. The random numbers restart
+on every call, so a call is deterministic; python and C++ draw different numbers, so their
+repaired modes agree in what they find, not bit for bit.
+
+Every seed comes from some branch b, either at T or at a perturbed T', and **a polished vector
+goes back to the slot of the branch that seeded it**:
 
 - the best one from b, if it passes the FK check, replaces slot b's vector, with
   `source = 'repaired'`;
@@ -312,10 +324,9 @@ and **a polished vector goes back to the slot of the branch that seeded it**:
   answer is not isolated, at an arm singularity (a continuum) or where two seeds from one branch
   split.
 
-So the list keeps its B slots, and nothing found is thrown away. Two slots may hold the same vector,
-as they can today where two branches meet. Every accepted vector has passed the same FK check, so
-repair can only add correct joint-solution-vectors. Measure the trigger rate on random targets; it should be about zero, so
-the cost is one FK and one `watch_<R>` per vector.
+So the list keeps its B slots, and nothing found is thrown away. Two slots may hold the same
+vector, as they can where two branches meet. Every accepted vector has passed the same FK check,
+so repair can only add correct joint-solution-vectors.
 
 ### 3.5 Report section: Degenerate conditions
 
@@ -329,14 +340,15 @@ catalog as §3.3:
   "tool z-axis parallel to the base z-axis (pointing straight up or down)"; `Px = Py = 0` means
   "wrist centre on the base axis". A short pattern table; anything else is printed as the
   condition alone;
-- **its class**, found numerically at codegen: map the watch value to joint space, find a
-  joint-pose where it is zero (sign change over a few hundred random joint-poses, then
-  Gauss–Newton), and evaluate cond(J) there. **Arm singularity** (cond ≈ 1e16: the arm itself
+- **its class**, found numerically at codegen: map the watch value to joint space, drive it to
+  zero by a bounded pattern search from random joint-poses (inside the box the repair samples, at
+  most 20000 moves, about 1 s per robot), and evaluate cond(J) there. **Arm singularity** (cond ≈ 1e16: the arm itself
   loses a direction, and no formula can avoid it) or **formula only** (normal cond: the arm is fine
   there, and repaired mode handles it). The example joint-pose is printed with it;
 - or "no zero found", when the watch value never vanishes on the arm.
 
-The section also goes into `graphs/` as plain text, so it can be read without LaTeX.
+The section also goes into `graphs/<R>_degenerate.txt` as plain text, so it can be read
+without LaTeX.
 
 ### 3.6 Jacobian condition number
 
@@ -352,11 +364,14 @@ since on an arm with m < n the plain number is infinite everywhere.
 
 - **Python.** `IK_equations<R>.py` (symbolic mode, NaN joint-solution-vectors kept in their slots, otherwise unchanged) and the
   new `IK_checked<R>.py` (checked and repaired modes, with its own guarded copy of the closed form).
-- **C++.** `<Robot>.cpp` stays one file per robot. `ikin()` keeps NaN joint-solution-vectors in their slots, as python
-  does, and calls nothing numeric. `ikin_array()` already has a fixed size.
-  Beside it go a generated `watch()` and `solve(T, bool repair = false)`, returning
-  `std::vector<ikbt::IKSolution>` (the struct of §3.2, in `ikbt_types.h`). The generic check and
-  repair go in a new `Cpp_src/ikbt_checked.h`, which uses `ikbt_dls.h`.
+- **C++.** `<Robot>.cpp` stays one file per robot. `ikin()` keeps NaN joint-solution-vectors in
+  their slots, as python does, and calls nothing numeric; `ikin_array()` fills every row. Beside
+  it, a checked section (`output_cpp_checked.py`): `watches()`, the watch table; `ikin_dc()`, the
+  guarded copy; `checked_arm()`, everything the generic code needs to know about this robot; and
+  `solve(T, bool repair = false)`, returning `std::vector<ikbt::IKSolution>` (the struct of §3.2,
+  in `ikbt_types.h`). The guards and the generic check and repair are in
+  `Cpp_src/ikbt_checked.h`, which uses `ikbt_dls.h`. `cond()` sits beside `jacobian()` on every
+  path.
 - **Other paths:** `ikin_given` on the one-variable path, which already keeps every vector in place,
   and the hybrid path's Phase II, which already polishes. Phase I (`ikin_<R>_approx`) now hands it
   B seeds, NaN ones included; Phase II already reports a non-finite seed as `'q': None`, and its
@@ -386,53 +401,44 @@ report and the wrapper that say how far to trust them.
 
 ## 4. Tests
 
-- **A degenerate-target option** in `check_solution_sets`, `numerical_closed_loop_sol_check` and
-  `cpp_closed_loop_check` (`--degenerate`), over the three families of §2.1. It reports the counts
-  of §2.1 for each mode:
+- **`--degenerate`** in `numerical_closed_loop_sol_check` (python, `scripts/degenerate_targets.py`)
+  and `cpp_closed_loop_check` (C++), over the three families of §2.1 and random targets as the
+  control. Any breach fails the robot:
   - every mode returns exactly B slots, on every target;
-  - checked mode holds symbolic mode's vectors slot for slot, NaN only where a guard fired, and flags every
-    wrong one;
-  - repaired mode is sound always, recovers the generating q0 at every regular joint-pose, and returns
-    some valid joint-solution-vector at every arm-singular one.
-- **Two toys** beside the existing ones: an atan2(0, 0) closed form and a 1/0 closed form. Each
-  first asserts that today's `ikin` is wrong or empty, then that checked mode flags it and repaired mode
-  repairs it.
-- **The report section**: every listed condition has a zero, and its class agrees with cond(J) at
-  a second zero found from another start.
-- **`robot_tests --quick`** runs the degenerate-target option on its six robots. **`--full --diff`**:
-  `IK_equations` changes only by keeping NaN joint-solution-vectors, `IK_checked` is new for all 32 robots. The
-  recorded outcomes must not change except in the degenerate columns and wherever a count of
-  returned joint-solution-vectors was recorded.
+  - checked mode holds symbolic mode's vectors slot for slot, NaN only where a guard fired, and
+    flags every wrong one;
+  - repaired mode never returns a vector that misses T without a warning, recovers the generating
+    q0 at every regular target, and returns some valid joint-solution-vector at every
+    arm-singular one;
+  - C++ checked mode equals python's, value for value, NaN included.
+- **Toys** (`TestSolver035`): an atan2(0, 0) closed form and a 1/0 closed form, each wrong in
+  symbolic mode, flagged in checked mode and right in repaired mode; and a regular target that
+  repair leaves untouched.
+- **`robot_tests --full --diff`**: all robots regenerated, every recorded outcome unchanged; the
+  record gains the `checked` artifact.
 - **`cond()`** is covered by `cpp_closed_loop_check --fk`, elementwise against python.
-- **Timing:** symbolic mode and checked mode on generic targets, and the repair cost on degenerate ones.
+- **Timing** is printed by both `--degenerate` checks, per mode and family.
 
 ## 5. Sub-stages of S1
 
-| stage | delivers |
+All done.
+
+| stage | delivered |
 |---|---|
-| **S1a** harness | the degenerate-target option in `check_solution_sets` (reproduces §1 under the §2.1 definitions and becomes the gate); investigate the n < 6 prismatic residuals; settle the tolerances and the watch threshold |
-| **S1b** python | the key table and the report's *Calling the IK* section (§3.2), NaN joint-solution-vectors kept in `ikin_<R>`, watch catalog and `watch_<R>`, `inv_dc`/`atan2_dc` in `dc_rewrite` for `IK_checked` only, `IK_checked<R>.py` (checked and repaired modes), `cond_<R>`, the *Degenerate conditions* section, toys, all robots regenerated, `--full --diff` |
-| **S1c** C++ | the same in `output_cpp`, `ikbt_types.h` (`IKSolution`, `Watch`) and `ikbt_checked.h`, `--degenerate` in `cpp_closed_loop_check`, parity with python |
-| **S1d** docs | CLAUDE.md (the three IK modes; B slots, replacing "a non-finite row is dropped"; Still open 3 closed, Still open 1 closed for checked and repaired modes), USER_MANUAL (what each mode guarantees), CPP_API.md, TESTING.md, DEV_NOTES.md (these numbers) |
-| **S1e** release | on `release-3.0`, tag v3.0.1, merge forward into `main` and `KinRedunancy`. `main` differs from `release-3.0` only in report code, so no conflict is expected |
+| **S1a** harness | `--degenerate` in `numerical_closed_loop_sol_check` (`scripts/degenerate_targets.py`); the tolerances |
+| **S1b** python | the key table and *Calling the IK* section, NaN joint-solution-vectors kept in `ikin_<R>`, the guards and `IK_checked<R>.py` (checked and repaired modes), `cond_<R>`, the *Degenerate conditions* section, toys, all robots regenerated |
+| **S1c** C++ | the same in `<Robot>.cpp`, `ikbt_types.h` (`IKSolution`, `Watch`) and `ikbt_checked.h`; `--degenerate` in `cpp_closed_loop_check` |
+| **S1d** docs | CLAUDE.md, USER_MANUAL, CPP_API.md, TESTING.md, DEV_NOTES.md |
+| **S1e** release | merged into `main`, tested there with main's own post-3.0 work (User Manual, `--long` report), tagged v3.0.1 on `main`; `release-3.0` fast-forwarded to the tag; merged forward into `KinRedunancy` |
 
-## 6. Risks
+## 6. Limits
 
-- **The n < 6 residuals** (S1a). On Wachtveitl, Palm13, Sims11, Mackler13 and MiniDD some generating
-  q0 are still missing after repair, which means none of the seeds of §2.2 starts inside q0's
-  convergence basin. If S1a finds no better seed, the fallback for a repaired-mode slot that is still
-  undefined after repair is a small DLS multistart on the true arm. That is slower, but only
-  on a measure-zero set of targets.
-- **What to return at an arm singularity.** Polish lands on some members of a continuum. The
-  warning says so, and the docs say the vectors there are representatives, not the full set.
-- **Tolerances.** The accept tolerance and the watch threshold must be in the arm's units
-  (`w_rot_for`, the same scale the hybrid path uses).
-- **Callers of `ikin_<R>` outside IKBT.** Today every joint-solution-vector they get is finite.
-  After v3.0.1 some may hold NaN. A caller already has to choose one of B vectors, rejecting the
-  others, so the extra test is small, but the release notes and USER_MANUAL say so plainly, with
-  the one-line test (`np.all(np.isfinite(q))`).
-- **Cost.** Checked mode costs one FK, one Jacobian and one `watch_<R>` per vector. Expected small next to
-  the closed form, and measured in S1b.
+- **An arm singularity has a continuum of answers.** Repair lands on some members of it. The
+  warning says so, and the vectors there are representatives, not the full set.
+- **Spurious branches stay.** A row that misses T away from any degenerate condition is flagged,
+  not repaired (§3.4).
+- **Callers of `ikin_<R>` outside IKBT** now get NaN rows where they used to get a shorter list.
+  The README and USER_MANUAL say so, with the one-line test (`np.all(np.isfinite(q))`).
 
 ## 7. Decisions
 
@@ -443,29 +449,33 @@ Settled:
 2. **Every path returns a list of dicts, one per joint-solution-vector** (§3.2), with a warnings list
    that is `[]` when clean. A redundant arm, whose B is infinite, returns one family dict instead.
    C++ uses one struct, `ikbt::IKSolution`, for every path, and the report defines the keys.
-3. **v3.0.1** on `release-3.0`.
+3. **v3.0.1**, tagged on `main` (§5, S1e).
 4. **Every mode returns B slots, in branch order** (§3.1). NaN marks only what is undefined, and
    repaired mode's extra vectors go into the seeding slot's `alternates`.
-5. **The closed form in `IK_equations<R>.py` gets no new guards.** `inv_dc` and `atan2_dc` appear
-   only in `IK_checked<R>.py`'s own copy (§3.3).
+5. **The closed form in `IK_equations<R>.py` gets no new guards.** The guards appear only in
+   the guarded copy (§3.3).
 6. **Symbolic mode keeps NaN joint-solution-vectors in v3.0.1.** Code that chooses among the B vectors
    already rejects all but one; rejecting a NaN one is a one-line addition.
 7. **Separation is by function in C++.** `<Robot>.cpp` stays one file per robot: `ikin()` is the pure
    symbolic answer and calls nothing numeric, while `solve()` and the generic
    `Cpp_src/ikbt_checked.h` hold the numerics. In python the separation is by module.
 
-Open: the names, one at a time.
+8. **Repair runs only at a degenerate target, or where no slot is right** (§3.4).
+9. **Tolerances relative to the arm's length L**: `ACCEPT_TOL` 1e-6 L, `POLISH_TOL` 1e-12 L;
+   `WATCH_TOL` 1e-8 (watch values are already relative); `SINGULAR_COND` 1e8; `PERTURB` 1e-7.
+
+The names, as built:
 
 | # | name | what it is |
 |---|---|---|
 | N1 | `IK_checked<R>.py` | python module for checked and repaired modes |
 | N2 | `solve_<R>(T, repair=False)` | entry point for the checked and repaired modes; C++ `solve(T, bool repair = false)` |
-| N3 | `_ikin_dc_<R>(T)` | the guarded copy of the closed form, inside N1 |
-| N4 | `watch_<R>(T, q)` | watch values for one joint-solution-vector; C++ `watch()` |
+| N3 | `_ikin_dc_<R>(T)` | the guarded copy of the closed form, inside N1; C++ `ikin_dc()` |
+| N4 | `WATCHES`, `SLOT_WATCHES` | the watch table and each slot's entries in it; C++ `watches()`, `checked_arm()` |
 | N5 | `cond_<R>(q)` | Jacobian condition number, in `FK_numeric<R>.py`; C++ `cond()` |
-| N6 | `inv_dc`, `atan2_dc` | the two new guards |
+| N6 | `den_w`, `atan2_w`, `acos_w`, `asin_w`, `sqrt_w` | the guards |
 | N7 | `ikbt::IKSolution`, `ikbt::Watch` | C++ structs for the dict and its `watch` entries |
-| N8 | `Cpp_src/ikbt_checked.h` | generic C++ check and repair |
+| N8 | `Cpp_src/ikbt_checked.h` | the C++ guards and generic check and repair |
 | N9 | `ikbt::IKFamily` | C++ struct for the redundant family dict (S5) |
 | N10 | `ikbtfunctions/solution_keys.py` | the one key table (§3.2) |
 | N11 | *Calling the IK: what it returns* | the report section (§3.2) |
@@ -476,7 +486,7 @@ Open: the names, one at a time.
 | K5 | `source` | `'symbolic'`, `'repaired'` (S2 adds `'onevar'`, `'hybrid'`; S5 adds `'redundant'`) |
 | K6 | `alternates` | repaired mode's further valid vectors from this branch |
 | K7 | `fk_error` | pose error of FK(q) against T |
-| K8 | `cond_J` | Jacobian condition number at q (alternative: `JacobianCondition`) |
-| K9 | `degenerate` | any watch value below threshold (alternative: `DegeneracyWarning`) |
+| K8 | `cond_J` | Jacobian condition number at q |
+| K9 | `degenerate` | any watch value below `WATCH_TOL` |
 | K10 | `watch` | list of `{variable, form, condition, value}` |
 | K11 | `warnings` | list of plain-language strings, `[]` when clean |

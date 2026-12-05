@@ -1,6 +1,6 @@
 # IKBT 4.0: implementation stages, status and roadmap
 
-*2026-12-02, branch `KinRedunancy`.*
+*2026-12-04, branch `KinRedunancy`.*
 
 **This document owns the stage numbers.** Every other planning document refers to a stage by its
 id here (S0 … S8, with sub-stages such as S1b) and points back to this list. An id names a unit of
@@ -17,20 +17,20 @@ id, never by release.
 | S0b | … test arms | Planar4R, Planar5R, RR7, Panda7, RailPanda8 as JSON, in the test-robot-set `REDUNDANT_ROBOTS` | | below |
 | **S1** | Degenerate cases | the three IK modes, the *Degenerate conditions* report section, `cond_<R>` | **v3.0.1** | `degeneracy_fix_plan.md` |
 | S1a | … harness | degenerate-target test option; tolerances; the n < 6 residuals | | §4, §6 |
-| S1b | … python | `IK_checked<R>.py`, `watch_<R>`, `cond_<R>`, the *Degenerate conditions* and *Calling the IK* report sections, the key table, NaN-in-place `ikin_<R>` | | §3 |
+| S1b | … python | `IK_checked<R>.py` with its guarded closed form, `cond_<R>`, the *Degenerate conditions* and *Calling the IK* report sections, the key table, NaN-in-place `ikin_<R>` | | §3 |
 | S1c | … C++ | the same in `<Robot>.cpp`, `ikbt_checked.h` | | §3.7 |
 | S1d | … docs | CLAUDE.md, USER_MANUAL, CPP_API, TESTING, DEV_NOTES | | |
-| S1e | … release | tag v3.0.1 on `release-3.0`, merge forward | | |
+| S1e | … release | merge into `main`, test there, tag v3.0.1 on `main`, fast-forward `release-3.0`, merge into `KinRedunancy` | | §5 |
 | **S2** | One return format | the list of joint-solution-vector dicts on the one-variable and hybrid paths | 4.0 | `degeneracy_fix_plan.md` §3.2 |
 | **S3** | Foundations, no symbolic work | | 4.0 | `redundancy_design.md` |
 | S3a | … rank gate | `subspace.py`, `subspace_rank` and the banner, `is_square` / `is_redundant`, `load_kinematics` in the tree, `numeric_only` stub | | §3, §5.1 |
 | S3b | … null space | `nullspace.py`: N, guards, merits | | §4.4, §5.2 |
 | S3c | … closest | `L_reach`, DLS `stationary` stop, `closest_<R>`, the real-part seed measurement; **declared record change** | | §1.1, §4.5 |
-| **S4** | Chart singularities | `watch_<R>_given`, locate-seed-polish in the one-variable search, symbolic special-case branches | 4.0 | `redundancy_design.md` §4.6 |
+| **S4** | Chart singularities | watch values for `ikin_<R>_given`, locate-seed-polish in the one-variable search, symbolic special-case branches | 4.0 | `redundancy_design.md` §4.6 |
 | **S5** | Redundant solver | the given-variable branch with p free joints, `IK_redundant<R>.py` returning the family dict, `numeric_only` filled in, sums of angles of any length; every redundant arm with n ≤ 6 (Planar4R, Planar5R) solved end to end; kr ≤ 2 | 4.0 | `redundancy_design.md` §3.4, §4.3 |
 | **S6** | More than six joints | kinematics for any number of DH rows n; RR7, Panda7 and RailPanda8 solved end to end | 4.0 | `redundancy_design.md` §5.8 |
 | **S7** | C++ for redundant arms | `ikbt_redundant.h`, `output_cpp_redundant.py`, `--redundant` | 4.0 | `redundancy_design.md` §5.9 |
-| **S8** | Release | docs, a new checked-in record, tag v4.0 | **v4.0** | |
+| **S8** | Release | docs, a new checked-in record, `release-4.0`, tag v4.0 | **v4.0** | below |
 
 Dependencies: S0b needs S0a; S2 needs S1, which defines the solution dict; S3a and S3b need only the S0 arms;
 S3c is independent; S4 reuses S1's watch values and polish; S5 needs S2 and S3a–S3c; S6 and S7
@@ -39,8 +39,9 @@ need S5.
 Every stage ends with `robot_tests --full --diff` clean, except for these **declared record changes**,
 each in its own commit with its own diff:
 
-- **S1**: `ikin_<R>` keeps NaN joint-solution-vectors in place, `IK_checked<R>.py` is new for every
-  robot, and the degenerate-target columns are new (`degeneracy_fix_plan.md` §4).
+- **S1** (done): `ikin_<R>` keeps NaN joint-solution-vectors in place, and the record gains the
+  `checked` artifact (`IK_checked<R>.py`) for every symbolic robot; every recorded outcome is
+  unchanged (`degeneracy_fix_plan.md` §4).
 - **S2**: the onevar and hybrid entry points return the common dict keys.
 - **S3c**: the rotation weight becomes `L_reach`, which changes recorded error numbers but not
   answers.
@@ -59,7 +60,7 @@ are the two run-time steps of a hybrid solve, unrelated to these stages.
 
 ## How far ahead of the code are we?
 
-**S0 is done (2026-12-03); no redundancy code yet.** Every robot is a file in `Robot_Models/`, read
+**S0 is done (2026-12-03), and S1 is released as v3.0.1 (2026-12-04); no redundancy code yet.** Every robot is a file in `Robot_Models/`, read
 by a validating loader, and the five test arms are in, in the test-robot-set `REDUNDANT_ROBOTS`. Beyond that there
 are about 2,600 lines of design and theory (1,700 in the Markdown notes, 900 in the paper),
 detailed enough to implement from: modules, BT nodes, stages and tests.
@@ -70,7 +71,7 @@ detailed enough to implement from: modules, BT nodes, stages and tests.
 | `manip_subspace.md` | m < 6 arms, closest reachable end-effector-pose | done |
 | `redundancy_design.md` | the build plan: workflow, BT, modules, stages S3–S7 | done, reviewed |
 | `self_motion_coordinates.tex` / `.pdf` | the argument for experts: joint charts, Proposition, free-joint selection, related work | 13 pages, ready for outside review |
-| `degeneracy_fix_plan.md` | a v3.0 bug found along the way, and its fix (S1) | plan, prototype measured |
+| `degeneracy_fix_plan.md` | a v3.0 bug found along the way, and its fix (S1) | built, released as v3.0.1 |
 
 **What has been measured, not just designed:**
 
@@ -86,8 +87,8 @@ detailed enough to implement from: modules, BT nodes, stages and tests.
 - The one-variable search misses joint-solution-vectors next to a pole of the closed form (13 of 25 targets
   within 1e-3).
 - **The v3.0 symbolic IK returns wrong joint-solution-vectors at degenerate targets**: tool straight down, joints
-  at multiples of π/2, axis-aligned orientations. Perturb-and-polish fixes all 6-joint arms in a
-  prototype.
+  at multiples of π/2, axis-aligned orientations. Fixed in v3.0.1 (S1): repaired mode recovers
+  every generating joint-pose on all 26 symbolic robots, in both languages (`DEV_NOTES.md`).
 
 All prototypes are throwaway scripts outside the repo.
 
@@ -218,8 +219,8 @@ symbolic `ikin_<R>` with no new guards, a checked `solve_<R>` that annotates eac
 joint-solution-vector with its FK error, cond(J) and degeneracy warnings, and an opt-in repaired
 mode by perturb-and-polish. Every mode returns one joint-solution-vector per branch, a constant
 count, with NaN marking only what is undefined at the target. A new report section lists each
-robot's degenerate conditions, and every FK module gains `cond_<R>(q)`. It goes on `release-3.0`
-and merges forward. It comes first because it fixes wrong answers users get today, and because
+robot's degenerate conditions, and every FK module gains `cond_<R>(q)`. It was released as v3.0.1 on `main`
+and merged forward. It comes first because it fixes wrong answers users get today, and because
 the searches of S4 and S5 reuse the same polish and the same watch values.
 
 **S2. One return format for every path.** Every IK entry point returns a list of B dicts, one per
@@ -267,6 +268,10 @@ whether a symbolic null vector is practical, after 4.0). This is the stage that 
 against python as the other three paths are.
 
 **S8. Release.** Docs (USER_MANUAL, CPP_API, TESTING, CLAUDE.md), a new checked-in record, tag v4.0.
+The branches follow v3.0.1's pattern: cut `release-4.0` from `KinRedunancy` when S7 is done, fix
+there only what the release needs, then merge it into `main`, run the full tests on `main`, and tag
+v4.0 on `main`. Fixes to 3.0 in the meantime go on `release-3.0` and merge forward into `main` and
+`KinRedunancy` as v3.0.1 did.
 
 **In parallel with S3–S5:** send `self_motion_coordinates.pdf` to the expert reviewers and close
 its "to check" list (OpenRAVE source, Klein 1995, GeoFIK, Ostermeier). Their answers can still

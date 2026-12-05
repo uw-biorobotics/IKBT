@@ -465,8 +465,11 @@ The places where q(ψ) misbehaves come from a short list of forms in the generat
 
 1. **Collect** (codegen). Walk each solution expression's sympy tree and record the watch value of
    every catalog form, per branch. S1 already does this for the unconditional closed form
-   (`watch_<R>(T, q)`), for every row of the catalog but the second, which S4 adds. The conditional module gains `watch_<R>_given(T, ψ)`: same body
-   and the same positions in its returned list as `ikin_<R>_given`, returning the watch values instead of the joints.
+   (`guarded_closed_form()`: guards that record each watch value as the guarded copy
+   `_ikin_dc_<R>(T)` evaluates), for every row of the catalog but the second, which S4 adds. The
+   conditional module gains `watch_<R>_given(T, ψ)`, written by the same function: the same
+   positions in its returned list as `ikin_<R>_given`, returning the watch values instead of the
+   joints.
 2. **Locate.** On the search's own grid, bisect each watch sign change to t*, or golden-section a
    small local minimum of x² + y² to t*. A watch value is smooth and bounded, so its zero is an
    ordinary crossing that any grid brackets.
@@ -661,7 +664,7 @@ owns the numbering. This design is built in:
 | **S3a** rank gate | `subspace.py`, `subspace_rank` and the banner, `is_square` / `is_redundant`, `load_kinematics` moved into the tree, `numeric_only` stub (§3, §5.1, §5.3). Until S5 the given slot holds today's `onevar_branch` behind `is_square`, so a redundant arm reaches the `numeric_only` stub and its message |
 | **S3b** null space | `nullspace.py`, validated on the planar arms (§4.4, §5.2) |
 | **S3c** closest | `L_reach`, DLS metric and `stationary`, `closest_<R>`, the real-part seed measurement; **declared record change** (§1.1, §4.5, §5.4) |
-| **S4** chart singularities | symbolic special-case branches, `watch_<R>_given`, locate-seed-polish in `SEARCH_CORE` and `ikbt_search.h`, pole toys, C-Arm near-pole measurements (§4.6); reuses S1's catalog, classifier, `watch_<R>` and polish |
+| **S4** chart singularities | symbolic special-case branches, `watch_<R>_given`, locate-seed-polish in `SEARCH_CORE` and `ikbt_search.h`, pole toys, C-Arm near-pole measurements (§4.6); reuses S1's catalog, classifier, guards and polish |
 | **S5** redundant solver | `given_rank` / `install_given` with p and role, `IK_conditional` with p arguments, `IK_redundant<R>.py` and its family dict, report sections, closed-loop redundant mode; `numeric_only` filled in; sums of angles of any length (§3.4, §4.3, §5.5, §5.7, §5.8, §5.10) |
 | **S6** more than six joints | kinematics for any n, RR7, Panda7 and RailPanda8 end to end, with the measurements listed in the roadmap (§5.8) |
 | **S7** C++ | `ikbt_redundant.h`, `output_cpp_redundant.py`, `--redundant` (§5.9) |
