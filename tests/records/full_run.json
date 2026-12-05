@@ -53,7 +53,7 @@
    },
    "solution_set_error": null,
    "status": "solved (onevar)",
-   "wall_s": 37.74,
+   "wall_s": 29.37,
    "written": [
     "cond",
     "cpp_robot",
@@ -94,7 +94,7 @@
    },
    "solution_set_error": null,
    "status": "solved (onevar)",
-   "wall_s": 29.5,
+   "wall_s": 31.79,
    "written": [
     "cond",
     "cpp_robot",
@@ -131,7 +131,7 @@
    "onevar": null,
    "solution_set_error": null,
    "status": "solved",
-   "wall_s": 5.99,
+   "wall_s": 5.46,
    "written": [
     "checked",
     "cpp_robot",
@@ -168,7 +168,7 @@
    "onevar": null,
    "solution_set_error": null,
    "status": "solved",
-   "wall_s": 25.16,
+   "wall_s": 23.44,
    "written": [
     "checked",
     "cpp_robot",
@@ -204,7 +204,7 @@
    "onevar": null,
    "solution_set_error": null,
    "status": "solved",
-   "wall_s": 2.52,
+   "wall_s": 2.27,
    "written": [
     "checked",
     "cpp_robot",
@@ -246,7 +246,7 @@
    },
    "solution_set_error": null,
    "status": "solved (onevar)",
-   "wall_s": 32.78,
+   "wall_s": 32.87,
    "written": [
     "cond",
     "cpp_robot",
@@ -283,7 +283,7 @@
    "onevar": null,
    "solution_set_error": null,
    "status": "solved",
-   "wall_s": 26.01,
+   "wall_s": 26.99,
    "written": [
     "checked",
     "cpp_robot",
@@ -320,7 +320,7 @@
    "onevar": null,
    "solution_set_error": null,
    "status": "solved",
-   "wall_s": 29.43,
+   "wall_s": 26.93,
    "written": [
     "checked",
     "cpp_robot",
@@ -358,7 +358,7 @@
    "onevar": null,
    "solution_set_error": null,
    "status": "solved",
-   "wall_s": 23.06,
+   "wall_s": 21.23,
    "written": [
     "checked",
     "cpp_robot",
@@ -395,7 +395,7 @@
    "onevar": null,
    "solution_set_error": null,
    "status": "solved",
-   "wall_s": 34.09,
+   "wall_s": 33.1,
    "written": [
     "checked",
     "cpp_robot",
@@ -431,7 +431,7 @@
    "onevar": null,
    "solution_set_error": null,
    "status": "solved",
-   "wall_s": 5.59,
+   "wall_s": 6.01,
    "written": [
     "checked",
     "cpp_robot",
@@ -471,7 +471,7 @@
    "onevar": null,
    "solution_set_error": null,
    "status": "solved",
-   "wall_s": 14.24,
+   "wall_s": 15.53,
    "written": [
     "checked",
     "cpp_robot",
@@ -510,7 +510,7 @@
    "onevar": null,
    "solution_set_error": null,
    "status": "solved",
-   "wall_s": 39.51,
+   "wall_s": 41.63,
    "written": [
     "checked",
     "cpp_robot",
@@ -549,7 +549,7 @@
    "onevar": null,
    "solution_set_error": null,
    "status": "solved",
-   "wall_s": 37.29,
+   "wall_s": 37.98,
    "written": [
     "checked",
     "cpp_robot",
@@ -591,7 +591,7 @@
    },
    "solution_set_error": null,
    "status": "solved (onevar)",
-   "wall_s": 44.35,
+   "wall_s": 43.69,
    "written": [
     "cond",
     "cpp_robot",
@@ -630,7 +630,7 @@
    "onevar": null,
    "solution_set_error": null,
    "status": "solved",
-   "wall_s": 39.63,
+   "wall_s": 39.49,
    "written": [
     "checked",
     "cpp_robot",
@@ -672,7 +672,7 @@
    },
    "solution_set_error": null,
    "status": "solved (onevar)",
-   "wall_s": 62.68,
+   "wall_s": 64.54,
    "written": [
     "cond",
     "cpp_robot",
@@ -709,7 +709,7 @@
    "onevar": null,
    "solution_set_error": null,
    "status": "solved",
-   "wall_s": 35.76,
+   "wall_s": 35.19,
    "written": [
     "checked",
     "cpp_robot",
@@ -745,7 +745,7 @@
    "onevar": null,
    "solution_set_error": null,
    "status": "solved",
-   "wall_s": 23.75,
+   "wall_s": 23.71,
    "written": [
     "checked",
     "cpp_robot",
@@ -782,7 +782,7 @@
    "onevar": null,
    "solution_set_error": null,
    "status": "solved",
-   "wall_s": 128.09,
+   "wall_s": 32.92,
    "written": [
     "checked",
     "cpp_robot",
@@ -821,7 +821,7 @@
    "onevar": null,
    "solution_set_error": null,
    "status": "solved",
-   "wall_s": 48.97,
+   "wall_s": 51.15,
    "written": [
     "checked",
     "cpp_robot",
@@ -857,7 +857,7 @@
    "onevar": null,
    "solution_set_error": null,
    "status": "solved",
-   "wall_s": 3.8,
+   "wall_s": 3.57,
    "written": [
     "checked",
     "cpp_robot",
@@ -895,7 +895,7 @@
    "onevar": null,
    "solution_set_error": null,
    "status": "solved",
-   "wall_s": 70.53,
+   "wall_s": 72.63,
    "written": [
     "checked",
     "cpp_robot",
@@ -933,7 +933,7 @@
    "onevar": null,
    "solution_set_error": null,
    "status": "solved",
-   "wall_s": 56.21,
+   "wall_s": 54.23,
    "written": [
     "checked",
     "cpp_robot",
@@ -972,7 +972,7 @@
    "onevar": null,
    "solution_set_error": null,
    "status": "solved",
-   "wall_s": 38.72,
+   "wall_s": 40.95,
    "written": [
     "checked",
     "cpp_robot",
@@ -986,7 +986,7 @@
    "branch": "hybrid",
    "closed_loop": {
     "good": 4,
-    "note": "seed err 9.8e+00 -> 1.6e-11;  probe recovered",
+    "note": "seed err 9.8e-03 -> 5.0e-12;  probe recovered",
     "path": "hybrid",
     "recovered": true,
     "total": 4
@@ -1001,7 +1001,7 @@
     ],
     "derived_robot": "Raven-II_a_5_0",
     "edits": [
-     "a_5: 13.0000000000000 -> 0"
+     "a_5: 0.0130000000000000 -> 0"
     ],
     "kind": "intersect",
     "route": "zero_offsets"
@@ -1022,7 +1022,7 @@
    "onevar": null,
    "solution_set_error": null,
    "status": "solved (hybrid)",
-   "wall_s": 66.26,
+   "wall_s": 68.3,
    "written": [
     "cpp_robot",
     "fk",
@@ -1061,7 +1061,7 @@
    "onevar": null,
    "solution_set_error": null,
    "status": "solved",
-   "wall_s": 5.66,
+   "wall_s": 5.54,
    "written": [
     "checked",
     "cpp_robot",
@@ -1099,7 +1099,7 @@
    "onevar": null,
    "solution_set_error": null,
    "status": "solved",
-   "wall_s": 33.75,
+   "wall_s": 31.62,
    "written": [
     "checked",
     "cpp_robot",
@@ -1137,7 +1137,7 @@
    "onevar": null,
    "solution_set_error": null,
    "status": "solved",
-   "wall_s": 29.82,
+   "wall_s": 29.16,
    "written": [
     "checked",
     "cpp_robot",
@@ -1178,7 +1178,7 @@
    "onevar": null,
    "solution_set_error": null,
    "status": "solved",
-   "wall_s": 115.27,
+   "wall_s": 118.76,
    "written": [
     "checked",
     "cpp_robot",
@@ -1216,7 +1216,7 @@
    "onevar": null,
    "solution_set_error": null,
    "status": "solved",
-   "wall_s": 19.77,
+   "wall_s": 17.88,
    "written": [
     "checked",
     "cpp_robot",
@@ -1251,7 +1251,7 @@
    "onevar": null,
    "solution_set_error": null,
    "status": "solved",
-   "wall_s": 24.09,
+   "wall_s": 22.73,
    "written": [
     "checked",
     "cpp_robot",

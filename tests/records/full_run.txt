@@ -45,7 +45,7 @@ Arm_3              th_1 ASSUMED KNOWN (candidate 1 of 3) -- solved counts exclud
 C-Arm              th_6 ASSUMED KNOWN (candidate 1 of 3) -- solved counts exclude it
 KawasakiRS05L      th_1 ASSUMED KNOWN (candidate 1 of 3) -- solved counts exclude it
 KinovaLite         th_1 ASSUMED KNOWN (candidate 1 of 3) -- solved counts exclude it
-Raven-II           SIMPLIFIED to Raven-II_a_5_0 -- a_5: 13.0000000000000 -> 0 (axes [4, 5, 6], intersect)
+Raven-II           SIMPLIFIED to Raven-II_a_5_0 -- a_5: 0.0130000000000000 -> 0 (axes [4, 5, 6], intersect)
 
 FAILURES
 --------------------------------------------------------------
