@@ -149,6 +149,16 @@ call.
  choose one.
 \end{description}
 
+\textbf{Before any of them, IKBT checks the DH table.}  It counts the joints, $n$,
+and the independent directions the end effector can move in, $m$ (the generic rank of the
+Jacobian, from the DH table alone, in well under a second).  The first line of a solve says
+both, and so does the report's Introduction.  An arm with $m < 6$ (Wrist, $n = m = 3$) is
+solved as usual;  it reaches an $m$-dimensional subset of end-effector-poses.  An arm with
+\emph{more} joints than directions, $n > m$, is \emph{kinematically redundant}:  IKBT prints a
+banner saying so, and why (more than 6 joints, all joint axes parallel, two joints on one axis),
+and stops before computing anything else.  A redundant DH table is often a typing mistake;
+IKBT cannot yet solve a redundant arm, and writes nothing for one.
+
 To find out which solution method worked on your robot, here are three options:
 \begin{itemize}
 \item the report's Introduction says ``closed form'', ``ONE-VARIABLE'' or
@@ -575,6 +585,10 @@ one-variable:  ``reached MAX\_SAMPLES'' warning
 one-variable:  \code{[]} for an end-effector-pose you believe reachable
   & raise \code{n_samples}/\code{max_samples}, and plot \code{error_curves_<R>(T)} to
     see the error curves. \\\hline
+a ``KINEMATICALLY REDUNDANT'' banner, and nothing written
+  & the arm has more joints than independent end-effector directions.  The banner names
+    the likely cause;  if you did not intend it, fix the DH table in
+    \file{Robot_Models/<R>.json}.  IKBT cannot yet solve a redundant arm. \\\hline
 a solve takes very long
   & normal for hard arms (minutes).  \code{python3 ikSolver.py <R> --perf}
     reports sympy timings and names each slow call as it happens. \\

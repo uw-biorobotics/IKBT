@@ -70,6 +70,7 @@ python3 -m scripts.robot_tests --quick --list  # what those six robots stand for
 python3 -m scripts.robot_tests --full    # all 32, codegen + IK check, record the outcome
 python3 -m scripts.robot_tests --full --diff  # ... and diff it against the checked-in record
 python3 -m scripts.axis_triple_check       # DH joint-axis geometry vs. numeric FK (exit 1 on mismatch)
+python3 -m scripts.subspace_report         # n, generic rank m, kr for every robot, from the DH tables
 
 python3 -m scripts.tube_map Puma           # solution graph as a subway map -> graphs/Puma_tube.svg
 python3 -m scripts.bt_diagram              # the BT itself, as slides -> IKdocs/IKBT_BT_p1..p3.svg
@@ -133,27 +134,50 @@ execution time).
 
 ### Pipeline (`ikSolver.py` is the whole story, top to bottom)
 
+Everything from step 2 on happens INSIDE the tree:  `ikSolver.py` calls `run_solver(name, None, bt)`,
+and the blackboard starts from the robot's name.
+
 1. `robot_params(name)` (`ikbtfunctions/ik_robots.py`) returns `[dh, vv, params, pvals, unknowns]` for a named
    robot, read from **`Robot_Models/<name>.json`**. To add a robot, add a file there; there is no python
    to edit (format: the docstring of `ik_robots.py`). **An invalid file stops the run**: `RobotModelError`
    lists every problem with what to change, and a mistyped name gets the closest names. A file describes the robot only; which tests
    run it is a **test-robot-set**, a hard-coded list of names (`ROBOT_LIST`, the full set, is in
    `ik_robots.py`; each set's comment says why those robots).
-2. `kinematics_pickle()` (`ikbtbasics/ik_classes.py`) returns `[M, R, unknowns]` — a `mechanism`, a `Robot`, and
+2. **The rank gate**, `subspace_rank` (`ikbtleaves/redundancy.py`, on `ikbtbasics/subspace.py`): n joints,
+   the generic rank m of the Jacobian, and kr = n - m, from the DH table alone, in well under a second
+   (below). A redundant arm (kr > 0) gets the banner saying so and why, and goes no further.
+3. `load_kinematics` calls `kinematics_pickle()` (`ikbtbasics/ik_classes.py`), which returns `[M, R, unknowns]` — a `mechanism`, a `Robot`, and
    the (possibly extended) unknown list. **It caches to `fk_eqns/<name>_pickle.p`.** FK computation and the
    sum-of-angles scan are slow, so they are done once. The cache is self-healing: a pickle that will not
    load, or whose DH table no longer matches, is silently recomputed and overwritten (`dh_tables_match()`). 
-3. `R.scan_for_equations(unknowns)` splits all   equations from the 4x4 matrix equations (each matrix element is an equation) into
-   `L1`/`L2`/`L3p` (having 1, 2, and 3+ unknowns) — these go on the blackboard.
+   Then `R.scan_for_equations(unknowns)` splits all   equations from the 4x4 matrix equations (each matrix element is an equation) into
+   `L1`/`L2`/`L3p` (having 1, 2, and 3+ unknowns) — these go on the blackboard (`init_blackboard()`).
 4. The BT is assembled by `bt_assembly.build_default_bt()` and ticked. The BT encodes the high level steps to 
 produce a solution.
-5. The BT implements three possible solution paths, tried in order. First, if it can find a symbolic solution to all unknowns, then it proceeds directly
+5. For a square arm (n = m), the BT implements three possible solution paths, tried in order. First, if it can find a symbolic solution to all unknowns, then it proceeds directly
 to generate code and Latex output.  If that fails, the "one-variable" method declares ONE unknown to be a known parameter and solves
 the rest of the arm symbolically -- the true arm, unmodified -- leaving a 1-D numerical search over that parameter.  If that fails too,
 the "hybrid" method involves
 1) finding a "low cost" modification to the DH parameters which creates a new solvable robot as close as possible to the original arm. 
 2) Using the new solvable robot to get a set of approximate solutions.
 3) Using a damped least squares numerical method to get the exact solution using FK and Jacobian Matrix of the original robot. 
+
+**THE RANK GATE NEEDS ONLY THE DH TABLE, SO IT GOES FIRST** (`IKdocs/redundancy_design.md` §3.3). A
+redundant arm is often a mistake -- a 7th DH row typed by accident, two joints on one axis -- and
+the user wants to hear so before the minutes of FK, not after a symbolic solve that cannot finish.
+The Jacobian is the geometric one, from frames multiplied out of the DH rows at four random joint-poses,
+so it reads any number of rows. **Exact rational arithmetic, no tolerance**: a revolute joint is
+sampled through its half-angle, so its cos and sin are rationals, and lengths are the rationals
+their decimals spell; an arm with an alpha that is not a multiple of pi/2 (Craig417, Raven-II) is
+done in 60-digit floats instead. A parameter with no `pvals` entry gets a random rational, not 1.0,
+since two lengths both set to 1.0 is a coincidence that could drop the rank.
+`python3 -m scripts.subspace_report` tabulates n, m, kr and the banner's cause for every robot, and
+exits 1 if a robot in `ROBOT_LIST` is not square. Every branch of `Analysis` is admitted by
+`is_square` or `is_redundant`, so a redundant arm never reaches a solver that would misread it: it
+goes to `numeric_only`, which until the redundant solver exists says so and writes nothing, and
+`load_kinematics` does not load it. A caller that brings its own Robot (`run_solver(R, unknowns, bt)`,
+as the test scripts do) still gets the gate, read from `R.Mech`, and `load_kinematics` keeps that
+Robot. The report's introduction states n and m.
 
 **EVERY PATH EMITS `FK_numeric<Robot>` FOR THE TRUE ARM, IN BOTH LANGUAGES.** The report has a
 Forward Kinematics section and a Jacobian section whichever path wrote it, so the generated code
@@ -331,7 +355,7 @@ never be written out as `IK_equations<Robot>.py`, which means an unconditional I
 robot, and these equations hold only where the assumed value is right. `ikin_C_Arm_given(T, th_6)`
 takes the assumed value as an **argument**, not a module constant — it is not a property of the arm,
 it is what the search samples — and returns a **complete** joint vector with `th_6` in its own chain
-position, so it can go straight into FK. There is no C++ yet, for the same reason as the hybrid path.
+position, so it can go straight into FK.
 
 **The search** (`SEARCH_CORE` in `output_onevar_python.py`, emitted verbatim — a generated module
 stands on numpy alone). Sampling is a **uniform grid**. **One error curve per solution branch** — the

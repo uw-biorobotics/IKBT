@@ -1,6 +1,6 @@
 # IKBT 4.0: implementation stages, status and roadmap
 
-*2026-12-04, branch `KinRedunancy`.*
+*2026-12-05, branch `KinRedunancy`.*
 
 **This document owns the stage numbers.** Every other planning document refers to a stage by its
 id here (S0 … S8, with sub-stages such as S1b) and points back to this list. An id names a unit of
@@ -23,7 +23,7 @@ id, never by release.
 | S1e | … release | merge into `main`, test there, tag v3.0.1 on `main`, fast-forward `release-3.0`, merge into `KinRedunancy` | | §5 |
 | **S2** | One return format | the list of joint-solution-vector dicts on the one-variable and hybrid paths (done) | 4.0 | `degeneracy_fix_plan.md` §3.2 |
 | **S3** | Foundations, no symbolic work | | 4.0 | `redundancy_design.md` |
-| S3a | … rank gate | `subspace.py`, `subspace_rank` and the banner, `is_square` / `is_redundant`, `load_kinematics` in the tree, `numeric_only` stub | | §3, §5.1 |
+| S3a | … rank gate | `subspace.py`, `subspace_rank` and the banner, `is_square` / `is_redundant`, `load_kinematics` in the tree, `numeric_only` stub (done) | | §3, §5.1 |
 | S3b | … null space | `nullspace.py`: N, guards, merits | | §4.4, §5.2 |
 | S3c | … closest | `L_reach`, DLS `stationary` stop, `closest_<R>`, the real-part seed measurement; **declared record change** | | §1.1, §4.5 |
 | **S4** | Chart singularities | watch values for `ikin_<R>_given`, locate-seed-polish in the one-variable search, symbolic special-case branches | 4.0 | `redundancy_design.md` §4.6 |
@@ -61,7 +61,7 @@ are the two run-time steps of a hybrid solve, unrelated to these stages.
 
 ## How far ahead of the code are we?
 
-**S0 is done (2026-12-03), and S1 is released as v3.0.1 (2026-12-04); no redundancy code yet.** Every robot is a file in `Robot_Models/`, read
+**S0 is done (2026-12-03), S1 is released as v3.0.1 (2026-12-04), S2 is done, and S3a, the rank gate, is built (2026-12-05).** Every robot is a file in `Robot_Models/`, read
 by a validating loader, and the five test arms are in, in the test-robot-set `REDUNDANT_ROBOTS`. Beyond that there
 are about 2,600 lines of design and theory (1,700 in the Markdown notes, 900 in the paper),
 detailed enough to implement from: modules, BT nodes, stages and tests.
@@ -78,12 +78,13 @@ detailed enough to implement from: modules, BT nodes, stages and tests.
 
 - m = n for all 33 current robots, computed from the DH tables alone, so 4.0 changes no existing
   robot. The test arms have the m the plan says: Planar4R and Planar5R m = 3, RR7, Panda7 and
-  RailPanda8 m = 6 (S0, a numeric Jacobian of the JSON tables, 4 random joint-poses each).
+  RailPanda8 m = 6. Since S3a this is `python3 -m scripts.subspace_report`, exact rational
+  arithmetic at 4 random joint-poses, 0.01–0.2 s per robot.
 - **Today's tree cannot load Planar4R or Planar5R** (S0). The sum-of-angles scan, run when the FK
   is cached, knows sums of two or three angles (`th_12` … `th_456`); four consecutive parallel
-  axes produce a longer one, and it raises `ValueError` after 3 s, before the tree ticks. No wrong
-  answer is returned, so S1 needs no guard; the S3a gate will stop such an arm before the FK, and
-  S5 must generalize the scan to sums of any length.
+  axes produce a longer one, and it raises `ValueError` after 3 s. No wrong answer is returned.
+  Since S3a the gate stops such an arm before the FK (Planar5R: banner and exit in 0.65 s), and S5
+  must generalize the scan to sums of any length.
 - The free-joint ranking on C-Arm (it picks th_6, not Friedman's d_1).
 - The one-variable search misses joint-solution-vectors next to a pole of the closed form (13 of 25 targets
   within 1e-3).
@@ -242,13 +243,13 @@ today's callers read, which is why it waits for 4.0.
 the null-space and merit tools (S3b), and the closest end-effector-pose for m < 6 (S3c).
 
 S3a is useful on its own. Suppose a user types a DH table with a mistake that makes the arm
-redundant, such as two consecutive joints on one axis. Today IKBT spends minutes computing the FK,
-then the symbolic branch spends its passes and fails, and the one-variable branch either fails too
-or, worse, returns "roots" of an error curve that is zero everywhere (unmeasured). A planar arm
-with four or more parallel axes does not even get that far: it crashes in the sum-of-angles scan
-(measured in S0). Either way nothing tells the user why. The gate computes the
-rank from the DH table in about a second, before any FK, and prints the banner: this arm is
-redundant, and here is the likely cause.
+redundant, such as two consecutive joints on one axis. Before S3a, IKBT spent minutes computing the
+FK, then the symbolic branch spent its passes and failed, and the one-variable branch either failed
+too or, worse, returned "roots" of an error curve that is zero everywhere (unmeasured). A planar arm
+with four or more parallel axes did not even get that far: it crashed in the sum-of-angles scan
+(measured in S0). Either way nothing told the user why. The gate computes the rank from the DH
+table in well under a second, before any FK, and prints the banner: this arm is redundant, and
+here is the likely cause.
 
 **S4. Chart singularities.** Find-then-polish in the one-variable search, using the watch values
 and polish from S1. This closes the near-pole gap (CLAUDE.md Still open 2).

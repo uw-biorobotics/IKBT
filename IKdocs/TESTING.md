@@ -83,6 +83,12 @@ degenerate where the arm is regular, an atan2(0, 0) and a division by zero, and
 shows symbolic mode wrong, checked mode flagging it and repaired mode right.
 `TestSolver036` (`solution_keys.py`) holds `ikbt::IKSolution` in
 `Cpp_src/ikbt_types.h` to the key table, member for member.
+`TestSolver037` (`ikbtbasics/subspace.py`) checks the generic rank from the DH table against
+arms whose rank is known: the five redundant test arms, square arms of 3 to 6 joints, the two whose
+alpha is not a multiple of pi/2, each banner cause on an arm built to have it, and a table with no
+`pvals`. `TestSolver038` (`ikbtleaves/redundancy.py`) runs the gate's leaves, and the whole default
+tree on every arm in `REDUNDANT_ROBOTS`: each stops at the gate in seconds, writes nothing, and
+creates no FK pickle.
 
 **This is where solver-method coverage belongs.** Re-solving a whole robot to
 reach one leaf pays minutes for what a unit test buys in milliseconds.
@@ -94,7 +100,9 @@ used where an instance was meant, leaves paired with their ID nodes and in
 order, no shared node or cycle, names unique, `codegen` off unless asked. It
 also asserts the properties that are easy to undo by accident — that
 `pieper_geom_report` **gates nothing**, that `report_gen` is last and shared,
-that `simplified_arm` is the hybrid branch's gate, and that the tree contains
+that `simplified_arm` is the hybrid branch's gate, that the rank gate
+(`subspace_rank`, then `load_kinematics`) heads the root and every branch of
+`Analysis` is admitted by `is_square` or `is_redundant`, and that the tree contains
 no `Inverter`.
 
 The tree is the same for every robot, so this needs no robot and takes seconds.
@@ -457,6 +465,7 @@ it ships `cond` (`IK_conditional<robot>.py`) and never `py`.
 
 ```bash
 python3 -m scripts.axis_triple_check      # DH joint-axis geometry vs numeric FK
+python3 -m scripts.subspace_report        # n, m, kr for every robot;  exit 1 if a ROBOT_LIST robot is not square
 python3 -m tests.test_chair_helper        # one robot, solved end to end
 python3 -m ikbtfunctions.ik_robots        # validate every Robot_Models/*.json
 ```

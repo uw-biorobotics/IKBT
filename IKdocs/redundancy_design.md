@@ -1,6 +1,6 @@
 # Redundant and sub-6 arms: high-level design
 
-*Started 2026-11-19. Design only, no code yet.*
+*Started 2026-11-19. Stage S3a (the rank gate, §3.2–3.3, §5.1) is built; the rest is design.*
 
 This turns two feasibility notes into one design: `IKdocs/redundant_arms_feasibility.md`
 ("feasibility") and `IKdocs/manip_subspace.md` ("subspace"). Section numbers like "feasibility §2"
@@ -280,8 +280,11 @@ That is why the gate goes **first**, and why loading moves **into** the tree aft
 - The banner (§2.2) appears **before** the minutes of FK, which is when a user who typed a wrong
   DH table wants to hear about it.
 - **It works for n > 6 before the n-row FK work (§5.8) exists.** `subspace_rank` reads any number
-  of rows, and until S6 `load_kinematics` refuses n > 6 with a clear message instead of crashing
-  in `kin_cl`.
+  of rows. `load_kinematics` loads only an arm some branch will use: until the redundant solver
+  (S5) a redundant arm is not loaded at all, so neither the 6-row kinematics (RR7) nor the
+  sum-of-angles scan (Planar4R) is reached, and the arm goes straight to `numeric_only`. A square
+  arm whose table has more than 6 rows (a flange row on a 6-joint arm) is refused with a clear
+  message until S6.
 - `load_kinematics` is then an ordinary leaf. It is visible in `bt_diagram`, testable with a
   fabricated blackboard, and the same call `onevar_ik.fresh_problem()` already makes on every
   attempt.
@@ -289,9 +292,9 @@ That is why the gate goes **first**, and why loading moves **into** the tree aft
 **Cost of the move:** `ikSolver.py`, `ik_driver.load_robot()` / `init_blackboard()` /
 `run_solver(R, unknowns, bt)`, the α-not-a-multiple-of-π/2 warning in `ikSolver.py` (which becomes
 part of `subspace_rank`), and every test that builds a blackboard from `(R, unknowns)`. The
-blackboard starts from the robot's **name** instead. `run_solver` can keep its signature for tests
-that bring their own robot, by skipping the two leading leaves when `Robot` is already on the
-blackboard.
+blackboard starts from the robot's **name** instead: `run_solver(name, None, bt)`. A test that
+brings its own robot keeps `run_solver(R, unknowns, bt)`; the gate then reads the DH table from
+`R.Mech`, so every caller is gated, and `load_kinematics` keeps the Robot it finds.
 
 **A parameter with no `pvals` entry does not stop the rank.** Missing values get a value, as
 `compile_rows` already does with `DEFAULT_LENGTH` (1.0). 27W_5p3 is measured that way. Rank is
@@ -675,9 +678,7 @@ report states m.
 
 ## 7. Open questions
 
-1. Move loading into the tree (§3.3): agreed in principle? It touches `ikSolver.py` and the test
-   blackboards.
-2. `given_source` replacing `onevar_source`, and the file rename `onevar_ik.py` → `given_ik.py`:
+1. `given_source` replacing `onevar_source`, and the file rename `onevar_ik.py` → `given_ik.py`:
    now, or keep the old names?
-3. `closest_<R>` for n = m < 6: its own `IK_closest<R>.py`, or a section of `IK_equations<R>.py`?
-4. A `--free th_1` override of `given_rank`: wait until a robot needs it?
+2. `closest_<R>` for n = m < 6: its own `IK_closest<R>.py`, or a section of `IK_equations<R>.py`?
+3. A `--free th_1` override of `given_rank`: wait until a robot needs it?
