@@ -43,6 +43,7 @@ import ikbtfunctions.graph2latex as gl
 from   ikbtfunctions.output_python import py_identifier
 from   ikbtfunctions.subexpressions import SubexprPool
 import ikbtfunctions.texwidth as texwidth
+import ikbtfunctions.degenerate_conditions as dcond
 #from kin_cl import *
 
 
@@ -598,23 +599,23 @@ def hybrid_numeric_section(hybrid, true_name):
             r'  {\tt IK\_hybrid\_' + fname + r'.py} has three functions:' + eol)
     sec += r'{\raggedright\begin{itemize}' + eol
     sec += (r'\item ' + _tt(f'ikin_{rid}_approx(T)') + r':  the approximate'
-            r' joint-poses from the simplified arm, one per posture.'
-            r'  Approximations that miss $T$ even on the simplified arm are'
-            r' dropped.' + eol)
+            r' joint-poses from the simplified arm, one per row of its closed'
+            r' form, NaN where that posture does not exist at $T$.' + eol)
     sec += (r'\item ' + _tt(f'refine_seed_{rid}(T, q_seed)') + r':  corrects'
             r' one approximation against the real arm and returns the'
             r' corrected joint-pose, its remaining error and the iteration'
-            r' count.  \textbf{This is the normal call:}  pass the'
+            r' count, in one dictionary.  \textbf{This is the normal call:}  pass the'
             r' approximation nearest the arm' + "'" + r's current joint-pose.'
             + eol)
     sec += (r'\item ' + _tt(f'refine_all_{rid}(T)') + r':  corrects every'
             r' approximation, to find out which postures the real arm can'
             r' actually reach at $T$.' + eol)
     sec += r'\end{itemize}\par}' + eol
-    sec += (r'A correction can fail to converge (it reports {\tt converged}'
-            r' false).  That is not necessarily a fault:  the real arm may be'
+    sec += (r'A correction can fail to converge (its {\tt warnings} say so).'
+            r'  That is not necessarily a fault:  the real arm may be'
             r' unable to reach $T$ in that posture, or at all.'
-            r'  Section~\ref{sec:files} lists all the generated files.' + eol)
+            r'  Section~\ref{sec:calling} lists what each call returns, and'
+            r' Section~\ref{sec:files} all the generated files.' + eol)
     return sec.splitlines()
 
 
@@ -713,8 +714,8 @@ def onevar_search_section(onevar, name):
 
     sec += (_tt(f'solve_{rid}(T)') + r' in {\tt IK\_onevar' + fname
             + r'.py} runs this search and returns every joint-pose that'
-            r' reaches $T$.  Section~\ref{sec:files} lists all the generated'
-            r' files.' + eol)
+            r' reaches $T$.  Section~\ref{sec:calling} lists what it returns,'
+            r' and Section~\ref{sec:files} all the generated files.' + eol)
     return sec.splitlines()
 
 
@@ -1396,6 +1397,14 @@ def output_latex_solution(Robot, variables, groups, hybrid=None, R_true=None,
     #  step that turns them into an answer for the robot on the title page.
     LF.sections.append(hybrid_numeric_section(hybrid, orig_name))
     LF.sections.append(onevar_search_section(onevar, orig_name))
+
+    ####################  Calling the IK, on the two numerical paths
+    #  (the symbolic path's comes with its checked mode, above)
+    if hybrid:
+        LF.sections.append(dcond.calling_section(
+            orig_name, path='hybrid', derived=hybrid.get('derived_robot')))
+    elif onevar:
+        LF.sections.append(dcond.calling_section(orig_name, path='onevar'))
 
     ####################  Every file this run writes, on every path
     LF.sections.append(generated_files_section(

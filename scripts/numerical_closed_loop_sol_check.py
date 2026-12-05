@@ -334,8 +334,9 @@ def import_hybrid(name):
 
     p1 = [getattr(mod, a) for a in dir(mod)
           if a.startswith('ikin_') and a.endswith('_approx')]
-    #  Phase IIa is the primitive:  it takes ONE seed and returns
-    #  (q, error, iterations).  refine_all_* is the wrapper over a seed list.
+    #  Phase IIa is the primitive:  it takes ONE seed and returns one dict
+    #  (q, fk_error, iterations, ...).  refine_all_* is the wrapper over a
+    #  seed list.
     p2 = [getattr(mod, a) for a in dir(mod) if a.startswith('refine_seed_')]
     if not p1:
         raise ValueError('%s has no Phase I entry point' % path)
@@ -392,8 +393,12 @@ def check_hybrid(name, verbose=False):
             return 0, 0, ('Phase I raised %s: %s'
                           % (type(e).__name__, str(e)[:70])), None
 
+    #  Phase I returns all B rows, NaN where a branch does not exist at T;
+    #  only the finite ones are seeds, as only finite rows count on the
+    #  symbolic path.
+    seeds = [q for q in seeds if np.all(np.isfinite(np.asarray(q, dtype=float)))]
     if not seeds:
-        return 0, 0, 'Phase I returned no usable branch for a reachable pose', None
+        return 0, 0, 'Phase I returned no finite branch for a reachable pose', None
 
     good = 0
     seed_err, final_err, refined = [], [], []
@@ -409,7 +414,8 @@ def check_hybrid(name, verbose=False):
 
         with contextlib.redirect_stdout(buf):
             try:
-                q_ref, error, iters = phase2(T, seed)
+                r = phase2(T, seed)
+                q_ref, error, iters = r['q'], r['fk_error'], r['iterations']
             except Exception as e:
                 if verbose:
                     print('      branch %-2d Phase IIa raised %s'

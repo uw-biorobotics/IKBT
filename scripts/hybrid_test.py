@@ -137,9 +137,10 @@ def compare(base, alias, n_poses, seed, tol=1e-8):
         rows = [] if rows is False else [np.asarray(r, float) for r in rows]
         S = distinct([q for q in rows if np.all(np.isfinite(q)) and reaches(q, T)])
 
-        res = refine_all(T)
+        res = [r for r in refine_all(T) if r['exists']]
         tally['seeds'] += len(res)
-        conv = [np.asarray(r['q'], float) for r in res if r['converged']]
+        conv = [np.asarray(r['q'], float) for r in res
+                if r['fk_error'] <= hyb.REFINE_TOL]
         tally['converged'] += len(conv)
         H = distinct(conv)
 

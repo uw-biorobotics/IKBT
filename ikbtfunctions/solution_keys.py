@@ -8,8 +8,8 @@
 #   This table defines the keys:  the generated docstrings and the report's
 #   "Calling the IK" section are written from it, and TestSolver036 below
 #   checks that Cpp_src/ikbt_types.h declares every member with this type,
-#   so none of them can disagree.  Stage S2 adds the keys the one-variable
-#   and hybrid paths fill.
+#   so none of them can disagree.  One table for all three solution paths:
+#   the 'paths' column says which give a key a value of its own.
 #
 #   Copyright 2026 University of Washington
 #
@@ -20,43 +20,77 @@ import os
 import re
 import unittest
 
-#  (key, python type, C++ type, meaning)
+#  Which paths give a key a value of its own.  The COMMON keys (the first
+#  eleven) are in every python dict, holding [] or False on a path that does
+#  not fill them;  a path-specific key is in the dicts of its own path only.
+#  The C++ struct has every member, holding its unset value (NaN, -1, empty)
+#  where its path does not fill it.
+ALL = ('symbolic', 'onevar', 'hybrid')
+SYM = ('symbolic',)
+#  (key, python type, C++ type, paths, meaning)
 SOLUTION_KEYS = [
-    ('q',          'np.ndarray',   'Eigen::VectorXd',
+    ('q',          'np.ndarray',   'Eigen::VectorXd',              ALL,
      'the joint-solution-vector, JOINT_NAMES order;  NaN where undefined'),
-    ('branch',     'int',          'int',
-     'slot number = row of the closed form, 0 .. B-1'),
-    ('exists',     'bool',         'bool',
+    ('branch',     'int',          'int',                          ALL,
+     'the row of the closed form it came from, 0 .. B-1 (one-variable:  of '
+     "the conditional closed form, which several roots can share;  hybrid:  "
+     "of the simplified arm's, -1 from refine_seed())"),
+    ('exists',     'bool',         'bool',                         ALL,
      'False:  this branch does not exist at T (an arccosine or arcsine out '
      'of range, a negative square root);  q is all NaN'),
-    ('undefined',  'list of str',  'std::vector<std::string>',
+    ('undefined',  'list of str',  'std::vector<std::string>',     SYM,
      'joints that are NaN because their formula is undefined at T (a '
      'division by zero, atan2(0, 0));  [] if none'),
-    ('source',     'str',          'std::string',
-     "'symbolic' (the closed form's own value) or 'repaired' (polished by "
-     'damped least squares on the true arm)'),
-    ('alternates', 'list of dict', 'std::vector<IKSolution>',
+    ('source',     'str',          'std::string',                  ALL,
+     "'symbolic' (the closed form's own value), 'repaired' (polished by "
+     "damped least squares on the true arm), 'onevar' or 'hybrid'"),
+    ('alternates', 'list of dict', 'std::vector<IKSolution>',      SYM,
      'repaired mode:  further valid joint-solution-vectors seeded from this '
      'branch, each a dict like this one'),
-    ('fk_error',   'float',        'double',
+    ('fk_error',   'float',        'double',                       ALL,
      '||dp|| + W_ROT*theta between FK(q) and T;  NaN if q has NaN'),
-    ('cond_J',     'float',        'double',
+    ('cond_J',     'float',        'double',                       ALL,
      'condition number of the Jacobian at q, rotation rows scaled by W_ROT'),
-    ('degenerate', 'bool',         'bool',
+    ('degenerate', 'bool',         'bool',                         SYM,
      'a watch value of this branch is below WATCH_TOL:  the formula is at '
      'or near a degenerate condition'),
-    ('watch',      'list of dict', 'std::vector<Watch>',
+    ('watch',      'list of dict', 'std::vector<Watch>',           SYM,
      "the degenerate conditions that are near:  {'variable', 'form', "
      "'condition', 'value'}"),
-    ('warnings',   'list of str',  'std::vector<std::string>',
+    ('warnings',   'list of str',  'std::vector<std::string>',     ALL,
      '[] when clean;  one plain line per problem'),
+    ('known_value', 'float',       'double',                       ('onevar',),
+     'the value of the assumed variable at this root'),
+    ('n_samples',  'int',          'int',                          ('onevar',),
+     'the grid resolution the search settled at'),
+    ('q_seed',     'np.ndarray',   'Eigen::VectorXd',              ('hybrid',),
+     'the joint-pose damped least squares started from'),
+    ('iterations', 'int',          'int',                          ('hybrid',),
+     'damped-least-squares steps taken'),
 ]
 
 
-def docstring_lines(indent='           '):
-    '''The key table as docstring lines, one key per line.'''
-    w = max(len(k) for k, *_ in SOLUTION_KEYS)
-    return [f'{indent}{k:<{w}}  {meaning}' for k, _, _, meaning in SOLUTION_KEYS]
+N_COMMON = 11      # SOLUTION_KEYS[:N_COMMON] are in every python dict
+
+
+def keys_for(path):
+    '''(keys, empty):  the rows of SOLUTION_KEYS a python dict on path has,
+       and the names of the common keys among them that path leaves empty.'''
+    keys = [k for i, k in enumerate(SOLUTION_KEYS)
+            if i < N_COMMON or path in k[3]]
+    empty = [k[0] for k in keys if path not in k[3]]
+    return keys, empty
+
+
+def docstring_lines(indent='           ', path='symbolic'):
+    '''The keys of a dict on path, as docstring lines, one per line.'''
+    keys, empty = keys_for(path)
+    w = max(len(k[0]) for k in keys)
+    out = [f'{indent}{k[0]:<{w}}  {k[4]}' for k in keys if k[0] not in empty]
+    if empty:
+        out += ['', f'{indent}and, always [] or False on this path:  '
+                    f'{", ".join(empty)}']
+    return out
 
 
 #####################################################################
@@ -81,7 +115,7 @@ class TestSolver036(unittest.TestCase):
             m = re.match(r'\s*([\w:<>]+)\s+(\w+)\s*(=[^;]*)?;', line)
             if m:
                 members[m.group(2)] = m.group(1)
-        want = {k: cpp for k, _, cpp, _ in SOLUTION_KEYS}
+        want = {k: cpp for k, _, cpp, _, _ in SOLUTION_KEYS}
         self.assertEqual(members, want)
 
 

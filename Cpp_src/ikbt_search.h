@@ -72,13 +72,16 @@
 
 namespace ikbt {
 
-//  One solution:  the python twin's dict, field for field.
-struct OneVarSolution {
-    Eigen::VectorXd q;             // NDOF floats, JOINT_NAMES order, ready for FK
+//  One root the search accepted, as the search itself keeps it.  The
+//  generated solve() turns each into an ikbt::IKSolution (ikbt_types.h),
+//  the type every IK entry point returns;  this one stays inside the search.
+struct SearchRoot {
+    Eigen::VectorXd q;      // NDOF floats, JOINT_NAMES order, ready for FK
     double known_value;     // the value of the assumed variable it sits at
     int branch;             // which branch of the closed form it came from
     double error;           // ||dp|| + w_rot*theta -- what accept_tol measures
     int n_samples;          // the resolution the answer settled at
+    bool settled;           // false:  n_samples reached max_samples first
 };
 
 
@@ -297,14 +300,14 @@ inline double max_abs_diff(const Eigen::VectorXd &a, const Eigen::VectorXd &b)
 //  Two branches can converge on the same posture -- IKBT enumerates version
 //  combinations without discarding duplicates, and a bracket found from
 //  either side lands in the same place.
-inline std::vector<OneVarSolution> dedup(std::vector<OneVarSolution> found,
+inline std::vector<SearchRoot> dedup(std::vector<SearchRoot> found,
                                          double dedup_tol)
 {
     std::stable_sort(found.begin(), found.end(),
-                     [](const OneVarSolution &x, const OneVarSolution &y) {
+                     [](const SearchRoot &x, const SearchRoot &y) {
                          return x.error < y.error;
                      });
-    std::vector<OneVarSolution> unique;
+    std::vector<SearchRoot> unique;
     for (size_t i = 0; i < found.size(); ++i) {
         bool seen = false;
         for (size_t j = 0; j < unique.size() && !seen; ++j)
@@ -317,7 +320,7 @@ inline std::vector<OneVarSolution> dedup(std::vector<OneVarSolution> found,
 
 
 //  Bracket every dip in one branch's sampled curve and refine it.
-inline std::vector<OneVarSolution>
+inline std::vector<SearchRoot>
 roots_in(const Eigen::Matrix4d &T, const std::vector<double> &values,
          const std::vector<double> &curve, int b, ErrorCache &cache,
          const BranchesFn &branches, const ErrorsFn &errors,
@@ -327,7 +330,7 @@ roots_in(const Eigen::Matrix4d &T, const std::vector<double> &values,
         return error_of(T, t, b, cache, errors, cfg);
     };
 
-    std::vector<OneVarSolution> out;
+    std::vector<SearchRoot> out;
     const std::vector<size_t> mins = local_minima(curve);
     for (size_t k = 0; k < mins.size(); ++k) {
         const size_t i = mins[k];
@@ -340,12 +343,13 @@ roots_in(const Eigen::Matrix4d &T, const std::vector<double> &values,
         const std::vector<Eigen::VectorXd> qs = branches(T, t_star);
         if (b >= (int) qs.size())
             continue;
-        OneVarSolution s;
+        SearchRoot s;
         s.q = qs[b];
         s.known_value = t_star;
         s.branch = b;
         s.error = e_star;
         s.n_samples = 0;
+        s.settled = false;
         out.push_back(s);
     }
     return out;
@@ -353,17 +357,17 @@ roots_in(const Eigen::Matrix4d &T, const std::vector<double> &values,
 
 
 //  Look again, finely, in a window one grid step wide around each root.
-inline std::vector<OneVarSolution>
-hunt_near(const Eigen::Matrix4d &T, const std::vector<OneVarSolution> &found, double h,
+inline std::vector<SearchRoot>
+hunt_near(const Eigen::Matrix4d &T, const std::vector<SearchRoot> &found, double h,
           ErrorCache &cache, const BranchesFn &branches,
           const ErrorsFn &errors, const SearchConfig &cfg,
           int fanout = 16, int rounds = 3)
 {
-    std::vector<OneVarSolution> known = found;
-    std::vector<OneVarSolution> frontier = found;
+    std::vector<SearchRoot> known = found;
+    std::vector<SearchRoot> frontier = found;
 
     for (int r = 0; r < rounds; ++r) {
-        std::vector<OneVarSolution> fresh;
+        std::vector<SearchRoot> fresh;
         for (size_t s = 0; s < frontier.size(); ++s) {
             const int b = frontier[s].branch;
             const double t0 = frontier[s].known_value;
@@ -378,7 +382,7 @@ hunt_near(const Eigen::Matrix4d &T, const std::vector<OneVarSolution> &found, do
                 curve.push_back(error_of(T, t, b, cache, errors, cfg));
             }
 
-            const std::vector<OneVarSolution> got =
+            const std::vector<SearchRoot> got =
                 roots_in(T, vals, curve, b, cache, branches, errors, cfg);
             for (size_t g = 0; g < got.size(); ++g) {
                 bool seen = false;
@@ -416,7 +420,7 @@ domain_edges(const std::vector<double> &curve)
 
 
 //  Probe inward from every edge of this branch's domain, in halving steps.
-inline std::vector<OneVarSolution>
+inline std::vector<SearchRoot>
 hunt_edges(const Eigen::Matrix4d &T, const std::vector<double> &values,
            const std::vector<double> &curve, int b, ErrorCache &cache,
            const BranchesFn &branches, const ErrorsFn &errors,
@@ -426,7 +430,7 @@ hunt_edges(const Eigen::Matrix4d &T, const std::vector<double> &values,
         return error_of(T, t, b, cache, errors, cfg);
     };
 
-    std::vector<OneVarSolution> out;
+    std::vector<SearchRoot> out;
     const std::vector<std::pair<size_t, size_t> > edges = domain_edges(curve);
     for (size_t k = 0; k < edges.size(); ++k) {
         const size_t i = edges[k].first, j = edges[k].second;
@@ -459,7 +463,7 @@ hunt_edges(const Eigen::Matrix4d &T, const std::vector<double> &values,
         for (size_t t = 0; t < probes.size(); ++t)
             pcurve.push_back(err_at(probes[t]));
 
-        const std::vector<OneVarSolution> got =
+        const std::vector<SearchRoot> got =
             roots_in(T, probes, pcurve, b, cache, branches, errors, cfg);
         out.insert(out.end(), got.begin(), got.end());
     }
@@ -474,7 +478,7 @@ hunt_edges(const Eigen::Matrix4d &T, const std::vector<double> &values,
 //  too narrow for the grid is pressed against one of them.  And then the
 //  neighbourhood of everything found so far is re-scanned, because a root the
 //  grid stepped over is within one step of a root it did not.
-inline std::vector<OneVarSolution>
+inline std::vector<SearchRoot>
 solve_at(const Eigen::Matrix4d &T, int n, ErrorCache &cache, const BranchesFn &branches,
          const ErrorsFn &errors, const SearchConfig &cfg)
 {
@@ -482,12 +486,12 @@ solve_at(const Eigen::Matrix4d &T, int n, ErrorCache &cache, const BranchesFn &b
     std::vector<std::vector<double> > curves;
     scan_curves(T, n, cache, errors, cfg, values, curves);
 
-    std::vector<OneVarSolution> found;
+    std::vector<SearchRoot> found;
     for (size_t b = 0; b < curves.size(); ++b) {
-        const std::vector<OneVarSolution> a =
+        const std::vector<SearchRoot> a =
             roots_in(T, values, curves[b], (int) b, cache, branches, errors, cfg);
         found.insert(found.end(), a.begin(), a.end());
-        const std::vector<OneVarSolution> e =
+        const std::vector<SearchRoot> e =
             hunt_edges(T, values, curves[b], (int) b, cache, branches, errors, cfg);
         found.insert(found.end(), e.begin(), e.end());
     }
@@ -498,8 +502,8 @@ solve_at(const Eigen::Matrix4d &T, int n, ErrorCache &cache, const BranchesFn &b
 }
 
 
-inline bool same_postures(const std::vector<OneVarSolution> &a,
-                          const std::vector<OneVarSolution> &b, double tol)
+inline bool same_postures(const std::vector<SearchRoot> &a,
+                          const std::vector<SearchRoot> &b, double tol)
 {
     if (a.size() != b.size())
         return false;
@@ -521,27 +525,28 @@ inline bool same_postures(const std::vector<OneVarSolution> &a,
 //  resolutions agree about the whole set of postures.  max_samples is where
 //  the checking gives up: the solutions returned there are still SOUND --
 //  every one reaches T to within accept_tol -- but their completeness is once
-//  again unproven, and the n_samples field reads max_samples to say so.
+//  again unproven, and every root's `settled` is false to say so.
 //
 //  An empty result means no solution was FOUND, which is not quite
 //  "unreachable".
-inline std::vector<OneVarSolution>
+inline std::vector<SearchRoot>
 onevar_solve(const Eigen::Matrix4d &T, const BranchesFn &branches, const ErrorsFn &errors,
              const SearchConfig &cfg)
 {
     ErrorCache cache;
     int n = std::max(2, cfg.n_samples);
-    std::vector<OneVarSolution> prev;
+    std::vector<SearchRoot> prev;
     bool have_prev = false;
 
     for (;;) {
-        std::vector<OneVarSolution> sols =
+        std::vector<SearchRoot> sols =
             solve_at(T, n, cache, branches, errors, cfg);
-        for (size_t i = 0; i < sols.size(); ++i)
+        const bool settled = have_prev && same_postures(prev, sols, cfg.dedup_tol);
+        for (size_t i = 0; i < sols.size(); ++i) {
             sols[i].n_samples = n;
-        if (have_prev && same_postures(prev, sols, cfg.dedup_tol))
-            return sols;
-        if (2 * n > cfg.max_samples)
+            sols[i].settled = settled;
+        }
+        if (settled || 2 * n > cfg.max_samples)
             return sols;
         prev = sols;
         have_prev = true;

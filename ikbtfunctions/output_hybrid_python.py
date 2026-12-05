@@ -58,6 +58,7 @@ import sympy as sp
 
 import ikbtbasics.numeric_ik as nik
 from ikbtfunctions.output_python import py_identifier
+from ikbtfunctions.solution_keys import docstring_lines
 
 #  These live in output_numeric_common, because the one-variable method needs
 #  them too.  Imported here so that a caller spelling them ohp.<name> still
@@ -237,8 +238,6 @@ def _sibling(filename, modname):
 ''', file=f)
         print("approx_ik = _sibling('IK_equations%s.py', 'hybrid_ik_%s')"
               "    # approximate arm, closed form" % (derived_name, dident), file=f)
-        print("approx_fk = _sibling('FK_numeric%s.py', 'hybrid_fk_%s')"
-              "      # approximate arm, FK" % (derived_name, dident), file=f)
         print("true_fk = _sibling('FK_numeric%s.py', 'hybrid_fk_%s')"
               "        # TRUE arm, FK and Jacobian" % (true_name, ident), file=f)
         print('', file=f)
@@ -276,10 +275,10 @@ def _sibling(filename, modname):
         print('#  The value is in whatever length unit the DH table uses.', file=f)
         print('W_ROT           = %r' % float(w_rot), file=f)
         print('', file=f)
-        print('#  A Phase I branch is kept if the approximate arm reaches the', file=f)
-        print('#  goal pose at least this closely:  loose enough to survive', file=f)
-        print('#  rounding, tight enough to reject a branch that is not real.', file=f)
-        print('APPROX_TOL      = 1e-6', file=f)
+        print('#  Phase II has converged when the TRUE arm reaches the goal pose', file=f)
+        print('#  this closely, in ||dp|| + W_ROT*theta:  the default tol of', file=f)
+        print('#  refine_seed() and refine_all().', file=f)
+        print('REFINE_TOL      = 1e-9', file=f)
 
         print(REFINE_CORE, file=f)
 
@@ -294,40 +293,18 @@ def _sibling(filename, modname):
 #############################################################
 
 
-def ikin_**IDENT**_approx(T, filter_spurious=True):
-    """Goal pose T (4x4) -> list of joint vectors for the APPROXIMATE arm.
+def ikin_**IDENT**_approx(T):
+    """Goal pose T (4x4) -> the APPROXIMATE arm's B closed-form rows.
 
-       Each entry is NDOF floats in JOINT_NAMES order.  Returns [] when the
-       closed form reports the pose unreachable.
-
-       filter_spurious=True drops branches that do not actually reach T.
-       IKBT enumerates every combination of the unknowns' solution branches
-       without checking which ones satisfy the original equations, so what
-       comes back is a list of CANDIDATES.  Running each through the
-       approximate arm's own forward kinematics is cheap and weeds them out;
-       pass False to see the unfiltered list.
+       Row b is branch b of the approximate arm's closed form, NDOF floats in
+       JOINT_NAMES order, at every T:  a row with NaN is a branch that does
+       not exist at T, kept in place so that position means branch.
 
        THESE ARE SEEDS, NOT ANSWERS.  Pass the one you want to
-       refine_seed_**IDENT**()."""
+       refine_seed_**IDENT**(), or all of them to refine_all_**IDENT**()."""
 
-    sols = approx_ik.ikin_**DIDENT**(np.matrix(np.asarray(T, dtype=float)))
-
-    out = []
-    for row in sols:
-        q = [float(v) for v in row]
-        if not np.all(np.isfinite(q)):
-            continue                 # this branch does not exist at T
-        if not filter_spurious:
-            out.append(q)
-            continue
-        try:
-            Terr = np.asarray(approx_fk.fk_**DIDENT**(q), dtype=float)
-        except Exception:
-            continue
-        if np.all(np.isfinite(Terr)) and \\
-                np.max(np.abs(Terr - np.asarray(T, dtype=float))) < APPROX_TOL:
-            out.append(q)
-    return out
+    rows = approx_ik.ikin_**DIDENT**(np.matrix(np.asarray(T, dtype=float)))
+    return [np.asarray(row, dtype=float).flatten() for row in rows]
 '''.replace('**IDENT**', ident).replace('**DIDENT**', dident), file=f)
 
         #####################################################################
@@ -344,22 +321,35 @@ def ikin_**IDENT**_approx(T, filter_spurious=True):
 #############################################################
 
 
-def refine_seed_**IDENT**(T, q_seed, tol=1e-9, max_iter=100):
+def _measure_**IDENT**(q, T):
+    """(fk_error, cond_J) of the TRUE arm at q;  NaN where q has NaN."""
+    q = np.asarray(q, dtype=float)
+    if not np.all(np.isfinite(q)):
+        return float('nan'), float('nan')
+    fk_error = float(pose_error(np.asarray(true_fk.fk_**IDENT**(q), dtype=float),
+                                np.asarray(T, dtype=float), w_rot=W_ROT)[1])
+    return fk_error, float(true_fk.cond_**IDENT**(q))
+
+
+def refine_seed_**IDENT**(T, q_seed, tol=REFINE_TOL, max_iter=100):
     """Correct one seed against the TRUE arm's FK.  Damped least squares.
 
            T       the goal pose, 4x4, in the DH table's length units
            q_seed  NDOF joint values to start from, in JOINT_NAMES order --
-                   normally one entry of ikin_**IDENT**_approx(T), but any
-                   joint vector will do (the arm's current pose, say)
+                   normally one row of ikin_**IDENT**_approx(T), but any
+                   joint vector will do (the arm's current joint-pose, say)
 
-       Returns THREE values:
+       Returns one dict (ikbtfunctions/solution_keys.py):
 
-           q           the refined joint vector, NDOF floats
-           error       ||dp|| + W_ROT*theta at q -- 0 means q reaches T
-           iterations  how many steps it took
+**KEYS**
 
-       Converged means error <= tol;  test it, because a large error is a real
-       answer.  The true arm may not reach T from this seed, or at all.
+       branch is -1:  the seed is the caller's, not a row of the closed form
+       (refine_all_**IDENT**() sets it).  A seed with NaN is a branch that
+       does not exist at T:  exists is False and q is all NaN.
+
+       CONVERGED MEANS fk_error <= tol;  otherwise warnings says so.  A large
+       error is a real answer:  the true arm may not reach T from this seed,
+       or at all.
 
        REFINEMENT STAYS IN THE BASIN OF ITS SEED, which is the whole reason
        this takes a seed rather than choosing one:  the branches are different
@@ -372,10 +362,27 @@ def refine_seed_**IDENT**(T, q_seed, tol=1e-9, max_iter=100):
         raise ValueError('refine_seed_**IDENT**: seed has %d joints, %s has %d'
                          % (q_seed.size, TRUE_ROBOT, NDOF))
 
+    out = {'q': np.full(NDOF, np.nan), 'branch': -1, 'exists': True,
+           'undefined': [], 'source': 'hybrid', 'alternates': [],
+           'fk_error': float('nan'), 'cond_J': float('nan'),
+           'degenerate': False, 'watch': [], 'warnings': [],
+           'q_seed': q_seed, 'iterations': 0}
+    if not np.all(np.isfinite(q_seed)):
+        out['exists'] = False
+        out['warnings'].append('the seed has NaN:  this branch does not exist '
+                               'at T')
+        return out
+
     r = solve_numeric(true_fk.fk_**IDENT**, true_fk.jacobian_**IDENT**,
                       q_seed, np.asarray(T, dtype=float),
                       w_rot=W_ROT, tol=tol, max_iter=max_iter)
-    return r['q'], r['metric'], r['iterations']
+    out['q'] = np.asarray(r['q'], dtype=float)
+    out['iterations'] = int(r['iterations'])
+    out['fk_error'], out['cond_J'] = _measure_**IDENT**(out['q'], T)
+    if not out['fk_error'] <= tol:
+        out['warnings'].append('did not converge:  fk_error %.1e (%s)'
+                               % (out['fk_error'], r['reason']))
+    return out
 
 
 #############################################################
@@ -389,37 +396,34 @@ def refine_seed_**IDENT**(T, q_seed, tol=1e-9, max_iter=100):
 #############################################################
 
 
-def refine_all_**IDENT**(T, seeds=None, tol=1e-9, max_iter=100):
-    """Phase IIa over every seed.  Returns a list of dicts, one per seed:
+def refine_all_**IDENT**(T, seeds=None, tol=REFINE_TOL, max_iter=100):
+    """Phase IIa over every seed:  a list of refine_seed_**IDENT**() dicts,
+       entry b refined from seed b, with branch = b.
 
-           index       position in the seed list
-           q_seed      the seed it started from
-           q           the refined joint vector, or None if it raised
-           error       ||dp|| + W_ROT*theta at q
-           iterations  steps taken
-           converged   error <= tol
-
-       seeds defaults to ikin_**IDENT**_approx(T).  Pass your own to avoid
-       re-solving Phase I, or to score candidates of your own."""
+       seeds defaults to ikin_**IDENT**_approx(T), all B rows, so entry b is
+       branch b of the approximate arm's closed form;  a row with NaN comes
+       back with exists False.  Pass your own seeds to avoid re-solving
+       Phase I, or to score candidates of your own."""
 
     if seeds is None:
         seeds = ikin_**IDENT**_approx(T)
 
     out = []
-    for i, q_seed in enumerate(seeds):
+    for b, q_seed in enumerate(seeds):
         try:
-            q, err, iters = refine_seed_**IDENT**(T, q_seed, tol=tol,
-                                                  max_iter=max_iter)
+            r = refine_seed_**IDENT**(T, q_seed, tol=tol, max_iter=max_iter)
         except Exception as e:
-            out.append({'index': i, 'q_seed': q_seed, 'q': None,
-                        'error': float('inf'), 'iterations': 0,
-                        'converged': False,
-                        'note': '%s: %s' % (type(e).__name__, e)})
-            continue
-        out.append({'index': i, 'q_seed': q_seed, 'q': q, 'error': err,
-                    'iterations': iters, 'converged': bool(err <= tol)})
+            r = {'q': np.full(NDOF, np.nan), 'branch': -1, 'exists': True,
+                 'undefined': [], 'source': 'hybrid', 'alternates': [],
+                 'fk_error': float('nan'), 'cond_J': float('nan'),
+                 'degenerate': False, 'watch': [],
+                 'warnings': ['%s: %s' % (type(e).__name__, e)],
+                 'q_seed': np.asarray(q_seed, dtype=float), 'iterations': 0}
+        r['branch'] = b
+        out.append(r)
     return out
-'''.replace('**IDENT**', ident), file=f)
+'''.replace('**IDENT**', ident).replace('**KEYS**', '\n'.join(
+            docstring_lines(path='hybrid'))), file=f)
 
         #####################################################################
         #  demo
@@ -442,32 +446,38 @@ if __name__ == '__main__':
     #  wherever the task comes from;  this demo manufactures one so the answer
     #  is known.
     seeds = ikin_**IDENT**_approx(T_goal)
-    print('  PHASE I: %d usable branch(es) from the approximate arm' % len(seeds))
+    print('  PHASE I: %d branch(es) of the approximate arm, NaN where a branch'
+          % len(seeds))
+    print('           does not exist at T_goal')
     print('           joints: %s' % '  '.join(JOINT_NAMES))
-    for i, q in enumerate(seeds):
-        print('     [%d]  %s' % (i, ' '.join('%8.4f' % v for v in q)))
+    for b, q in enumerate(seeds):
+        print('     [%d]  %s' % (b, ' '.join('%8.4f' % v for v in q)))
 
     #  PHASE II -- score them all, to see which postures the TRUE arm reaches.
     #  Run once;  in operation you would remember the answer.
     print('')
     print('  PHASE II: every seed scored against the true arm')
     for r in refine_all_**IDENT**(T_goal, seeds=seeds):
-        if r['q'] is None:
-            print('     [%d]  failed -- %s' % (r['index'], r.get('note', '')))
+        if not r['exists']:
+            print('     [%d]  does not exist at T_goal' % r['branch'])
             continue
-        print('     [%d]  %s   error %.2e  %2d iters  %s'
-              % (r['index'], ' '.join('%8.4f' % v for v in r['q']),
-                 r['error'], r['iterations'],
-                 'converged' if r['converged'] else 'NOT converged'))
+        print('     [%d]  %s   fk_error %.2e  %2d iters  %s'
+              % (r['branch'], ' '.join('%8.4f' % v for v in r['q']),
+                 r['fk_error'], r['iterations'],
+                 '; '.join(r['warnings']) or 'converged'))
 
     #  PHASE IIa -- the operational call.  Pick the posture you want (usually
     #  the one nearest where the arm is now) and refine that seed alone.
-    print('')
-    print('  PHASE IIa: refining seed [0] on its own -- this is the call you')
-    print('             use in operation, once you know which posture you want')
-    q, error, iters = refine_seed_**IDENT**(T_goal, seeds[0])
-    print('     q      %s' % ' '.join('%8.4f' % v for v in q))
-    print('     error  %.3e   iterations %d' % (error, iters))
+    first = next((q for q in seeds if np.all(np.isfinite(q))), None)
+    if first is not None:
+        print('')
+        print('  PHASE IIa: refining the first finite seed on its own -- this is')
+        print('             the call you use in operation, once you know which')
+        print('             posture you want')
+        r = refine_seed_**IDENT**(T_goal, first)
+        print('     q         %s' % ' '.join('%8.4f' % v for v in r['q']))
+        print('     fk_error  %.3e   iterations %d' % (r['fk_error'],
+                                                      r['iterations']))
     print('')
 '''.replace('**IDENT**', ident), file=f)
 

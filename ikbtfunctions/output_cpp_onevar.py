@@ -199,15 +199,38 @@ inline SearchConfig search_config(int n_samples = N_SAMPLES)
 //
 /////////////////////////////////////////////////////////////
 
-//  Goal pose T -> every joint vector that reaches it.  Each carries, in its
-//  n_samples field, the grid resolution the search settled at.  A solution
-//  reporting MAX_SAMPLES means the answer was still changing when the ladder
-//  ran out.
-inline std::vector<OneVarSolution> solve(const Eigen::Matrix4d &T,
-                                                   int n_samples = N_SAMPLES)
+//  Goal pose T -> every joint-solution-vector that reaches it, one
+//  IKSolution (ikbt_types.h) per root found:  source "onevar", branch the
+//  row of the conditional closed form the root lies on (several roots can
+//  share one), known_value the assumed variable's value there, n_samples
+//  the grid resolution the search settled at.  fk_error is RE-MEASURED from
+//  the q returned.  A root found when the ladder reached MAX_SAMPLES
+//  carries a warning:  the answer was still changing, so completeness is
+//  unproven.
+inline std::vector<IKSolution> solve(const Eigen::Matrix4d &T,
+                                     int n_samples = N_SAMPLES)
 {
-    return onevar_solve(T, branches_at, errors,
-                        search_config(n_samples));
+    const std::vector<SearchRoot> roots =
+        onevar_solve(T, branches_at, errors, search_config(n_samples));
+    std::vector<IKSolution> out;
+    for (const SearchRoot &r : roots) {
+        IKSolution s;
+        s.q = r.q;
+        s.branch = r.branch;
+        s.source = "onevar";
+        s.fk_error = pose_error(fk(r.q), T, ONEVAR_W_ROT).metric;
+        s.cond_J = cond(r.q);
+        s.known_value = r.known_value;
+        s.n_samples = r.n_samples;
+        if (!r.settled) {
+            char buf[96];
+            std::snprintf(buf, sizeof buf, "n_samples reached MAX_SAMPLES (%d):  "
+                          "completeness unproven", r.n_samples);
+            s.warnings.push_back(buf);
+        }
+        out.push_back(s);
+    }
+    return out;
 }
 
 
@@ -271,7 +294,7 @@ int main(int argc, char **argv)
         std::printf(" %s=%.4f", ONEVAR_JOINT_NAMES[i], q_true[i]);
     std::printf("\\n");
 
-    std::vector<OneVarSolution> sols = solve(T);
+    std::vector<IKSolution> sols = solve(T);
     std::printf("  %d solution(s) found, at %d samples:\\n",
                 (int) sols.size(),
                 sols.empty() ? N_SAMPLES : sols[0].n_samples);

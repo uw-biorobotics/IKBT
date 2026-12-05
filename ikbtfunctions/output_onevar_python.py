@@ -56,6 +56,7 @@ import sympy as sp
 import ikbtbasics.kin_cl as kc
 import ikbtbasics.numeric_ik as nik
 from ikbtfunctions.output_python import py_identifier
+from ikbtfunctions.solution_keys import docstring_lines
 from ikbtfunctions.output_numeric_common import (DIR_NAME, MODULE_HEADER,
                                                  POSE_ERROR_CORE,
                                                  write_fk_module)
@@ -514,17 +515,40 @@ def _same_postures(a, b):
     return True
 
 
+def _as_solution_**IDENT**(s, T, n, settled):
+    """One accepted root as the dict every IK entry point returns
+       (ikbtfunctions/solution_keys.py).  fk_error is RE-MEASURED from the q
+       returned, as on the other paths, not the minimum the search accepted."""
+    q = np.asarray(s['q'], dtype=float)
+    T = np.asarray(T, dtype=float)
+    try:
+        fk_error = float(pose_error(np.asarray(true_fk.fk_**IDENT**(q),
+                                               dtype=float), T)[1])
+    except Exception:
+        fk_error = float('nan')
+    cond = getattr(true_fk, 'cond_**IDENT**', None)
+    try:
+        cond_J = float(cond(q)) if cond else float('nan')
+    except Exception:
+        cond_J = float('nan')
+    warnings = []
+    if not settled:
+        warnings.append('n_samples reached MAX_SAMPLES (%d):  completeness '
+                        'unproven' % n)
+    return {'q': q, 'branch': int(s['branch']), 'exists': True,
+            'undefined': [], 'source': 'onevar', 'alternates': [],
+            'fk_error': fk_error, 'cond_J': cond_J, 'degenerate': False,
+            'watch': [], 'warnings': warnings,
+            'known_value': float(s['known_value']), 'n_samples': int(n)}
+
+
 def solve_**IDENT**(T, n_samples=N_SAMPLES, tol=None, refine_iters=80,
                max_samples=MAX_SAMPLES):
-    """Goal pose T (4x4) -> every joint vector that reaches it.
+    """Goal pose T (4x4) -> every joint-solution-vector that reaches it.
 
-       Each entry is a dict:
+       A list of dicts, one per root found (ikbtfunctions/solution_keys.py):
 
-           q             NDOF floats, JOINT_NAMES order, ready for FK
-           known_value   the value of KNOWN_VARIABLE it was found at
-           branch        which branch of the closed form it came from
-           error         ||dp|| + W_ROT*theta, what ACCEPT_TOL is measured in
-           n_samples     the resolution the answer settled at
+**KEYS**
 
        THE RESOLUTION IS NOT ASSUMED, IT IS REACHED.  A pair of roots closer
        together than one sample spacing looks exactly like a single root until
@@ -540,9 +564,8 @@ def solve_**IDENT**(T, n_samples=N_SAMPLES, tol=None, refine_iters=80,
 
        max_samples is where the checking gives up.  The solutions returned
        there are still SOUND -- every one of them reaches T to within tol --
-       but their completeness is once again unproven, and the 'n_samples'
-       field reads max_samples to say so.  Raise it for a pose whose count
-       looks wrong.
+       but their completeness is once again unproven:  each carries a
+       warning saying so.  Raise it for a pose whose count looks wrong.
 
        [] means no solution was FOUND, which is not quite "unreachable"."""
 
@@ -552,12 +575,9 @@ def solve_**IDENT**(T, n_samples=N_SAMPLES, tol=None, refine_iters=80,
     prev = None
     while True:
         sols = _solve_at_**IDENT**(T, n, cache, tol, refine_iters)
-        for s in sols:
-            s['n_samples'] = n
-        if prev is not None and _same_postures(prev, sols):
-            return sols
-        if 2 * n > int(max_samples):
-            return sols
+        settled = prev is not None and _same_postures(prev, sols)
+        if settled or 2 * n > int(max_samples):
+            return [_as_solution_**IDENT**(s, T, n, settled) for s in sols]
         prev = sols
         n *= 2
 
@@ -614,7 +634,7 @@ if __name__ == "__main__":
         worst = max(worst, e)
         print('    %s = %8.4f   error %.3e' % (KNOWN_VARIABLE,
                                                s['known_value'], e))
-        print('      ', dict(zip(JOINT_NAMES, [round(v, 4) for v in s['q']])))
+        print('      ', dict(zip(JOINT_NAMES, [round(float(v), 4) for v in s['q']])))
     if sols:
         print('  worst round-trip error %.3e   (accept tolerance %.1e)'
               % (worst, ACCEPT_TOL))
@@ -770,7 +790,9 @@ def _sibling(filename, modname):
         print('DEDUP_TOL      = 1e-6', file=f)
 
         print(POSE_ERROR_CORE, file=f)
-        print(SEARCH_CORE.replace('**IDENT**', ident), file=f)
+        print(SEARCH_CORE.replace('**IDENT**', ident)
+                         .replace('**KEYS**', '\n'.join(
+                             docstring_lines(path='onevar'))), file=f)
         print(MAIN_BLOCK.replace('**IDENT**', ident)
                         .replace('**ROBOT**', name), file=f)
 
@@ -953,7 +975,7 @@ def ikin_**IDENT**_given(T, d_1):
         """solve_*() on the target x = 0, as (known_value, error) pairs."""
         T = np.eye(4)
         solve = getattr(mod, 'solve_' + py_identifier('ToyOneVar'))
-        return [(s['known_value'], s['error']) for s in solve(T, **kw)]
+        return [(s['known_value'], s['fk_error']) for s in solve(T, **kw)]
 
     #  ----------------------------------------------------------  the range
 
@@ -1092,8 +1114,8 @@ def ikin_**IDENT**_given(T, d_1):
             self.assertAlmostEqual(g, w, places=7,
                                    msg=fs + ' (root off by %.2e)' % abs(g - w))
         for s in found:
-            self.assertLess(s['error'], 1e-9,
-                            fs + ' (accepted an error of %.2e)' % s['error'])
+            self.assertLess(s['fk_error'], 1e-9,
+                            fs + ' (accepted an error of %.2e)' % s['fk_error'])
         self.assertTrue(all('n_samples' in s for s in found),
                         fs + ' (the answer must say what resolution it '
                         'settled at)')

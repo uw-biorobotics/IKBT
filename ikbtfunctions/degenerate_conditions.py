@@ -32,7 +32,7 @@ import numpy as np
 
 from ikbtfunctions.output_cpp_common import cpp_identifier
 from ikbtfunctions.output_python import py_identifier
-from ikbtfunctions.solution_keys import SOLUTION_KEYS
+from ikbtfunctions.solution_keys import keys_for
 
 SAMPLES = 400          # random joint-poses scanned per condition
 ZERO = 1e-9            # a watch value this small is a zero of it
@@ -168,45 +168,88 @@ def _tt(s):
     return s
 
 
-def calling_section(name, B):
-    '''*Calling the IK: what it returns* (degeneracy_fix_plan.md §3.2).'''
+def _key_list(path):
+    '''The keys of a dict on path, as a LaTeX description list.'''
+    keys, empty = keys_for(path)
+    L = [r'\begin{description}']
+    for k, typ, cpp, _, meaning in keys:
+        if k not in empty:
+            L.append(r'\item[\texttt{' + _tt(k) + r'}] (' + _tt(typ)
+                     + r'; \texttt{' + _tt(cpp) + r'}) ' + _tt(meaning))
+    L.append(r'\end{description}')
+    if empty:
+        L.append(r'The keys ' + ', '.join(r'\texttt{' + _tt(k) + '}' for k in empty)
+                 + r' are there too, always \texttt{[]} or False on this path:'
+                 r'  the symbolic path fills them.')
+    L.append(r'The C++ struct also has the members of the other paths'
+             r' (\texttt{known\_value}, \texttt{n\_samples}, \texttt{q\_seed},'
+             r' \texttt{iterations}), holding NaN, $-1$ or an empty vector'
+             r' where they are not filled.')
+    return L
+
+
+def calling_section(name, B=None, path='symbolic', derived=None):
+    '''*Calling the IK: what it returns* (degeneracy_fix_plan.md §3.2), for
+       whichever path solved name.  B is the number of rows of the symbolic
+       closed form;  derived is the hybrid path's simplified arm.'''
     ident = _tt(py_identifier(name))
     cid = _tt(cpp_identifier(name))
     nm = _tt(name)
-    L = [r'\section{Calling the IK: what it returns}\label{sec:calling}', '',
-         r'Three IK modes, each a function of the target end-effector-pose $T$'
-         r' (a $4\times4$ transform):', '',
-         r'\begin{description}',
-         r'\item[symbolic] \texttt{ikin\_' + ident + r'(T)} in \texttt{IK\_equations'
-         + nm + r'.py}: the closed form above, nothing else.  It returns ' + str(B)
-         + r' joint-solution-vectors, one per row of the solution set, in that'
-         r' order, whatever $T$.  A row that holds NaN is a branch that does not'
-         r' exist at $T$, or a joint its formula leaves undefined there;  reject'
-         r' it with \texttt{np.all(np.isfinite(q))}.  At a degenerate condition'
-         r' (below) this mode returns what the formula gives, which can be wrong.',
-         r'\item[checked] \texttt{solve\_' + ident + r'(T)} in \texttt{IK\_checked'
-         + nm + r'.py}: the same ' + str(B) + r' vectors, slot for slot, NaN'
-         r' where a formula is undefined, each in a dictionary that says how far'
-         r' to trust it.',
-         r'\item[repaired] \texttt{solve\_' + ident + r'(T, repair=True)}: as checked,'
-         r' but at a degenerate condition a wrong or undefined vector is replaced'
-         r' by one polished by damped least squares on this arm, which passes the'
-         r' forward kinematics check.',
-         r'\end{description}', '',
-         r'The C++ in \texttt{CodeGen/Cpp/' + nm + r'CppCode/' + nm + r'.cpp}'
-         r' has the same three modes in \texttt{namespace ikbt::' + cid + r'}:'
-         r' \texttt{ikin(T)} returns the same ' + str(B) + r' rows as'
-         r' \texttt{std::vector<Eigen::VectorXd>}, NaN rows in place, and'
-         r' \texttt{solve(T)} and \texttt{solve(T, true)} return'
-         r' \texttt{std::vector<ikbt::IKSolution>}, one member for each key'
-         r' below, of the same name.', '',
-         r'Each dictionary has these keys (python type; C++ member type):', '',
-         r'\begin{description}']
-    for k, typ, cpp, meaning in SOLUTION_KEYS:
-        L.append(r'\item[\texttt{' + _tt(k) + r'}] (' + _tt(typ)
-                 + r'; \texttt{' + _tt(cpp) + r'}) ' + _tt(meaning))
-    L.append(r'\end{description}')
-    return L
+    cpp_file = r'\texttt{CodeGen/Cpp/' + nm + r'CppCode/' + nm + r'.cpp}'
+    L = [r'\section{Calling the IK: what it returns}\label{sec:calling}', '']
+    if path == 'onevar':
+        L += [r'\texttt{solve\_' + ident + r'(T)} in \texttt{IK\_onevar' + nm
+              + r'.py} takes the target end-effector-pose $T$ (a $4\times4$'
+              r' transform) and returns a list of dictionaries, one for each'
+              r' joint-solution-vector the search found.  The C++ in '
+              + cpp_file + r' has \texttt{solve(T)} in \texttt{namespace ikbt::'
+              + cid + r'}, returning \texttt{std::vector<ikbt::IKSolution>},'
+              r' one member for each key below, of the same name.', '',
+              r'Each dictionary has these keys (python type; C++ member type):',
+              '']
+    elif path == 'hybrid':
+        L += [r'\texttt{refine\_all\_' + ident + r'(T)} in \texttt{IK\_hybrid\_'
+              + nm + r'.py} returns a list of dictionaries, entry $b$ refined'
+              r' from row $b$ of the closed form of '
+              + _tt(derived or 'the simplified arm') + r', whatever $T$;  a row'
+              r' that does not exist at $T$ comes back with \texttt{exists}'
+              r' False.  \texttt{refine\_seed\_' + ident + r'(T, q\_seed)}'
+              r' returns one such dictionary, with \texttt{branch} $-1$.'
+              r'  The C++ in ' + cpp_file + r' has \texttt{refine\_all(T)} and'
+              r' \texttt{refine\_seed(T, q\_seed)} in \texttt{namespace ikbt::'
+              + cid + r'}, returning \texttt{ikbt::IKSolution}, one member for'
+              r' each key below, of the same name.', '',
+              r'Each dictionary has these keys (python type; C++ member type):',
+              '']
+    else:
+        L += [r'Three IK modes, each a function of the target end-effector-pose $T$'
+              r' (a $4\times4$ transform):', '',
+              r'\begin{description}',
+              r'\item[symbolic] \texttt{ikin\_' + ident + r'(T)} in \texttt{IK\_equations'
+              + nm + r'.py}: the closed form above, nothing else.  It returns ' + str(B)
+              + r' joint-solution-vectors, one per row of the solution set, in that'
+              r' order, whatever $T$.  A row that holds NaN is a branch that does not'
+              r' exist at $T$, or a joint its formula leaves undefined there;  reject'
+              r' it with \texttt{np.all(np.isfinite(q))}.  At a degenerate condition'
+              r' (below) this mode returns what the formula gives, which can be wrong.',
+              r'\item[checked] \texttt{solve\_' + ident + r'(T)} in \texttt{IK\_checked'
+              + nm + r'.py}: the same ' + str(B) + r' vectors, slot for slot, NaN'
+              r' where a formula is undefined, each in a dictionary that says how far'
+              r' to trust it.',
+              r'\item[repaired] \texttt{solve\_' + ident + r'(T, repair=True)}: as checked,'
+              r' but at a degenerate condition a wrong or undefined vector is replaced'
+              r' by one polished by damped least squares on this arm, which passes the'
+              r' forward kinematics check.',
+              r'\end{description}', '',
+              r'The C++ in ' + cpp_file
+              + r' has the same three modes in \texttt{namespace ikbt::' + cid + r'}:'
+              r' \texttt{ikin(T)} returns the same ' + str(B) + r' rows as'
+              r' \texttt{std::vector<Eigen::VectorXd>}, NaN rows in place, and'
+              r' \texttt{solve(T)} and \texttt{solve(T, true)} return'
+              r' \texttt{std::vector<ikbt::IKSolution>}, one member for each key'
+              r' below, of the same name.', '',
+              r'Each dictionary has these keys (python type; C++ member type):', '']
+    return L + _key_list(path)
 
 
 def degenerate_section(entries, jnames):

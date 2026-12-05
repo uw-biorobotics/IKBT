@@ -100,9 +100,9 @@ namespace ikbt {
 //                                  to_array() below do that properly.
 //    Eigen::VectorXd               one joint-pose.  Dynamic size, so the
 //                                  shared numerics work for any DOF.
-//    std::vector<Eigen::VectorXd>  one joint-pose per solution branch.  An
-//                                  unreachable end-effector-pose is an EMPTY
-//                                  list (python returns False).
+//    std::vector<Eigen::VectorXd>  one joint-pose per solution branch, B of
+//                                  them at every T;  a row with NaN is a
+//                                  branch that does not exist there.
 //    Eigen::MatrixXd               a Jacobian, 6 x NDOF.
 //    Eigen::Matrix<double, 6, 1>   a pose residual [dp ; w_rot*theta*axis].
 
@@ -159,20 +159,24 @@ struct Watch {
 
 //  What every IK entry point returns, one per joint-solution-vector:  the
 //  python dict of ikbtfunctions/solution_keys.py, key for member, the same
-//  names.  solve() fills every member;  a member a path does not fill
-//  holds its unset value (NaN, -1, empty).
+//  names, on all three solution paths.  A member a path does not fill holds
+//  its unset value (NaN, -1, empty);  the table says which path fills which.
 struct IKSolution {
     Eigen::VectorXd q;                       // JOINT_NAMES order;  NaN where undefined
-    int branch = -1;                         // slot = row of the closed form, 0 .. B-1
+    int branch = -1;                         // row of the closed form it came from, 0 .. B-1
     bool exists = true;                      // false:  no such branch at T, q all NaN
     std::vector<std::string> undefined;      // joints NaN because a formula is undefined
-    std::string source = "symbolic";         // "symbolic" or "repaired"
+    std::string source = "symbolic";         // "symbolic", "repaired", "onevar", "hybrid"
     std::vector<IKSolution> alternates;      // repaired mode:  more valid vectors from this branch
     double fk_error = std::numeric_limits<double>::quiet_NaN();   // ||dp|| + W_ROT*theta
     double cond_J = std::numeric_limits<double>::quiet_NaN();     // cond(J), rotation rows scaled
     bool degenerate = false;                 // a watch value of this branch is below WATCH_TOL
     std::vector<Watch> watch;                // the degenerate conditions that are near
     std::vector<std::string> warnings;       // empty when clean;  one plain line per problem
+    double known_value = std::numeric_limits<double>::quiet_NaN();  // one-variable:  the assumed value
+    int n_samples = -1;                      // one-variable:  the grid resolution it settled at
+    Eigen::VectorXd q_seed;                  // hybrid:  where damped least squares started
+    int iterations = -1;                     // hybrid:  damped-least-squares steps taken
 };
 
 }   // namespace ikbt

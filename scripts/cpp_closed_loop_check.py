@@ -606,10 +606,10 @@ int main(void)
     for (int i = 0; i < 4; ++i)
         for (int j = 0; j < 4; ++j)
             if (std::scanf("%lf", &T(i, j)) != 1) return 2;
-    std::vector<OneVarSolution> sols = solve(T);
+    std::vector<IKSolution> sols = solve(T);
     std::printf("%d %d\\n", (int) sols.size(), ONEVAR_NDOF);
     for (size_t i = 0; i < sols.size(); ++i) {
-        std::printf("%.17g %.17g %d", sols[i].known_value, sols[i].error,
+        std::printf("%.17g %.17g %d", sols[i].known_value, sols[i].fk_error,
                     sols[i].n_samples);
         for (int j = 0; j < ONEVAR_NDOF; ++j)
             std::printf(" %.17g", sols[i].q[j]);
@@ -634,13 +634,14 @@ int main(void)
     for (int i = 0; i < 4; ++i)
         for (int j = 0; j < 4; ++j)
             if (std::scanf("%lf", &T(i, j)) != 1) return 2;
-    std::vector<RefineRecord> all = refine_all(T);
+    std::vector<IKSolution> all = refine_all(T);
     std::printf("%d %d\\n", (int) all.size(), NDOF);
     for (size_t i = 0; i < all.size(); ++i) {
-        std::printf("%.17g %d %d", all[i].result.metric,
-                    all[i].result.iterations, all[i].result.converged ? 1 : 0);
+        const bool conv = all[i].exists && all[i].fk_error <= REFINE_TOL;
+        std::printf("%.17g %d %d", all[i].fk_error, all[i].iterations,
+                    conv ? 1 : 0);
         for (int j = 0; j < NDOF; ++j)
-            std::printf(" %.17g", all[i].result.q[j]);
+            std::printf(" %.17g", all[i].q[j]);
         std::printf("\\n");
     }
     return 0;
@@ -809,7 +810,8 @@ def check_hybrid(name, n_poses=3, seed=19, verbose=False):
             cqs = [r[3:] for r in crows if r[2] > 0.5]
             with contextlib.redirect_stdout(io.StringIO()):
                 pres = py_refine_all(T)
-            pqs = [list(r['q']) for r in pres if r['converged']]
+            pqs = [list(r['q']) for r in pres
+                   if r['exists'] and r['fk_error'] <= mod.REFINE_TOL]
             m, only_c, only_p = _match_sets(cqs, pqs)
             matched += m
             missing += len(only_p)

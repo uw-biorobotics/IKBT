@@ -99,10 +99,10 @@ def write_hybrid_top_cpp(M_true, true_name, derived_name, edits_text,
     print('//  radian, in whatever length unit the DH table uses.', file=f)
     print('const double W_ROT = %.17g;' % w_rot, file=f)
     print('', file=f)
-    print('//  A Phase I branch is kept if the approximate arm reproduces', file=f)
-    print('//  the goal pose at least this closely:  loose enough to', file=f)
-    print('//  survive rounding, tight enough to reject a false branch.', file=f)
-    print('const double APPROX_TOL = 1e-6;', file=f)
+    print('//  Phase II has converged when the TRUE arm reaches the goal pose', file=f)
+    print('//  this closely, in ||dp|| + W_ROT*theta:  the default tol of', file=f)
+    print('//  refine_seed() and refine_all().', file=f)
+    print('const double REFINE_TOL = 1e-9;', file=f)
     print('', file=f)
 
     print(_PHASES.replace('**DIDENT**', dident), file=f)
@@ -117,38 +117,16 @@ _PHASES = '''
 //
 /////////////////////////////////////////////////////////////
 
-//  Goal pose T -> joint vectors for the APPROXIMATE arm, NDOF each, in
-//  HYBRID_JOINT_NAMES order.  Empty when the closed form reports the pose
-//  unreachable.
+//  Goal pose T -> the approximate arm's B closed-form rows, NDOF each, in
+//  HYBRID_JOINT_NAMES order.  Row b is branch b at every T:  a row with NaN
+//  is a branch that does not exist at T, kept in place so that position
+//  means branch.
 //
-//  filter_spurious drops branches that do not actually reach T.  IKBT
-//  enumerates every combination of the unknowns' solution branches without
-//  checking each one against the original equations, so what comes back is a
-//  list of CANDIDATES.  Running each through the approximate arm's own FK is
-//  cheap and weeds them out;  pass false to see the unfiltered list.
-//
-//  THESE ARE SEEDS, NOT ANSWERS.  Pass the one you want to refine_seed().
-inline std::vector<Eigen::VectorXd> ikin_approx(const Eigen::Matrix4d &T,
-                                          bool filter_spurious = true)
+//  THESE ARE SEEDS, NOT ANSWERS.  Pass the one you want to refine_seed(),
+//  or call refine_all().
+inline std::vector<Eigen::VectorXd> ikin_approx(const Eigen::Matrix4d &T)
 {
-    //  ikin_X() keeps a branch that does not exist as a NaN row;  a seed
-    //  must be finite, so those are skipped either way.
-    std::vector<Eigen::VectorXd> raw;
-    for (const Eigen::VectorXd &q : ikin_**DIDENT**(T))
-        if (q.allFinite())
-            raw.push_back(q);
-    if (!filter_spurious)
-        return raw;
-
-    std::vector<Eigen::VectorXd> out;
-    for (size_t i = 0; i < raw.size(); ++i) {
-        const Eigen::Matrix4d Tq = fk_**DIDENT**(raw[i]);
-        if (!Tq.allFinite())
-            continue;
-        if ((Tq - T).cwiseAbs().maxCoeff() < APPROX_TOL)
-            out.push_back(raw[i]);
-    }
-    return out;
+    return ikin_**DIDENT**(T);
 }
 
 
@@ -165,31 +143,52 @@ inline std::vector<Eigen::VectorXd> ikin_approx(const Eigen::Matrix4d &T,
 //
 //      T       the goal pose, in the DH table's length units
 //      q_seed  NDOF joint values to start from, in HYBRID_JOINT_NAMES order.
-//              Normally one entry of ikin_approx(T), but any joint vector
-//              will do -- the arm's current pose, for instance.
+//              Normally one row of ikin_approx(T), but any joint vector
+//              will do -- the arm's current joint-pose, for instance.
 //
-//  The python twin returns (q, error, iterations);  this returns a whole
-//  SolveResult, which carries those three plus `converged` and `reason`.
+//  Returns an IKSolution (ikbt_types.h) with source "hybrid", q_seed and
+//  iterations set, and branch -1:  the seed is the caller's, not a row of the
+//  closed form (refine_all() sets it).  A seed with NaN is a branch that does
+//  not exist at T:  exists is false and q is all NaN.
 //
-//  CHECK `converged`, which means metric <= tol.  A large error is a real
-//  result:  the true arm may not reach T from this seed, or at all.
+//  CONVERGED MEANS fk_error <= tol;  otherwise `warnings` says so.  A large
+//  error is a real result:  the true arm may not reach T from this seed, or
+//  at all.
 //
 //  Refinement stays in the basin of the seed it is given, which is why this
 //  takes a seed rather than choosing one.
-inline SolveResult refine_seed(const Eigen::Matrix4d &T, const Eigen::VectorXd &q_seed,
-                                         double tol = 1e-9, int max_iter = 100)
+inline IKSolution refine_seed(const Eigen::Matrix4d &T, const Eigen::VectorXd &q_seed,
+                              double tol = REFINE_TOL, int max_iter = 100)
 {
+    IKSolution s;
+    s.source = "hybrid";
+    s.q = Eigen::VectorXd::Constant(NDOF, std::numeric_limits<double>::quiet_NaN());
+    s.q_seed = q_seed;
+    s.iterations = 0;
+    char buf[160];
     if ((int) q_seed.size() != NDOF) {
-        SolveResult bad;
-        bad.q = q_seed;
-        bad.metric = INF;
-        bad.iterations = 0;
-        bad.converged = false;
-        bad.reason = "seed has the wrong number of joints";
-        return bad;
+        std::snprintf(buf, sizeof buf, "the seed has %d joints, %s has %d",
+                      (int) q_seed.size(), TRUE_ROBOT, NDOF);
+        s.warnings.push_back(buf);
+        return s;
     }
-    return solve_numeric(fk, jacobian,
-                         q_seed, T, W_ROT, tol, max_iter);
+    if (!q_seed.allFinite()) {
+        s.exists = false;
+        s.warnings.push_back("the seed has NaN:  this branch does not exist at T");
+        return s;
+    }
+
+    const SolveResult r = solve_numeric(fk, jacobian, q_seed, T, W_ROT, tol, max_iter);
+    s.q = r.q;
+    s.iterations = r.iterations;
+    s.fk_error = pose_error(fk(s.q), T, W_ROT).metric;
+    s.cond_J = cond(s.q);
+    if (!(s.fk_error <= tol)) {
+        std::snprintf(buf, sizeof buf, "did not converge:  fk_error %.1e (%s)",
+                      s.fk_error, r.reason);
+        s.warnings.push_back(buf);
+    }
+    return s;
 }
 
 
@@ -203,24 +202,16 @@ inline SolveResult refine_seed(const Eigen::Matrix4d &T, const Eigen::VectorXd &
 //
 /////////////////////////////////////////////////////////////
 
-struct RefineRecord {
-    int index;
-    Eigen::VectorXd q_seed;
-    SolveResult result;
-};
-
-inline std::vector<RefineRecord> refine_all(const Eigen::Matrix4d &T,
-                                                      double tol = 1e-9,
-                                                      int max_iter = 100)
+//  Entry b is refine_seed() from row b of ikin_approx(T), with branch = b.
+inline std::vector<IKSolution> refine_all(const Eigen::Matrix4d &T,
+                                          double tol = REFINE_TOL,
+                                          int max_iter = 100)
 {
     const std::vector<Eigen::VectorXd> seeds = ikin_approx(T);
-    std::vector<RefineRecord> out;
-    for (size_t i = 0; i < seeds.size(); ++i) {
-        RefineRecord rec;
-        rec.index = (int) i;
-        rec.q_seed = seeds[i];
-        rec.result = refine_seed(T, seeds[i], tol, max_iter);
-        out.push_back(rec);
+    std::vector<IKSolution> out;
+    for (size_t b = 0; b < seeds.size(); ++b) {
+        out.push_back(refine_seed(T, seeds[b], tol, max_iter));
+        out.back().branch = (int) b;
     }
     return out;
 }
@@ -261,8 +252,9 @@ int main(void)
     std::printf(") on the TRUE arm\\n\\n");
 
     std::vector<Eigen::VectorXd> seeds = ikin_approx(T_goal);
-    std::printf("  PHASE I: %d usable branch(es) from the approximate arm\\n",
+    std::printf("  PHASE I: %d branch(es) of the approximate arm, NaN where a branch\\n",
                 (int) seeds.size());
+    std::printf("           does not exist at T_goal\\n");
     std::printf("           joints: ");
     for (int j = 0; j < NDOF; ++j)
         std::printf("%s%s", j ? "  " : "", HYBRID_JOINT_NAMES[j]);
@@ -275,26 +267,34 @@ int main(void)
     }
 
     std::printf("\\n  PHASE II: every seed scored against the true arm\\n");
-    std::vector<RefineRecord> all = refine_all(T_goal);
+    std::vector<IKSolution> all = refine_all(T_goal);
     for (size_t i = 0; i < all.size(); ++i) {
-        std::printf("     [%d] ", all[i].index);
+        if (!all[i].exists) {
+            std::printf("     [%d]  does not exist at T_goal\\n", all[i].branch);
+            continue;
+        }
+        std::printf("     [%d] ", all[i].branch);
         for (int j = 0; j < NDOF; ++j)
-            std::printf(" %8.4f", all[i].result.q[j]);
-        std::printf("   error %.2e  %2d iters  %s\\n",
-                    all[i].result.metric, all[i].result.iterations,
-                    all[i].result.converged ? "converged" : "NOT converged");
+            std::printf(" %8.4f", all[i].q[j]);
+        std::printf("   fk_error %.2e  %2d iters  %s\\n",
+                    all[i].fk_error, all[i].iterations,
+                    all[i].warnings.empty() ? "converged"
+                                            : all[i].warnings[0].c_str());
     }
 
-    if (!seeds.empty()) {
-        std::printf("\\n  PHASE IIa: refining seed [0] on its own -- this is the\\n");
-        std::printf("             call you use in operation, once you know\\n");
-        std::printf("             which posture you want\\n");
-        SolveResult r = refine_seed(T_goal, seeds[0]);
-        std::printf("     q     ");
+    for (size_t i = 0; i < seeds.size(); ++i) {
+        if (!seeds[i].allFinite())
+            continue;
+        std::printf("\\n  PHASE IIa: refining the first finite seed on its own -- this is\\n");
+        std::printf("             the call you use in operation, once you know which\\n");
+        std::printf("             posture you want\\n");
+        IKSolution r = refine_seed(T_goal, seeds[i]);
+        std::printf("     q        ");
         for (int j = 0; j < NDOF; ++j)
             std::printf(" %8.4f", r.q[j]);
-        std::printf("\\n     error  %.3e   iterations %d\\n\\n",
-                    r.metric, r.iterations);
+        std::printf("\\n     fk_error  %.3e   iterations %d\\n\\n",
+                    r.fk_error, r.iterations);
+        break;
     }
     return 0;
 }

@@ -304,8 +304,9 @@ def emit_hybrid_outputs(R, unks, hybrid, R_true=None):
     #  Phase I's closed form, under the DERIVED arm's name.
     op.output_python_code(R, R.solutionSet)
 
-    #  FK of the approximate arm (Phase I uses it to drop spurious branches)
-    #  and FK + Jacobian of the true arm (Phase II refines against it).
+    #  FK of the approximate arm (for a caller checking a seed on the arm it
+    #  came from) and FK + Jacobian of the true arm (Phase II refines
+    #  against it).
     what_approx = ('Forward kinematics for %s (the APPROXIMATE arm)'
                    % derived_name)
     emit_fk_python(R.Mech, derived_name, jacobian=False, what=what_approx)
