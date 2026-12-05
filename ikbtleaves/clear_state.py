@@ -37,6 +37,8 @@ class clear_state(b3.Action):
                               swapped underneath
          the one-variable cursor   onevar_candidates / onevar_cursor /
                               onevar_source.
+         the arm as the gate saw it   robot_name and subspace, written
+                              before any solver by subspace_rank
 
          b3 bookkeeping       TotalCost, which BaseNode._tick increments and
                               Blackboard.__init__ requires to exist
@@ -51,6 +53,7 @@ class clear_state(b3.Action):
             'simplification_candidates', 'simplification_choice',
             'hybrid_source',
             'onevar_candidates', 'onevar_cursor', 'onevar_source',
+            'robot_name', 'subspace',
             'TotalCost')
 
     def __init__(self):

@@ -301,7 +301,7 @@ def solve_one(name, codegen=False):
        and the artifacts land on disk.  Nothing else in the test suite
        exercises report_gen end to end.'''
 
-    from ikbtfunctions.ik_driver import load_robot, run_solver
+    from ikbtfunctions.ik_driver import run_solver
     from ikbtfunctions.bt_assembly import build_default_bt
 
     rec = {'name': name,
@@ -322,8 +322,6 @@ def solve_one(name, codegen=False):
 
     t0 = time.time()
     try:
-        M, R, unknowns = load_robot(name)
-
         #  quiet=True: no read_pause and no per-pass progress lines.  Those
         #  exist so a human can follow a solve;  no human is reading a test run.
         bt = build_default_bt(codegen=codegen, quiet=True)
@@ -333,7 +331,11 @@ def solve_one(name, codegen=False):
         #  make_LHS_versions() under it) can throw on a partial solve, and if
         #  that took down the whole row we would lose the solve result -- which
         #  is the thing being measured.
-        R, unks, bb = run_solver(R, unknowns, bt, create_solutions=False)
+        #
+        #  By NAME:  the tree's own subspace_rank and load_kinematics leaves
+        #  load the robot, so the full test run goes through the rank gate.
+        R, unks, bb = run_solver(name, None, bt, create_solutions=False)
+        unks = unks or []
 
         rec['no_progress'] = bool(bb.get('no_progress'))
 

@@ -84,6 +84,10 @@ class report_gen(b3.Action):
         hybrid = bb.get('hybrid_source')
         onevar = bb.get('onevar_source')
 
+        #  The generic rank, for the report's introduction.  subspace_rank
+        #  measured the TRUE arm before anything could swap the Robot.
+        R.subspace = bb.get('subspace')
+
         stashed = bb.get('pieper_latex')
         if stashed:
             R.pieper_latex = stashed
@@ -135,6 +139,7 @@ class report_gen(b3.Action):
             #  own section, and that statement was snapshotted before the swap.
             if stashed:
                 R_true.pieper_latex = stashed
+            R_true.subspace = R.subspace
         except Exception as e:
             #  WARN, do not fail.  Without the true arm there is no Phase II
             #  and no numerical correction -- but the closed form for the

@@ -67,6 +67,8 @@ from ikbtleaves.output_gen      import report_gen
 from ikbtleaves.hybrid_ik       import (pieper_geom_report,
                                         simplified_arm, install_simplified, scaled_arm)
 from ikbtleaves.onevar_ik       import onevar_rank, install_known
+from ikbtleaves.redundancy      import (subspace_rank, load_kinematics,
+                                        is_square, is_redundant, numeric_only)
 from ikbtleaves.clear_state     import clear_state
 
 
@@ -367,10 +369,12 @@ def build_default_bt(leaf_debug=False, solver_debug=False, codegen=False,
                      quiet=False):
     '''Build the standard IKBT tree.  Returns the BehaviorTree.
 
-           Sequence[ analysis, report_gen ]
+           Sequence[ subspace_rank, load_kinematics, analysis, report_gen ]
 
-           analysis        = Priority[ symbolic_branch, onevar_branch,
-                                       hybrid_branch ]
+           analysis        = Priority[ Sequence[ is_square, symbolic_branch ],
+                                       Sequence[ is_square, onevar_branch ],
+                                       Sequence[ is_square, hybrid_branch ],
+                                       Sequence[ is_redundant, numeric_only ] ]
 
            symbolic_branch = Sequence[ clear_state,
                                        symbolic_loop(x20, solveRoutine),
@@ -504,7 +508,26 @@ def build_default_bt(leaf_debug=False, solver_debug=False, codegen=False,
     #  root, where the hybrid method answers about a DERIVED arm and has to
     #  correct its way back numerically.  When both would work, the one that
     #  never approximated the robot is the one to keep.
-    analysis = b3.Priority([symbolicBranch, onevarBranch, hybridBranch])
+    #
+    #  is_square ADMITS today's three branches only for an arm with as many
+    #  joints as its Jacobian has rank (redundancy_design.md §3.2).  A
+    #  redundant arm would cost the symbolic branch its 20 passes and fail,
+    #  the hybrid branch reasons from Pieper triples that presume a genuine
+    #  6-DOF arm, and the one-variable search would root-search an error
+    #  curve that is zero everywhere.  It goes to numeric_only instead.
+    #  Three is_square instances, because one in three positions collides.
+    def square(branch, tag, label):
+        s = b3.Sequence([is_square(tag), branch])
+        s.Name = 'Square Arm: ' + label
+        return s
+
+    redundantBranch = b3.Sequence([is_redundant(), numeric_only()])
+    redundantBranch.Name = 'Redundant Branch'
+
+    analysis = b3.Priority([square(symbolicBranch, '', 'Symbolic'),
+                            square(onevarBranch, ' (onevar)', 'One Variable'),
+                            square(hybridBranch, ' (hybrid)', 'Hybrid'),
+                            redundantBranch])
     analysis.Name = 'Analysis'
 
     ###  Report and code generation.  ONE generator, at the end of the tree,
@@ -523,7 +546,18 @@ def build_default_bt(leaf_debug=False, solver_debug=False, codegen=False,
     reportGen.BHdebug = False
     reportGen.enabled = bool(codegen)
 
-    topnode = b3.Sequence([analysis, reportGen])
+    ###  THE RANK GATE GOES FIRST, from the DH table alone, and LOADING
+    #  COMES AFTER IT, in the tree (redundancy_design.md §3.3):  the banner
+    #  for a redundant arm -- often a mistyped DH table -- is printed in about
+    #  a second, before the minutes of FK.  A caller that brings its own Robot
+    #  (run_solver(R, unknowns, ...)) still gets the gate, read from R.Mech,
+    #  and load_kinematics keeps that Robot.
+    subspaceRank = subspace_rank()
+    subspaceRank.BHdebug = leaf_debug
+    loadKinematics = load_kinematics()
+    loadKinematics.BHdebug = leaf_debug
+
+    topnode = b3.Sequence([subspaceRank, loadKinematics, analysis, reportGen])
     topnode.Name = 'Top Node'
 
     ikbt = b3.BehaviorTree()

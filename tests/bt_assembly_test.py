@@ -78,6 +78,8 @@ from ikbtleaves.output_gen       import report_gen
 from ikbtleaves.hybrid_ik        import (pieper_geom_report,
                                          simplified_arm, install_simplified)
 from ikbtleaves.onevar_ik       import onevar_rank, install_known
+from ikbtleaves.redundancy      import (subspace_rank, load_kinematics,
+                                        is_square, is_redundant, numeric_only)
 from ikbtleaves.clear_state      import clear_state
 
 
@@ -121,6 +123,8 @@ OPTIONAL_LEAVES = [x2z2_transform, parallel_triple_transform,
                    symbolic_loop, report_gen,
                    pieper_geom_report, simplified_arm, install_simplified,
                    onevar_rank, install_known,
+                   subspace_rank, load_kinematics, is_square, is_redundant,
+                   numeric_only,
                    clear_state]
 
 #  An ID leaf stashes state on the blackboard that its solver leaf then consumes,
@@ -506,6 +510,7 @@ class TestSolver013(unittest.TestCase):
         self.test_btaT_pieper_geom_report_gates_nothing()
         self.test_btaU_report_gen_is_last_and_shared()
         self.test_btaV_simplified_arm_is_the_gate()
+        self.test_btaW_rank_gate_heads_the_tree()
 
     #  ------------------------------------------------  the shipped tree
 
@@ -873,7 +878,11 @@ class TestSolver013(unittest.TestCase):
         #  correspondence, and below it that no two branches share an instance.
         sel = [n for n in bt_nodes(bt)
                if isinstance(n, b3.Priority) and n.Name == 'Analysis'][0]
-        branches = [k for k in child_slots(sel) if isinstance(k, b3.BaseNode)]
+        #  The redundant fallback is not a solving branch:  numeric_only has
+        #  no closed form, so it has no solve loop to count.
+        memo = {}
+        branches = [k for k in child_slots(sel) if isinstance(k, b3.BaseNode)
+                    and numeric_only not in _subtree_classes(k, memo)]
         loops = [n for n in bt_nodes(bt) if isinstance(n, symbolic_loop)]
         self.assertEqual(len(loops), len(branches),
                          fs + ' (expected one solve loop per branch, got %d for'
@@ -993,7 +1002,7 @@ class TestSolver013(unittest.TestCase):
 
         root = bt.root
         self.assertTrue(isinstance(root, SEQUENCE_TYPES),
-                        fs + ' (root must be Sequence[analysis, report_gen])')
+                        fs + ' (root must be Sequence[..., analysis, report_gen])')
         kids = [k for k in child_slots(root) if isinstance(k, b3.BaseNode)]
         self.assertIs(kids[-1], gens[0],
                       fs + ' (report_gen must be the LAST child of the root)')
@@ -1005,6 +1014,32 @@ class TestSolver013(unittest.TestCase):
                 self.assertNotIn(report_gen, _subtree_classes(node, memo),
                                  fs + ' (report_gen is inside a branch)')
 
+
+    def test_btaW_rank_gate_heads_the_tree(self):
+        '''subspace_rank, then load_kinematics, head the root, and every
+           branch of Analysis is admitted by is_square or is_redundant.
+
+           The gate needs only the DH table, so it goes before the FK, which
+           is when a user who typed a redundant DH table by mistake wants to
+           hear about it (redundancy_design.md §3.3).  A branch with no
+           condition would hand a redundant arm to a solver that misreads it.'''
+        fs = ' bt_assembly rank gate FAIL'
+        bt = build_default_bt()
+        kids = [k for k in child_slots(bt.root) if isinstance(k, b3.BaseNode)]
+        self.assertIsInstance(kids[0], subspace_rank,
+                              fs + ' (subspace_rank is not the first child)')
+        self.assertIsInstance(kids[1], load_kinematics,
+                              fs + ' (load_kinematics does not follow it)')
+        sel = [n for n in bt_nodes(bt)
+               if isinstance(n, b3.Priority) and n.Name == 'Analysis'][0]
+        branches = [k for k in child_slots(sel) if isinstance(k, b3.BaseNode)]
+        for b in branches:
+            first = child_slots(b)[0] if isinstance(b, SEQUENCE_TYPES) else None
+            self.assertIsInstance(first, (is_square, is_redundant),
+                                  fs + ' (branch "%s" is not admitted by '
+                                  'is_square or is_redundant)' % b.Name)
+        self.assertIsInstance(child_slots(branches[-1])[0], is_redundant,
+                              fs + ' (the redundant branch is not last)')
 
     def test_btaV_simplified_arm_is_the_gate(self):
         '''simplified_arm must sit inside the hybrid branch, sequenced AFTER

@@ -10,10 +10,14 @@
 #       from ikbtfunctions.ik_driver   import *
 #       from ikbtfunctions.bt_assembly import build_default_bt
 #
-#       M, R, unknowns = load_robot('Puma')
 #       bt             = build_default_bt()
-#       R, unks, bb    = run_solver(R, unknowns, bt)
+#       R, unks, bb    = run_solver('Puma', None, bt)   # the tree loads it
 #       emit_outputs(R, unks)
+#
+#   or, with a robot the caller loaded itself:
+#
+#       M, R, unknowns = load_robot('Puma')
+#       R, unks, bb    = run_solver(R, unknowns, bt)
 #
 #   Copyright 2017-2026 University of Washington
 #
@@ -71,13 +75,16 @@ def load_robot(name):
     return M, R, unknowns
 
 
-def init_blackboard(R, unknowns):
+def init_blackboard(R, unknowns, bb=None):
     '''Split every scalar equation out of the 4x4 matrix equations into the
        1-unknown / 2-unknown / 3+-unknown lists, and put them plus the Robot and
-       the unknowns on a fresh blackboard.  Solving works by changing these
-       objects in place, so the blackboard holds all of the solver's state.'''
+       the unknowns on a blackboard (a fresh one unless bb is given;  the
+       load_kinematics leaf passes the tree's own).  Solving works by changing
+       these objects in place, so the blackboard holds all of the solver's
+       state.'''
 
-    bb = b3.Blackboard()
+    if bb is None:
+        bb = b3.Blackboard()
 
     [L1, L2, L3p] = R.scan_for_equations(unknowns)
     bb.set('eqns_1u',  L1)    # eqns with one unknown
@@ -93,8 +100,16 @@ def init_blackboard(R, unknowns):
 def run_solver(R, unknowns, bt, bb=None, create_solutions=True):
     '''Tick the behavior tree until it terminates, then build the solution set.
 
+       R is a robot NAME (unknowns None):  the tree's own subspace_rank and
+       load_kinematics leaves check the DH table and load the FK, so the rank
+       banner comes before the FK.  Or R is a Robot the caller loaded, with
+       its unknowns:  load_kinematics then keeps it.  A RobotModelError from
+       an invalid model file escapes the tick, for the caller to print.
+
        Returns (R, unks, bb) read back OFF the blackboard -- the tree may have
        replaced them, so use the returned objects rather than the arguments.
+       R and unks are None when the tree never loaded the arm (a redundant
+       one, or one whose kinematics cannot be built);  no_progress is then set.
 
        create_solutions=False stops after the tick, before create_solution_set().
 
@@ -102,10 +117,17 @@ def run_solver(R, unknowns, bt, bb=None, create_solutions=True):
        on the blackboard;  the solution set is then not built, and callers must
        not call emit_outputs().  Check it with solved_anything(bb).'''
 
-    if bb is None:
-        bb = init_blackboard(R, unknowns)
+    if isinstance(R, str):
+        name = R
+        if bb is None:
+            bb = b3.Blackboard()
+        bb.set('robot_name', name)
+    else:
+        name = R.name
+        if bb is None:
+            bb = init_blackboard(R, unknowns)
 
-    print("Ticking IK BT for ", R.name, " -------------------------\n\n")
+    print("Ticking IK BT for ", name, " -------------------------\n\n")
     bt.tick("Test a full solver", bb)
 
     print('\n\n           Processing Results \n\n')

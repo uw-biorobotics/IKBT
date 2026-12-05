@@ -893,6 +893,23 @@ def generated_files_section(orig_name, solved_name, hybrid=None, onevar=None,
     return sec.splitlines()
 
 
+def subspace_sentence(fixed_name, sub):
+    '''One paragraph:  n, and the generic rank m of the Jacobian.'''
+    n, m = sub['n'], sub['m']
+    text = (fixed_name + f' has {n} joints, and the generic rank of its '
+            f'Jacobian is $m = {m}$ (computed from the DH table at random '
+            r'joint-poses):  its end effector moves in ')
+    if m == 6:
+        text += 'all 6 independent directions of an end-effector-pose.'
+    else:
+        text += (f'only {m} independent directions, so it reaches a '
+                 f'{m}-dimensional subset of end-effector-poses.')
+    if sub['kr'] > 0:
+        text += (f'  It is kinematically redundant, with $k_r = n - m = '
+                 f'{sub["kr"]}$.')
+    return text
+
+
 def output_latex_solution(Robot, variables, groups, hybrid=None, R_true=None,
                           onevar=None, force_ids=None, long_report=False):
     GRAPH = True
@@ -966,6 +983,13 @@ def output_latex_solution(Robot, variables, groups, hybrid=None, R_true=None,
     IK-BT derives your  equations
     using {\tt Python 3.8} and the {\tt sympy 1.9} module for symbolic mathematics.
     '''
+
+    #  The generic rank, as subspace_rank measured it from the DH table of
+    #  the arm the title names (on the hybrid path, the TRUE arm).  getattr:
+    #  a report written without the gate (no rank on R) just omits it.
+    sub = getattr(Robot, 'subspace', None)
+    if sub:
+        introstring += eol + subspace_sentence(fixed_name, sub) + eol
 
     #  Per BH, on every hybrid report, immediately after the Introduction.
     #  HYBRID ONLY, because the sentence says "the hybrid solution method used

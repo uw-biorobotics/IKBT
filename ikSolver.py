@@ -40,7 +40,7 @@ import pickle     # for storing pre-computed FK eqns
 
 import ikbtfunctions.ik_robots as ikr
 import ikbtfunctions.ik_driver as ik_driver
-from ikbtfunctions.ik_driver   import (load_robot, run_solver,
+from ikbtfunctions.ik_driver   import (run_solver,
                                        print_solved_equations, ensure_logdir,
                                        solved_anything)
 from ikbtfunctions.bt_assembly import build_default_bt
@@ -115,26 +115,10 @@ def main(argv):
     print('')
     print('')
 
-    #
-    #     Set up robot equations for further solution by BT
-    #
-
-    try:
-        M, R, unknowns = load_robot(robot)
-    except ikr.RobotModelError as e:
-        print(f'\n{e}\n')
-        exit(1)
-
-    i=0
-    #  Warn user of special case (\alpha_i != n*np.pi/2)
-    for i in range(6):
-        alpha_i = M.DH[i, 0]  #alpha is zeroth column
-        # print(f'Alpha_{i}: {alpha_i}')
-        i+=1
-        if not (sp.sin(alpha_i) == 0 or sp.cos(alpha_i) == 0):  # alpha is not "nice"
-
-            print('''\n\nikSolver: This robot has one or more alpha DH parameters which are NOT a multiple of pi/2.
-                Expect significantly slower solution time (up to hours).\n\n''')
+    #  The robot is loaded INSIDE the tree:  subspace_rank checks the DH table
+    #  first (and warns about an alpha that is not a multiple of pi/2), then
+    #  load_kinematics computes or reads the FK.  So a redundant arm is
+    #  reported in a second, before the minutes of FK.
 
     ####################################################################################
     ##
@@ -182,7 +166,11 @@ def main(argv):
     #  create_solution_set(), and it must be called exactly once because it
     #  appends to unknown.LHSversionNames.  (TEST_DATA_GENERATION wants the raw
     #  post-solve state, so nobody calls it on that path.)
-    R, unks, bb = run_solver(R, unknowns, ikbt, create_solutions=False)
+    try:
+        R, unks, bb = run_solver(robot, None, ikbt, create_solutions=False)
+    except ikr.RobotModelError as e:
+        print(f'\n{e}\n')
+        exit(1)
 
     if TEST_DATA_GENERATION:
         # Now we're going to save some results for use in tests.

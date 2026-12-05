@@ -18,6 +18,7 @@
 #                                      parallel symbol says
 #     Decorator (RepeatUntilSuccess,   grey diamond, loop budget beside it
 #                symbolic_loop)
+#     Condition (b3.Condition)         yellow ellipse
 #     Action    (every other leaf)     blue rounded box
 #     Continuation                     orange circle, a letter
 #
@@ -57,8 +58,9 @@ PAGES = [
 ]
 
 SUBTITLE = {
-    TOP:                        'bt_assembly.build_default_bt():  three strategies, '
-                                'tried in order, then the report',
+    TOP:                        'bt_assembly.build_default_bt():  the rank gate, the '
+                                'kinematics, three strategies for a square arm, '
+                                'then the report',
     'One Variable Branch':      'declare one unknown known, solve the true arm for the rest',
     'Hybrid Branch':            'solve a nearby arm with a Pieper triple, refine numerically',
     'Symbolic Branch':          'one complete symbolic solver;  three separate instances',
@@ -70,7 +72,7 @@ SUBTITLE = {
 CUTS = {name for page in PAGES for name in page if name is not TOP}
 
 FILL = {'sel': '#a4da77', 'seq': '#ffe071', 'par': '#ff64c8', 'dec': '#cccccc',
-        'act': '#9ad3f3', 'cont': '#ff6432', 'root': '#ffffff'}
+        'act': '#9ad3f3', 'cond': '#ffe071', 'cont': '#ff6432', 'root': '#ffffff'}
 
 FONT = "font-family:FreeSans,'Helvetica Neue',Arial,sans-serif"
 
@@ -105,6 +107,8 @@ def kind(node):
         return 'seq'
     if isinstance(node, b3.Decorator):
         return 'dec'
+    if isinstance(node, b3.Condition):
+        return 'cond'
     return 'act'
 
 
@@ -147,7 +151,7 @@ def to_boxes(node, letters, top=False):
     if name in CUTS and not top:
         return Box('cont', name, [], letters.cut(node))
     k = kind(node)
-    if k == 'act':
+    if k in ('act', 'cond'):
         return Box(k, name or type(node).__name__, [])
     extra = ''
     if k == 'dec':
@@ -230,6 +234,10 @@ def glyph(kind, x, y, extra='', root_img=None, box_w=100):
         return [f'<path d="M {x:.1f},{y - s:.1f} L {x + s:.1f},{y:.1f} L {x:.1f},{y + s:.1f} '
                 f'L {x - s:.1f},{y:.1f} z" style="fill:{FILL["dec"]};stroke:#000;'
                 f'stroke-width:1.875;stroke-linejoin:round"/>']
+    if kind == 'cond':
+        return [f'<ellipse cx="{x:.1f}" cy="{y:.1f}" rx="{box_w / 2:.1f}" '
+                f'ry="{BOX_H / 2}" style="fill:{FILL["cond"]};stroke:#000;'
+                f'stroke-width:1.54"/>']
     # action
     return [f'<rect x="{x - box_w / 2:.1f}" y="{y - BOX_H / 2:.1f}" width="{box_w:.1f}" '
             f'height="{BOX_H}" rx="16" ry="16" style="fill:{FILL["act"]};stroke:#000;'
@@ -237,7 +245,7 @@ def glyph(kind, x, y, extra='', root_img=None, box_w=100):
 
 
 def half_height(box):
-    return {'act': BOX_H / 2, 'dec': 24}.get(box.kind, R)
+    return {'act': BOX_H / 2, 'cond': BOX_H / 2, 'dec': 24}.get(box.kind, R)
 
 
 def draw_panel(root, refs, name, ox, oy, width, root_img=None):
@@ -295,7 +303,7 @@ def draw_panel(root, refs, name, ox, oy, width, root_img=None):
 
     for b in walk(root):
         out += glyph(b.kind, b.x, b.y, b.extra, box_w=box_w)
-        if b.kind == 'act':
+        if b.kind in ('act', 'cond'):
             lines = wrap(b.label, chars)
             y = b.y + 4 - 6.5 * (len(lines) - 1)
             for ln in lines:
@@ -330,6 +338,7 @@ def legend(ox, oy, width):
              ('par', 'Parallel  (b3.OrNode):  ticks ALL children'),
              ('dec', 'Decorator:  loop, budget ≤N'),
              ('act', 'Action leaf'),
+             ('cond', 'Condition leaf:  SUCCESS or FAILURE, changes nothing'),
              ('cont', 'Continuation:  the panel headed by this letter')]
     col_w = width / 2
     for i, (k, desc) in enumerate(items):
@@ -338,7 +347,7 @@ def legend(ox, oy, width):
         y = oy + 50 + row * 52
         out += glyph(k, x, y, 'A', box_w=50)
         out.append(text(x + 36, y + 4, desc, 11, 'start'))
-    return out, 50 + 2 * 52 + 30
+    return out, 50 + ((len(items) + 1) // 2 - 1) * 52 + 30
 
 
 def root_image():
