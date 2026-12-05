@@ -38,13 +38,11 @@ import sympy as sp
 import ikbtbasics.dh_analysis as da
 
 
-#  Weight on the orientation error, in the model's LENGTH UNITS per radian.
-#
-#  The convergence metric is  ||dp|| + (1 metre) * theta,  but no robot model
-#  records its units:  Puma is in metres (a_2 = 0.432), KinovaLite in
-#  millimetres (l_2 = 280).  So w_rot is an explicit parameter everywhere,
-#  defaulting to one model length unit per radian -- pass 1.0 on a metre model
-#  and 1000.0 on a millimetre one.  w_rot_for() is a unit-free alternative.
+#  Weight on the orientation error, in metres per radian (every robot model
+#  is in metres, ik_robots.py).  The convergence metric is
+#  ||dp|| + w_rot * theta;  1.0 is BH's 1 metre per radian.  w_rot is an
+#  explicit parameter everywhere, and w_rot_for() is the size-relative
+#  alternative:  one characteristic arm length per radian.
 W_ROT_DEFAULT = 1.0
 
 

@@ -301,8 +301,8 @@ def displacement_metric(dh, dh_simp, pvals, vv, ndof, n=200, seed=0,
 
        w_rot defaults to length_scale(), i.e. one radian of orientation error
        counts as much as one characteristic link length.  BH's stated convention
-       is 1 metre per radian;  the DH tables carry no units (KinovaLite is in
-       mm), so pass w_rot=1000.0 explicitly for mm to get exactly that.'''
+       is 1 metre per radian, and every model's lengths are in metres, so
+       w_rot=1.0 gives exactly that.'''
 
     L = length_scale(dh, pvals, vv, ndof)
     if w_rot is None:
@@ -847,10 +847,11 @@ class TestSolver019(unittest.TestCase):
     def test_dhI_kinovalite_top_candidate(self):
         '''KinovaLite: the motivating robot.
 
-           Zeroing d_5 = 57 removes a pure translation in a rotated frame, so
-           the position error is EXACTLY 57 at every configuration and the
-           orientation is untouched.  hybrid_plan.md measured the same thing,
-           and it must rank first -- the next candidate costs 245.'''
+           Zeroing d_5 = 0.057 m removes a pure translation in a rotated
+           frame, so the position error is EXACTLY 0.057 m at every
+           configuration and the orientation is untouched.  hybrid_plan.md
+           measured the same thing (57 mm), and it must rank first -- the next
+           candidate costs 0.245 m.'''
         fs = ' dh_analysis KinovaLite FAIL'
         dh, vv, pvals, ndof = _robot('KinovaLite')
         ranked = rank_candidates(dh, pvals, vv, ndof, n=40, seed=1)
@@ -864,9 +865,9 @@ class TestSolver019(unittest.TestCase):
         self.assertTrue(is_zero(top['edits'][0]['to']), fs + ' (should zero it)')
 
         m = top['metric']
-        self.assertAlmostEqual(m['mean_dp'], 57.0, places=6,
-                               msg=fs + ' (mean ||dp|| must be exactly 57)')
-        self.assertAlmostEqual(m['max_dp'], 57.0, places=6, msg=fs + ' (max)')
+        self.assertAlmostEqual(m['mean_dp'], 0.057, places=9,
+                               msg=fs + ' (mean ||dp|| must be exactly 0.057)')
+        self.assertAlmostEqual(m['max_dp'], 0.057, places=9, msg=fs + ' (max)')
         self.assertAlmostEqual(m['mean_dth'], 0.0, places=9,
                                msg=fs + ' (orientation must be untouched)')
         self.assertLess(top['cost'], ranked[1]['cost'],
@@ -875,7 +876,8 @@ class TestSolver019(unittest.TestCase):
     def test_dhJ_compensation_adds_in_quadrature(self):
         '''Trying to COMPENSATE for a zeroed offset makes things worse.
 
-           Rolling KinovaLite's 57 into d_6 gives 57*sqrt(2) = 80.61, not 0,
+           Rolling KinovaLite's 0.057 m into d_6 gives 0.057*sqrt(2) = 0.08061,
+           not 0,
            because the two offsets are orthogonal and add in quadrature.
            hybrid_plan.md reports 80.6 mm;  reproducing it is an independent
            check on the metric, since nothing in the code knows that number.'''
@@ -884,13 +886,13 @@ class TestSolver019(unittest.TestCase):
 
         plain = sp.Matrix(dh); plain[4, D] = 0
         comp = sp.Matrix(dh);  comp[4, D] = 0
-        comp[5, D] = sp.sympify(dh[5, D]) + 57
+        comp[5, D] = sp.sympify(dh[5, D]) + sp.Rational(57, 1000)
 
         mp = displacement_metric(dh, plain, pvals, vv, ndof, n=40, seed=7)
         mc = displacement_metric(dh, comp, pvals, vv, ndof, n=40, seed=7)
-        self.assertAlmostEqual(mp['mean_dp'], 57.0, places=6, msg=fs + ' (plain)')
-        self.assertAlmostEqual(mc['mean_dp'], 57.0*np.sqrt(2.0), places=4,
-                               msg=fs + ' (compensated should be 57*sqrt(2))')
+        self.assertAlmostEqual(mp['mean_dp'], 0.057, places=9, msg=fs + ' (plain)')
+        self.assertAlmostEqual(mc['mean_dp'], 0.057*np.sqrt(2.0), places=7,
+                               msg=fs + ' (compensated should be 0.057*sqrt(2))')
         self.assertGreater(mc['mean_dp'], mp['mean_dp'],
                            fs + ' (compensating must be WORSE, not better)')
 

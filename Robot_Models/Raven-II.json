@@ -1,6 +1,7 @@
 {
   "name": "Raven-II",
   "notes": [
+    "Lengths in metres since 2026-12-05 (were mm): ld_2 -470 -> -0.47, ld_3 13 -> 0.013.",
     "testing",
     "pvals = {ld_2: -470.0, ld_3: 13.0, al_1 : sp.pi*75/180, al_2: (180-52)*sp.pi/180}",
     "use np.pi because these are fixed numerical params."
@@ -16,6 +17,7 @@
   "vv": [1, 1, 0, 1, 1, 1],
   "unknowns": ["th_1", "th_2", "d_3", "th_4", "th_5", "th_6"],
   "params": ["ld_2", "ld_3", "al_1", "al_2"],
-  "pvals": {"ld_2": -470.0, "ld_3": 13.0, "al_1": 1.3089969389957472, "al_2": 2.234021442552742},
+  "pvals": {"ld_2": -0.47, "ld_3": 0.013, "al_1": 1.3089969389957472, "al_2": 2.234021442552742},
+  "length_note": "Total 0.483 m, almost all of it the 0.47 m tool shaft (its lengths were in mm).",
   "joint_limits": null
 }

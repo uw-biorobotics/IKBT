@@ -893,6 +893,36 @@ def generated_files_section(orig_name, solved_name, hybrid=None, onevar=None,
     return sec.splitlines()
 
 
+def units_paragraph(name):
+    '''Lengths are metres;  how long the arm is stretched out, and the
+       model file's length_note or the loader's unit concern, if either.
+       Read from Robot_Models/<name>.json;  a robot with no model file (a
+       fabricated test robot) gets the first sentence only.'''
+    from ikbtfunctions import ik_robots as ikr
+    text = r'All lengths are in metres.'
+    try:
+        c = ikr.length_check(name)
+    except Exception:
+        return text
+    if c['total'] > 0:
+        text += (f'  Stretched out, the arm measures {c["total"]:.4g} m (the sum '
+                 r'of $|a_{i-1}|$ and $|d_i|$ over the constant entries).')
+    if c['note']:
+        text += r'  \textbf{Length note:} ' + latex_escape(c['note'])
+    if c['concern']:
+        text += r'  \textbf{Units?} ' + latex_escape(c['concern'])
+    return text
+
+
+def latex_escape(t):
+    '''Plain text for a LaTeX paragraph:  the characters a note or a file
+       name can carry.'''
+    for a, b in (('\\', r'\textbackslash{}'), ('_', r'\_'), ('%', r'\%'),
+                 ('&', r'\&'), ('#', r'\#'), ('$', r'\$')):
+        t = t.replace(a, b)
+    return t
+
+
 def subspace_sentence(fixed_name, sub):
     '''One paragraph:  n, and the generic rank m of the Jacobian.'''
     n, m = sub['n'], sub['m']
@@ -1024,6 +1054,7 @@ def output_latex_solution(Robot, variables, groups, hybrid=None, R_true=None,
     #  Declare the invented twist constants HERE:  with the other kinematic
     #  parameters, and before the first equation that uses them.
     paramsection += alpha_definition_section(Robot, eol)
+    paramsection += eol + units_paragraph(orig_name) + eol
 
     LF.sections.append(paramsection.splitlines())
 

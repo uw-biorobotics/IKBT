@@ -16,5 +16,6 @@
   "unknowns": ["th_1", "th_2", "th_3", "d_4", "th_5"],
   "params": ["h", "l_2", "l_3", "l_5"],
   "pvals": {"h": 1, "l_2": 2, "l_3": 3, "l_5": 5},
+  "length_note": "A textbook arm with whole-number link lengths (total 11), read as metres.",
   "joint_limits": null
 }

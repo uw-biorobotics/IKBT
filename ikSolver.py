@@ -167,6 +167,9 @@ def main(argv):
     #  appends to unknown.LHSversionNames.  (TEST_DATA_GENERATION wants the raw
     #  post-solve state, so nobody calls it on that path.)
     try:
+        #  Lengths are metres.  A total arm length that looks like mm, cm or
+        #  inches is queried here, before the solve, with Enter to go on.
+        ikr.confirm_lengths(robot)
         R, unks, bb = run_solver(robot, None, ikbt, create_solutions=False)
     except ikr.RobotModelError as e:
         print(f'\n{e}\n')

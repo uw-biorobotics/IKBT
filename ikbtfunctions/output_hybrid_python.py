@@ -196,12 +196,9 @@ def write_hybrid_top(M_true, true_name, derived_name, edits_text, cost_text,
     ndof = M_true.ndof
     jnames = [str(s) for s in nik.joint_symbols(M_true, ndof)]
 
-    #  w_rot HAS NO CORRECT DEFAULT, so it is baked in per robot rather than
-    #  defaulted in the numerics.  BH's metric is ||dp|| + (1 m)*theta, but
-    #  nothing records a model's units and they are not consistent across the
-    #  robot set -- Puma is in metres (a_2 = 0.432), KinovaLite in millimetres
-    #  (l_2 = 280).  w_rot_for() sidesteps that with a unit-free choice: one
-    #  characteristic arm length per radian, which behaves the same on both.
+    #  w_rot is baked in per robot rather than defaulted in the numerics:
+    #  w_rot_for(), one characteristic arm length per radian, so a radian of
+    #  orientation error costs the same on a small arm as on a large one.
     w_rot = nik.w_rot_for(M_true, ndof)
 
     if not os.path.isdir(dirname):      #  generated dir, not in a fresh clone

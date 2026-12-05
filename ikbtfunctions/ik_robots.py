@@ -31,8 +31,19 @@ example (Puma.json is a plain one).
       "unknowns": ["th_1", ...],          # the joint variables, chain order
       "params":   ["d_1", "a_2", ...],    # the constant symbols in the DH table
       "pvals":    {"d_1": 0.6, ...},      # their values: a number, or a string like "pi*75/180"
-      "joint_limits": null                # or one [lo, hi] per unknown
+      "joint_limits": null,               # or one [lo, hi] per unknown
+      "length_note": "..."                # optional:  why an unusual total length is right
     }
+
+LENGTHS ARE IN METRES, every a, d and prismatic value in every file.  The
+loader cannot see a unit, so it checks plausibility instead:  the total arm
+length (the sum of |a| and |d| over the constant DH cells, the arm stretched
+out) should be between LENGTH_RANGE, 0.5 and 2.5 m.  Outside it, length_check()
+says so, and names the reading -- cm, mm or inches -- that would bring it into
+range;  ikSolver.py and fkOnly.py print that and wait for Enter when a person is
+at the terminal.  A file whose unusual total is right says why in
+"length_note" (MiniDD, 0.18 m;  textbook arms with lengths like 1, 2, 3), and is
+then not questioned;  the report prints the note beside the DH parameters.
 
 DH cells are STRINGS, read by sympy, because a cell can be an expression
 (Wrist's "B + pi/2").  Only names, numbers, + - * / ** ( ) and spaces are
@@ -67,7 +78,12 @@ from ikbtbasics.ik_classes import *     # special classes for Inverse kinematics
 MODEL_DIR = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
                          'Robot_Models')
 REQUIRED = ('name', 'dh', 'vv', 'unknowns', 'params', 'pvals')
-OPTIONAL = ('notes', 'source', 'joint_limits')
+OPTIONAL = ('notes', 'source', 'joint_limits', 'length_note')
+
+#  The plausible total arm length, in metres (see the docstring), and the
+#  readings tried when a total falls outside it.
+LENGTH_RANGE = (0.5, 2.5)
+UNIT_READINGS = (('cm', 0.01), ('mm', 0.001), ('inches', 0.0254))
 
 
 class RobotModelError(Exception):
@@ -309,6 +325,10 @@ def load_model(name):
             bad('joint_limits', f'must be null, or {len(unk_names)} pairs [lo, hi] with lo < hi, '
                                 'one per unknown')
 
+    ln = model.get('length_note')
+    if ln is not None and not (isinstance(ln, str) and ln.strip()):
+        bad('length_note', 'must be a sentence saying why the total arm length is right')
+
     if errs:
         raise RobotModelError(
             f'{where} is invalid; fix the file and run again:\n' +
@@ -348,6 +368,65 @@ def robot_params(name):
     return [dh, vv, params, pvals, variables]
 
 
+def arm_length(dh, pvals, unknowns):
+    '''The total arm length:  the sum of |a| and |d| over the DH cells
+       that are constants, pvals substituted -- the arm stretched out.
+       A cell holding a joint variable, or a parameter with no value, is
+       skipped.'''
+    joints = {getattr(u, 'symbol', u) for u in unknowns}
+    num = {k: v for k, v in pvals.items() if not isinstance(v, str)}
+    total = 0.0
+    for r in range(dh.shape[0]):
+        for c in (1, 2):
+            e = sp.sympify(dh[r, c])
+            if e.free_symbols & joints:
+                continue
+            e = e.subs(num)
+            if not e.free_symbols:
+                total += abs(float(e))
+    return total
+
+
+def length_check(name):
+    '''Is this robot's total arm length plausible in metres?  A dict:
+
+           total     the total arm length (arm_length), in the file's numbers
+           note      the file's length_note, or None
+           concern   None, or a sentence for the user:  the total is outside
+                     LENGTH_RANGE and the file gives no length_note;  it names
+                     each unit reading that would bring it into range'''
+    name = hybrid_test_base(name) or name
+    model, dh, vv, params, pvals, unks, notes = load_model(name)
+    total = arm_length(dh, pvals, unks)
+    note = model.get('length_note')
+    lo, hi = LENGTH_RANGE
+    concern = None
+    if total > 0 and not (lo <= total <= hi) and note is None:
+        fits = [f'{u} ({total * f:.3g} m)' for u, f in UNIT_READINGS
+                if lo <= total * f <= hi]
+        concern = (f'{name}: the total arm length is {total:.4g} m, outside '
+                   f'the usual {lo}-{hi} m.  IKBT takes every length in metres.')
+        if fits:
+            concern += ('  If the file is in ' + ' or '.join(fits) +
+                        ', convert its lengths to metres.')
+        concern += ('  If the length is right, say why in "length_note" in '
+                    f'Robot_Models/{name}.json.')
+    return {'total': total, 'note': note, 'concern': concern}
+
+
+def confirm_lengths(name):
+    '''For a front end (ikSolver.py, fkOnly.py):  print length_check()'s
+       concern, if any, and wait for Enter when a person is at the terminal.
+       Never waits in a test run, whose stdin is not a terminal.'''
+    import sys
+    c = length_check(name)['concern']
+    if c is None:
+        return
+    print('\n  UNITS?  ' + c + '\n')
+    if sys.stdin.isatty():
+        input('  Press Enter to go on with these lengths, Ctrl-C to stop. ')
+
+
 class TestSolver034(unittest.TestCase):
     """Robot models:  the JSON loader, its validation, and did-you-mean.
 
@@ -371,6 +450,7 @@ class TestSolver034(unittest.TestCase):
         self.test_rmE_notes_do_not_stop()
         self.test_rmF_did_you_mean()
         self.test_rmG_rows()
+        self.test_rmH_lengths_in_metres()
 
     def _dir(self, models):
         """A temporary Robot_Models/ holding `models` ({file stem: dict or raw text})."""
@@ -500,6 +580,39 @@ class TestSolver034(unittest.TestCase):
         (dh, vv, _, _, unks), _ = self._load(seven)
         self.assertEqual(dh.shape, (7, 4))
         self.assertEqual(len(unks), 7)
+
+    def test_rmH_lengths_in_metres(self):
+        """A total arm length outside LENGTH_RANGE is queried, naming the
+           unit reading that would fit;  a length_note settles it;  every
+           shipped file is settled."""
+        import contextlib, io
+
+        def check(model):
+            self._dir({'Toy': model})
+            try:
+                return length_check('Toy')
+            finally:
+                self._undir()
+
+        c = check(self.GOOD)                  # l_1 = 1, a_2 = "pi/4", evaluated
+        self.assertAlmostEqual(c['total'], 1 + np.pi / 4)
+        self.assertIsNone(c['concern'])
+        c = check(dict(self.GOOD, pvals={'l_1': 1000, 'a_2': 0}))
+        self.assertIn('mm (1 m)', c['concern'])
+        self.assertNotIn('inches', c['concern'])
+        c = check(dict(self.GOOD, pvals={'l_1': 40, 'a_2': 0}))
+        self.assertIn('inches (1.02 m)', c['concern'])
+        c = check(dict(self.GOOD, pvals={'l_1': 40, 'a_2': 0},
+                       length_note='A 40 m crane.'))
+        self.assertEqual((c['concern'], c['note']), (None, 'A 40 m crane.'))
+        self.assertIn('length_note', self._error(dict(self.GOOD, length_note='')))
+        for n in _model_files():
+            try:
+                with contextlib.redirect_stdout(io.StringIO()):
+                    c = length_check(n)
+            except RobotModelError:
+                continue                       # 27W_5p3, invalid on purpose
+            self.assertIsNone(c['concern'], n)
 
 
 if __name__ == '__main__':

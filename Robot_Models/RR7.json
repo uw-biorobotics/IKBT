@@ -1,10 +1,11 @@
 {
   "name": "RR7",
   "notes": [
+    "Lengths in metres since 2026-12-05 (were cm): a_1 12.319 -> 0.12319, a_2 -10.795 -> -0.10795, a_3 -7.938 -> -0.07938, a_4 7.938 -> 0.07938, a_5 -4.92 -> -0.0492, a_6 4.92 -> 0.0492, d_3 54.61 -> 0.5461, d_5 54.61 -> 0.5461.",
     "IKBT 4.0 redundant test arm, stage S0b (IKdocs/IKBT4_status_and_roadmap.md).",
     "7-joint anthropomorphic arm, Robotics Research style: n = 7, m = 6, kr = 1.",
     "Kreutz-Delgado, Long and Seraji, Kinematic analysis of 7 DOF anthropomorphic arms (1990); IKdocs/Papers/.",
-    "Dimensions from the paper, in cm. An offset at every joint.",
+    "Dimensions from the paper, which are in cm, here in metres. An offset at every joint.",
     "Needs n-row kinematics (stage S6) to solve; its rank needs only the DH table (S3a)."
   ],
   "dh": [
@@ -19,6 +20,6 @@
   "vv": [1, 1, 1, 1, 1, 1, 1],
   "unknowns": ["th_1", "th_2", "th_3", "th_4", "th_5", "th_6", "th_7"],
   "params": ["a_1", "a_2", "a_3", "a_4", "a_5", "a_6", "d_3", "d_5"],
-  "pvals": {"a_1": 12.319, "a_2": -10.795, "a_3": -7.938, "a_4": 7.938, "a_5": -4.92, "a_6": 4.92, "d_3": 54.61, "d_5": 54.61},
+  "pvals": {"a_1": 0.12319, "a_2": -0.10795, "a_3": -0.07938, "a_4": 0.07938, "a_5": -0.0492, "a_6": 0.0492, "d_3": 0.5461, "d_5": 0.5461},
   "joint_limits": null
 }

@@ -1,6 +1,7 @@
 {
   "name": "MiniDD",
   "notes": [
+    "Lengths in metres since 2026-12-05 (were inches): l_3 5 -> 0.127, l_4 2 -> 0.0508.",
     "UW BRL Mini Direct Drive Robot, 5-DOF",
     "SIX entries, like the DH table's six rows:  forward_kinematics()",
     "reads self.vv[5] unconditionally when it builds the angular velocity",
@@ -19,6 +20,7 @@
   "vv": [0, 1, 1, 1, 1, 0],
   "unknowns": ["d_1", "th_2", "th_3", "th_4", "th_5"],
   "params": ["l_3", "l_4"],
-  "pvals": {"l_3": 5, "l_4": 2},
+  "pvals": {"l_3": 0.127, "l_4": 0.0508},
+  "length_note": "A small arm:  the UW BRL Mini Direct Drive, about 0.18 m stretched out (its lengths were in inches).",
   "joint_limits": null
 }

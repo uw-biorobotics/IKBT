@@ -17,5 +17,6 @@
   "unknowns": ["th_1", "th_2", "th_3"],
   "params": ["d_1", "l_2", "l_3"],
   "pvals": {"d_1": 0.06, "l_2": 0.15, "l_3": 0.15},
+  "length_note": "A small arm:  0.36 m stretched out, in metres.",
   "joint_limits": null
 }
