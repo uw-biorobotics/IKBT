@@ -367,6 +367,59 @@ def banner(name, sub, model_file=None):
     return []
 
 
+def arm_numeric(dh, vv, pvals, joints):
+    '''(fk, jac):  float64 callables of a joint-pose q (joint order), from
+       the DH table directly, for an arm that has no FK_numeric module --
+       any number of rows.  fk(q) is the 4x4 tool frame;  jac(q) the 6 x n
+       geometric Jacobian in the base frame, rows [v ; w].  Every parameter
+       needs a pvals entry.  The test oracle's arm (nullspace.py).'''
+    jr = joint_rows(dh, vv, joints)
+    syms = [j[2] for j in jr]
+    num = {sp.Symbol(str(k)) if isinstance(k, str) else k: v
+           for k, v in (pvals or {}).items() if not isinstance(v, str)}
+    rows = []
+    for r in range(dh.shape[0]):
+        cells = [sp.sympify(dh[r, c]).subs(num) for c in range(4)]
+        extra = set().union(*(e.free_symbols for e in cells)) - set(syms)
+        if extra:
+            raise ValueError(f'DH row {r}:  no value for '
+                             f'{", ".join(sorted(map(str, extra)))}')
+        rows.append(sp.lambdify(syms, cells, 'numpy'))
+    is_joint = {j[0]: k for k, j in enumerate(jr)}
+    kinds = [j[3] for j in jr]
+
+    def frames(q):
+        T = np.eye(4)
+        out = []
+        for r, f in enumerate(rows):
+            al, a, d, th = (float(x) for x in f(*q))
+            ca, sa, ct, st = np.cos(al), np.sin(al), np.cos(th), np.sin(th)
+            T = T @ np.array([[ct,      -st,      0,   a],
+                              [st * ca, ct * ca, -sa, -sa * d],
+                              [st * sa, ct * sa,  ca,  ca * d],
+                              [0,       0,        0,   1]])
+            if r in is_joint:
+                out.append(T.copy())
+        return T, out
+
+    def fk(q):
+        return frames(q)[0]
+
+    def jac(q):
+        T, fr = frames(q)
+        J = np.zeros((6, len(jr)))
+        for k, F in enumerate(fr):
+            z, p = F[:3, 2], F[:3, 3]
+            if kinds[k] == 'rot':
+                J[:3, k] = np.cross(z, T[:3, 3] - p)
+                J[3:, k] = z
+            else:
+                J[:3, k] = z
+        return J
+
+    return fk, jac
+
+
 def from_model(name):
     '''generic_rank() for a robot in Robot_Models/, by name.'''
     from ikbtfunctions.ik_robots import robot_params
