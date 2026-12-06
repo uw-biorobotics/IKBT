@@ -27,19 +27,19 @@ id, never by release.
 | S3b | … null space | `nullspace.py`: N, guards, merits (done) | | §4.4, §5.2 |
 | S3m | … lengths in metres | every `Robot_Models` file in metres (seven converted from mm, cm, inches), the stretched-out-length check with `length_note`, units in every report (done); **declared record change** | | — |
 | S3c | … closest | `L_reach` for every length, the 2-norm metric and DLS `stationary` stop, `closest_<R>` in both languages, the real-part seed measurement, `--closest` in both checkers (done); **declared record change** | | §1.1, §4.5 |
-| **S4** | Chart singularities | | 4.0 | `redundancy_design.md` §4.6 |
+| **S4** | Degenerate conditions: fix or warn | | 4.0 | `redundancy_design.md` §4.6 |
 | S4a | … locate, seed, polish | `watch_<R>_given` in both languages, the one-variable search's fourth mechanism in `SEARCH_CORE` and `ikbt_search.h`, revolute joints de-duplicated modulo 2π, the pole toy, `--breaks`, near-break poses in `--onevar` (done); **declared record change** | | §4.6 |
-| S4b | … symbolic special-case branches | where a degenerate condition is a clean joint value, re-solve under it and emit the branch (IKFast's approach), in both languages; **built after S6** | | §4.6 |
-| S4c | … one-variable repair | repaired mode for the one-variable path at a degenerate condition of T alone; the ψ-dependence classification it needs, through the solution graph | | §4.6 |
+| S4c | … warn | warning codes: the `warnings` key holds codes from one table, on every path and in both languages, each defined in USER_MANUAL; the ψ-dependence classification; a one-variable solve near a degenerate condition of T alone says so, an empty answer included | | §4.6 |
+| S4b | … fix: symbolic special-case branches | where a degenerate condition is clean (a joint value, or an equality in T alone such as `r_23 = 0`), re-solve under it and emit the branch (IKFast's approach), on the symbolic and one-variable paths, in both languages | | §4.6 |
 | **S5** | Redundant solver | the given-variable branch with p free joints, `IK_redundant<R>.py` returning the family dict, `numeric_only` filled in, sums of angles of any length; every redundant arm with n ≤ 6 (Planar4R, Planar5R) solved end to end; kr ≤ 2 | 4.0 | `redundancy_design.md` §3.4, §4.3 |
 | **S6** | More than six joints | kinematics for any number of DH rows n; RR7, Panda7 and RailPanda8 solved end to end | 4.0 | `redundancy_design.md` §5.8 |
 | **S7** | C++ for redundant arms | `ikbt_redundant.h`, `output_cpp_redundant.py`, `--redundant` | 4.0 | `redundancy_design.md` §5.9 |
 | **S8** | Release | docs, a new checked-in record, `release-4.0`, tag v4.0 | **v4.0** | below |
 
 Dependencies: S0b needs S0a; S2 needs S1, which defines the solution dict; S3a and S3b need only the S0 arms;
-S3c is independent; S4a reuses S1's watch values and guards; S4c needs S4a and reuses S1's
-repair; S4b needs nothing after S1 but is deferred until after S6 (BH, 2026-12-05), and uses
-S4c's classification during the solve; S5 needs S2 and S3a–S3c; S6 and S7 need S5.
+S3c is independent; S4a reuses S1's watch values and guards; S4c needs S4a; S4b needs S4c's
+classification and its warning codes; S5 needs S2 and S3a–S3c; S6 and S7 need S5. The build
+order is S4a, S4c, S4b, then S5 (BH, 2026-12-06).
 
 Every stage ends with `robot_tests --full --diff` clean, except for these **declared record changes**,
 each in its own commit with its own diff:
@@ -60,8 +60,8 @@ each in its own commit with its own diff:
   modulo 2π, so it can find more roots. Declared as a change of recorded root counts; at the
   record's probe joint-poses nothing moved, and the full test run came back with all 32 robots
   unchanged. The roots it adds are beside poles, which the probe joint-poses do not reach.
-- **S4c**: a one-variable robot repaired at a degenerate target can return a posture it missed;
-  the record's probe joint-poses are not degenerate, so no change is expected.
+- **S4c**: none expected. Warnings become codes, and neither the record nor any test reads
+  warning text; the record's probe joint-poses are not degenerate, so no new warning appears there.
 - **S4b**: a robot given a symbolic special-case branch gains branches.
 - **S5, S6**: each test arm moves from `REDUNDANT_ROBOTS` to `ROBOT_LIST` (the full test-robot-set) in
   the stage that solves it (Planar4R and Planar5R in S5; RR7, Panda7 and RailPanda8 in S6), adding entries to the
@@ -273,39 +273,64 @@ with four or more parallel axes did not even get that far: it crashed in the sum
 table in well under a second, before any FK, and prints the banner: this arm is redundant, and
 here is the likely cause.
 
-**S4. Chart singularities.** S4a: find-then-polish in the one-variable search, using the guarded
-closed form from S1 with the assumed variable an input. It closes the near-pole gap: C-Arm, which
-missed the generating joint-pose at 12 of 25 targets 1e-3 from the pole, now misses none down to
-1e-9. S4b: IKFast-style special-case branches for degenerate conditions that are clean joint values;
-S1's repaired mode already returns correct answers there at run time, so S4b buys an exact closed
-form rather than correctness. It comes after S6.
+**S4. Degenerate conditions: fix or warn.** Every degenerate condition of a closed form falls in
+one of four classes, and each class gets one treatment:
 
-**S4c. One-variable repair.** A denominator of the conditional closed form that does not depend on
-the assumed variable ψ (ArmRobo's d_6 divides by `r_23`) is the same at every ψ, so S4a cannot
-locate it. At a target where it is near zero the closed form is degenerate at every trial value:
-measured once (r_23 ≈ 1e-9), the search returned two imprecise roots (pose error 4e-9, 6e-8) and
-missed the generating joint-pose. That is S1's degenerate case, and the fix is S1's repair with a
-different trigger and a costlier seed source:
+| class | example | treatment |
+|---|---|---|
+| arm singularity (cond(J) huge at the zero) | wrist th_5 = 0; ArmRobo sin th_3 = 0 | **warn**: no formula can fix the arm (checked mode does this today) |
+| formula only, moves with ψ (one-variable path) | C-Arm cos th_2 = 0 | locate, seed, polish (S4a, built) |
+| formula only, clean: a joint value, or an equality in T alone | Puma r_31 = r_32 = 0; ArmRobo r_23 = 0 | **fix**: a symbolic special-case branch (S4b) |
+| formula only, anything else | | **warn** (S4c) |
 
-1. **Classify each watch value by ψ-dependence, through the solution graph**, not by its symbols:
+S1's repaired mode stays as built, the numerical fallback a caller of the symbolic path can opt
+into. S4 builds no new numerical repair.
+
+**S4a. Locate, seed, polish** (done). Find-then-polish in the one-variable search, using the
+guarded closed form from S1 with the assumed variable an input. It closes the near-pole gap: C-Arm,
+which missed the generating joint-pose at 12 of 25 targets 1e-3 from the pole, now misses none down
+to 1e-9.
+
+**S4c. Warn.** Three parts.
+
+1. **Warning codes.** `warnings` today holds free-form lines with numbers in them ("arm singular:
+   cond_J 1e+16, …"). The numbers already have keys of their own (`cond_J`, `fk_error`, `watch`,
+   `n_samples`), so each warning becomes a fixed code (for example `arm_singular`,
+   `fk_check_failed`, `degenerate_target`), each code at most once per dict. One table in
+   `solution_keys.py`, beside the key table, gives each code its meaning; USER_MANUAL prints it,
+   and every report's *Calling the IK* section is written from it, as the key table is. A list
+   without duplicates rather than a python set, so it goes to JSON unchanged and matches C++'s
+   `std::vector<std::string>`; a unit test holds the C++ codes to the table, as `TestSolver036`
+   holds `ikbt::IKSolution` to the key table. All paths, both languages.
+2. **Classify each watch value by ψ-dependence, through the solution graph**, not by its symbols:
    `sin(th_3v1)` holds a joint symbol yet is constant in ψ when th_3 was solved from T alone. An
    expression is ψ-independent when none of its symbols depends on ψ, directly or through the
    variables it was solved from (the solved-from edges recorded during the solve, the data of
    `graphs/<R>_graph.txt`). Done at code generation, and written as one function that
-   `set_solved()` can call during the solve, where S4b will need it (and where `rank_leaf` could
+   `set_solved()` can call during the solve, where S4b needs it (and where `rank_leaf` could
    prefer a solution without such a denominator). The `--breaks` target builder switches from
    its numerical "does it move with ψ" probe to the same test.
-2. **Trigger**, as in checked mode: a ψ-independent watch value below `WATCH_TOL` at T.
-3. **Seeds**: the search's own roots at T, polished on the true arm (which alone fixes the
-   imprecise ones), and the search at a few targets moved `PERTURB` off T (which recovers a missed
-   posture). A seed costs a whole 1-D search here (0.25 s python, 5 ms C++), not one closed-form
-   evaluation, so a repaired call is several times a normal one; it runs only when triggered.
-4. **Polish, accept, de-duplicate** as in S1 (`ikbt_checked.h`'s generic repair takes a callback
-   for its candidates). Repaired roots join the variable-length list, `source` 'repaired', the
-   watch noted.
+3. **The one-variable warning.** The ψ-independent watch values are evaluated once at T, without
+   the search. One below `WATCH_TOL` marks every returned dict `degenerate`, with the watch and the
+   code `degenerate_target`. An empty answer must say so too: `solve_<R>` then returns one dict with
+   `exists` False, q all NaN, and the code, as checked mode returns a branch that does not exist.
+   So `[]` keeps meaning "nothing found, and no degenerate condition near".
 
-First measurement: does a search at a perturbed target recover ArmRobo's missing posture, as the
-closed form at a perturbed target does for Puma with the tool straight down?
+Measured on ArmRobo, whose d_6 divides by `r_23` (DEV_NOTES): the search is complete down to
+|r_23| ≈ 1e-8, its error growing as about 1e-16/|r_23|; it loses postures from 1e-9 and returns
+nothing from 1e-12, including every axis-aligned target with `r_23` exactly 0. Those thresholds
+belong to that formula. Another arm's will differ, which is why the warning reports the watch value
+and promises no accuracy.
+
+**S4b. Fix: symbolic special-case branches.** Where a degenerate condition is clean, substitute
+it, re-solve symbolically, and emit the branch, which the generated code takes when the watch value
+is below `WATCH_TOL` (IKFast's approach). On the symbolic path: Puma's th_6 with the tool straight
+down. On the one-variable path: ArmRobo at `r_23 = 0`, where the base-y row of the FK gives
+cos th_3 from T alone, so the special case needs no search at all (derived by hand, not yet
+checked). A band beside the condition remains where neither formula is accurate to machine
+precision, and there the S4c warning stays. On the symbolic path S1's repaired mode already returns
+correct answers at run time, so S4b buys an exact closed form; on the one-variable path, which has
+no repair, it buys the answer.
 
 **S5. The redundant solver.** The given-variable branch with p free joints, chosen by
 admissibility and solvability. `IK_conditional` takes p arguments. The search samples the chart

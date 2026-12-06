@@ -445,9 +445,11 @@ has them unhandled: Puma, KR16, Khat6DOF, KawasakiRS007L and Srisuan11 read th_6
 only, and with the tool exactly straight down every returned posture is wrong (1600 of 1600 on
 Puma; all correct after a 1e-9 tilt; cond(J) about 12).
 
-**Two layers.** Where the condition is a clean joint value (cos th_2 = 0, r31 = r32 = 0), follow
-IKFast: substitute it and re-solve symbolically, and emit the branch (stage S4b, not yet built).
-Everywhere else, and as the check on the branches, use the runtime find-then-polish below (S4a). The unconditional symbolic path
+**Fix or warn.** Where the condition is clean, a joint value or an equality in T alone (cos th_2 = 0,
+r31 = r32 = 0, ArmRobo's r_23 = 0), follow IKFast: substitute it and re-solve symbolically, and emit
+the branch (stage S4b). Where it moves with ψ, use the runtime find-then-polish below (S4a). Where
+the arm is singular, or the condition is neither, warn: the solution dict says which condition is
+near, by a code in `warnings` (stage S4c). The unconditional symbolic path
 gets the same check and polish in S1, as the opt-in wrapper `solve_<R>(T, repair=True)`, which
 leaves the pure closed form `ikin_<R>` untouched (`degeneracy_fix_plan.md` §3.1).
 
@@ -688,7 +690,8 @@ owns the numbering. This design is built in:
 | **S3b** null space | `nullspace.py`, validated on the planar arms (§4.4, §5.2) |
 | **S3c** closest | `L_reach`, DLS metric and `stationary`, `closest_<R>`, the real-part seed measurement; **declared record change** (§1.1, §4.5, §5.4) |
 | **S4a** locate, seed, polish | `watch_<R>_given`, locate-seed-polish in `SEARCH_CORE` and `ikbt_search.h`, the pole toy, `--breaks`, C-Arm near-pole measurements (§4.6); reuses S1's catalog, guards and polish |
-| **S4b** special-case branches | symbolic special-case branches where a degenerate condition is a clean joint value (§4.6) |
+| **S4c** warn | warning codes on every path; the ψ-dependence classification; the one-variable warning at a degenerate condition of T alone (§4.6) |
+| **S4b** special-case branches | symbolic special-case branches where a degenerate condition is clean: a joint value, or an equality in T alone (§4.6) |
 | **S5** redundant solver | `given_rank` / `install_given` with p and role, `IK_conditional` with p arguments, `IK_redundant<R>.py` and its family dict, report sections, closed-loop redundant mode; `numeric_only` filled in; sums of angles of any length (§3.4, §4.3, §5.5, §5.7, §5.8, §5.10) |
 | **S6** more than six joints | kinematics for any n, RR7, Panda7 and RailPanda8 end to end, with the measurements listed in the roadmap (§5.8) |
 | **S7** C++ | `ikbt_redundant.h`, `output_cpp_redundant.py`, `--redundant` (§5.9) |

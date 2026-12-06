@@ -791,12 +791,13 @@ Please keep commit messages to 5 lines or less.
 
 ## Still open
 
-1. **A break of T alone, on the one-variable path.** A denominator that depends only on the target
-   (ArmRobo's d_6: `r_23`) is the same at every value of the assumed variable, so the search's watch
-   values cannot locate it, and near it the closed form's roots lose precision and a posture can go
-   missing (r_23 ≈ 1e-9: fk_error 4e-9 and 6e-8, the generating joint-pose missing). It is S1's
-   degenerate case, and the one-variable path has no repaired mode yet: stage S4c
-   (`IKdocs/IKBT4_status_and_roadmap.md`), which classifies watch values by ψ-dependence through
-   the solution graph.
-2. **Symbolic special-case branches** (stage S4b, after S6): where a degenerate condition is a
-   clean joint value, re-solve under it and emit the branch, as IKFast does.
+Degenerate conditions are **fixed or warned about** (`IKdocs/IKBT4_status_and_roadmap.md`, S4),
+in this order, before S5:
+
+1. **Warn** (stage S4c). `warnings` becomes a list of fixed codes, defined in one table and in
+   USER_MANUAL, on every path. A one-variable solve near a degenerate condition of T alone says so,
+   an empty answer included: ArmRobo's d_6 divides by `r_23`, and the search loses postures from
+   |r_23| ≈ 1e-9 and returns nothing from 1e-12 (DEV_NOTES). Needs watch values classified by
+   ψ-dependence through the solution graph.
+2. **Fix** (stage S4b). Where a degenerate condition is clean (a joint value, or an equality in T
+   alone), re-solve under it and emit the branch, as IKFast does.

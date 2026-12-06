@@ -1459,10 +1459,27 @@ root sets on all five robots.
 ## Not covered
 
 - **A break of T alone.** ArmRobo's d_6 has `r_23` in a denominator: a degenerate condition of
-  the target, the same at every value of the assumed variable, so no grid locates it. At
-  r_23 ≈ 1e-9 the closed form's roots lose precision (fk_error 4e-9, 6e-8) and the generating
-  joint-pose was missing. That is S1's degenerate case on the one-variable path, which has no
-  repaired mode.
+  the target, the same at every value of the assumed variable, so no grid locates it. Since
+  r_23 = −sin th_3 · sin th_4, it has two parts: sin th_3 = 0 is an arm singularity (cond(J)
+  1e16–1e17); sin th_4 = 0 is formula only (cond(J) median 30, as at random joint-poses). On the
+  second, with th_4 set ε from 0 or π at 20 random joint-poses (|sin th_3| > 0.3), against a
+  150-start DLS enumeration of the true arm (2026-12-06):
+
+  | ε | generating joint-pose found | full set found | worst fk_error |
+  |---|---|---|---|
+  | 1e-2 … 1e-8 | 20 | 20 | 1e-13 … 1.3e-9 |
+  | 1e-9 | 19 | 15 | 1.2e-7 |
+  | 1e-10 | 6 | 1 | 2.8e-7 |
+  | 1e-12, 0 | 0 (nothing returned) | 0 | — |
+
+  Every root returned passed `ACCEPT_TOL`: incomplete, never wrong. The cause is precision, not
+  the grid: at the exact root, d_6 = (Py + l_2 + l_3 cos th_3)/r_23 carries an error of about
+  1e-16/|r_23|. All 32 axis-aligned targets with `r_23` exactly 0 returned nothing. Polishing the
+  search's own roots recovered none of the missing postures; one search at a target moved 1e-7
+  off T, its roots polished against T, recovered the full set at every ε (also at 1e-5 and 1e-3),
+  at 4–5× the cost. That repair was not adopted: the plan is fix or warn (roadmap S4c, S4b).
+  At r_23 = 0 the base-y row gives cos th_3 = −(Py + l_2)/l_3 from T alone, which is what
+  a special-case branch would use.
 - **An atan2 swing on its own** (y and x → 0 together) needs no toy: its error stays unimodal
   around the root, and golden section finds it, as it finds a bare 1/cos. The pole with an error
   rising as 1/distance is the form the search missed, and the toy (`test_ovgI`) is that form.
