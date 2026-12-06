@@ -58,7 +58,7 @@ import sympy as sp
 
 import ikbtbasics.numeric_ik as nik
 from ikbtfunctions.output_python import py_identifier
-from ikbtfunctions.solution_keys import docstring_lines
+from ikbtfunctions.solution_keys import docstring_lines, warning_block_py
 
 #  These live in output_numeric_common, because the one-variable method needs
 #  them too.  Imported here so that a caller spelling them ohp.<name> still
@@ -315,6 +315,7 @@ def ikin_**IDENT**_approx(T):
         #####################################################################
         #  PHASE II
         #####################################################################
+        print(warning_block_py(('hybrid',)), file=f)
         print('''
 #############################################################
 #
@@ -374,8 +375,7 @@ def refine_seed_**IDENT**(T, q_seed, tol=REFINE_TOL, max_iter=100):
            'q_seed': q_seed, 'iterations': 0}
     if not np.all(np.isfinite(q_seed)):
         out['exists'] = False
-        out['warnings'].append('the seed has NaN:  this branch does not exist '
-                               'at T')
+        _warn(out, 'no_seed')
         return out
 
     r = solve_numeric(true_fk.fk_**IDENT**, true_fk.jacobian_**IDENT**,
@@ -385,8 +385,7 @@ def refine_seed_**IDENT**(T, q_seed, tol=REFINE_TOL, max_iter=100):
     out['iterations'] = int(r['iterations'])
     out['fk_error'], out['cond_J'] = _measure_**IDENT**(out['q'], T)
     if not out['fk_error'] <= tol:
-        out['warnings'].append('did not converge:  fk_error %.1e (%s)'
-                               % (out['fk_error'], r['reason']))
+        _warn(out, 'not_converged')
     return out
 
 
@@ -422,7 +421,7 @@ def refine_all_**IDENT**(T, seeds=None, tol=REFINE_TOL, max_iter=100):
                  'undefined': [], 'source': 'hybrid', 'alternates': [],
                  'fk_error': float('nan'), 'cond_J': float('nan'),
                  'degenerate': False, 'watch': [],
-                 'warnings': ['%s: %s' % (type(e).__name__, e)],
+                 'warnings': ['bad_seed'],
                  'q_seed': np.asarray(q_seed, dtype=float), 'iterations': 0}
         r['branch'] = b
         out.append(r)

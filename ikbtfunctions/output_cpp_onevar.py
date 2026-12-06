@@ -42,7 +42,8 @@ from ikbtfunctions.output_onevar_python import (search_domain, LOCATE_ITER,
                                                 SEED_DEPTH, SEED_STRIDE,
                                                 POLISH_REL, POLISH_ACCEPT_REL,
                                                 POLISH_ITER,
-                                                POLISH_FINISH)
+                                                POLISH_FINISH, TARGET_PROBES,
+                                                WATCH_TOL)
 
 
 CORE_HEADERS = ['ikbt_types.h', 'ikbt_pose_error.h', 'ikbt_dls.h', 'ikbt_search.h']
@@ -61,7 +62,7 @@ def write_watch_given_cpp(R, known, M, f):
        empty table and no watch callback:  the search runs without the
        mechanism, as the python does.'''
 
-    from ikbtfunctions.output_checked_python import guarded_closed_form
+    from ikbtfunctions.output_checked_python import guarded_closed_form, target_watches
     from ikbtfunctions.output_cpp_checked import guarded_cpp
     from ikbtfunctions.output_cpp_common import pose_unpack_cpp
 
@@ -113,6 +114,16 @@ def write_watch_given_cpp(R, known, M, f):
     p('    static const std::vector<std::vector<int> > W = {'
       + ', '.join('{' + ', '.join(str(k) for k in ks) + '}' for ks in slots) + '};')
     p('    return W;')
+    p('}')
+    p()
+    targets = target_watches(G, known) if G else []
+    p(f'//  The watch values that do not move with {known}:  degenerate conditions')
+    p('//  of T alone, the same at every value the search tries, so no grid')
+    p('//  locates them.  solve() evaluates them at T and warns.')
+    p('inline const std::vector<int> &watch_target()')
+    p('{')
+    p('    static const std::vector<int> K = {' + ', '.join(str(k) for k in targets) + '};')
+    p('    return K;')
     p('}')
     p()
     p('//  Watch values at %s:  one list per branch, list b holding the values' % known)
@@ -259,6 +270,10 @@ def write_onevar_top_cpp(M, name, known, f, n_samples=128, max_samples=4096,
     print('const double ACCEPT_TOL = %.17g;' % (1e-6 * float(w_rot)), file=f)
     print('//  Two solutions closer than this in every joint are one.', file=f)
     print('const double DEDUP_TOL  = 1e-6;', file=f)
+    print('//  A watch value of T alone below WATCH_TOL:  the target is near a', file=f)
+    print('//  degenerate condition no grid can locate;  read at TARGET_PROBES values.', file=f)
+    print('const double WATCH_TOL  = %r;' % WATCH_TOL, file=f)
+    print('const int TARGET_PROBES = %d;' % TARGET_PROBES, file=f)
     print('', file=f)
 
     write_watch_given_cpp(R, known, M, f)
@@ -358,12 +373,8 @@ inline std::vector<IKSolution> solve(const Eigen::Matrix4d &T,
         s.cond_J = cond(s.q);
         s.known_value = r.known_value;
         s.n_samples = r.n_samples;
-        if (!r.settled) {
-            char buf[96];
-            std::snprintf(buf, sizeof buf, "n_samples reached MAX_SAMPLES (%d):  "
-                          "completeness unproven", r.n_samples);
-            s.warnings.push_back(buf);
-        }
+        if (!r.settled)
+            add_warning(s, "completeness_unproven");
         //  A root polished beside a break of the closed form says which
         //  break, and is marked degenerate:  it sits near a condition where
         //  the formula, not necessarily the arm, fails.
@@ -380,14 +391,59 @@ inline std::vector<IKSolution> solve(const Eigen::Matrix4d &T,
                     w.value = wv[r.branch][j];
             s.watch.push_back(w);
             s.degenerate = true;
-            if (s.cond_J > 1e8) {
-                char buf[128];
-                std::snprintf(buf, sizeof buf, "arm singular: cond_J %.0e, q is one of "
-                              "a continuum of joint-solution-vectors", s.cond_J);
-                s.warnings.push_back(buf);
-            }
+            if (s.cond_J > 1e8)
+                add_warning(s, "arm_singular");
         }
         out.push_back(s);
+    }
+
+    //  NEAR A DEGENERATE CONDITION OF T ALONE (watch_target()):  the same at
+    //  every value of the assumed variable, so no grid locates it, and the
+    //  closed form loses precision at every value tried.  Read at
+    //  TARGET_PROBES values, the smallest finite magnitude kept.  Every
+    //  solution says so, and an empty answer becomes one with exists false,
+    //  so an empty vector keeps meaning nothing found AND nothing near.
+    std::vector<double> best(watch_scale().size(),
+                             std::numeric_limits<double>::infinity());
+    std::vector<bool> is_target(watch_scale().size(), false);
+    for (int k : watch_target())
+        is_target[k] = true;
+    if (!watch_target().empty())
+        for (int i = 0; i < TARGET_PROBES; ++i) {
+            const double v = SEARCH_LO + (SEARCH_HI - SEARCH_LO) * (i + 0.5) / TARGET_PROBES;
+            const std::vector<std::vector<double> > wv = watch_given(T, v);
+            for (size_t b = 0; b < wv.size() && b < watch_slots().size(); ++b)
+                for (size_t j = 0; j < wv[b].size(); ++j) {
+                    const int k = watch_slots()[b][j];
+                    const double x = std::fabs(wv[b][j]);
+                    if (is_target[k] && x == x && x < best[k])
+                        best[k] = x;
+                }
+        }
+    std::vector<Watch> near;
+    for (int k : watch_target())
+        if (best[k] < WATCH_TOL) {
+            Watch w;
+            w.variable = watch_variables()[k];
+            w.form = watch_forms()[k];
+            w.condition = watch_conditions()[k];
+            w.value = best[k];
+            near.push_back(w);
+        }
+    if (near.empty())
+        return out;
+    if (out.empty()) {
+        IKSolution s;
+        s.q = Eigen::VectorXd::Constant(ONEVAR_NDOF, std::numeric_limits<double>::quiet_NaN());
+        s.exists = false;
+        s.source = "onevar";
+        s.n_samples = n_samples;
+        out.push_back(s);
+    }
+    for (IKSolution &s : out) {
+        s.degenerate = true;
+        s.watch.insert(s.watch.end(), near.begin(), near.end());
+        add_warning(s, "degenerate_target");
     }
     return out;
 }
@@ -453,7 +509,13 @@ int main(int argc, char **argv)
         std::printf(" %s=%.4f", ONEVAR_JOINT_NAMES[i], q_true[i]);
     std::printf("\\n");
 
-    std::vector<IKSolution> sols = solve(T);
+    std::vector<IKSolution> all = solve(T), sols;
+    for (const IKSolution &s : all) {
+        for (const std::string &w : s.warnings)
+            std::printf("  warning %s:  %s\\n", w.c_str(), warning_meaning(w).c_str());
+        if (s.exists)
+            sols.push_back(s);
+    }
     std::printf("  %d solution(s) found, at %d samples:\\n",
                 (int) sols.size(),
                 sols.empty() ? N_SAMPLES : sols[0].n_samples);

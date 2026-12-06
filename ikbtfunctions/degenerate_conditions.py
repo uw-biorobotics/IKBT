@@ -46,7 +46,7 @@ import numpy as np
 
 from ikbtfunctions.output_cpp_common import cpp_identifier
 from ikbtfunctions.output_python import py_identifier
-from ikbtfunctions.solution_keys import keys_for
+from ikbtfunctions.solution_keys import keys_for, codes_for
 
 SAMPLES = 400          # random joint-poses scanned per condition
 ZERO = 1e-9            # a watch value this small is a zero of it
@@ -199,6 +199,13 @@ def _key_list(path):
              r' (\texttt{known\_value}, \texttt{n\_samples}, \texttt{q\_seed},'
              r' \texttt{iterations}), holding NaN, $-1$ or an empty vector'
              r' where they are not filled.')
+    #  The symbolic report covers closest_<R> too:  it is in the same file.
+    paths = ('symbolic', 'closest') if path == 'symbolic' else (path,)
+    L += ['', r'\texttt{warnings} holds only these codes, each at most once'
+              r' (python \texttt{WARNING\_MEANING} in the same module, C++'
+              r' \texttt{ikbt::warning\_meaning(code)}):', r'\begin{description}']
+    L += [r'\item[\texttt{' + _tt(c) + r'}] ' + _tt(m) for c, _, m in codes_for(paths)]
+    L.append(r'\end{description}')
     return L
 
 

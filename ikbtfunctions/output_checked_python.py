@@ -52,7 +52,7 @@ from ikbtfunctions.output_python import py_identifier
 from ikbtfunctions.output_numeric_common import (DIR_NAME, MODULE_HEADER,
                                                  POSE_ERROR_CORE)
 from ikbtfunctions.output_hybrid_python import DLS_CORE
-from ikbtfunctions.solution_keys import docstring_lines
+from ikbtfunctions.solution_keys import docstring_lines, warning_block_py
 
 #  The accept tolerance, relative to the arm's length scale L:  a
 #  joint-solution-vector is right if its pose_error metric < ACCEPT_REL * L.
@@ -155,10 +155,13 @@ class WatchCatalog:
         '''No joint and no element of T in it:  nothing to watch.'''
         return all(str(s) in self.pvals for s in e.free_symbols)
 
-    def add(self, variable, form, condition, scale):
+    def add(self, variable, form, condition, scale, watched):
+        '''One watch value;  watched is the expression it measures, whose
+           symbols psi_dependent() reads.'''
         self.entries.append({'variable': variable, 'form': form,
                              'condition': condition,
-                             'scale': scale if scale > 0 else 1.0})
+                             'scale': scale if scale > 0 else 1.0,
+                             'symbols': sorted(str(x) for x in watched.free_symbols)})
         return sp.Integer(len(self.entries) - 1)
 
     def rewrite(self, e, variable):
@@ -178,7 +181,7 @@ class WatchCatalog:
             b = self._rw(e.base, v)
             p, q = int(e.exp.p), int(e.exp.q)
             if q == 2:                                  # a square root
-                k = self.add(v, 'sqrt', f'{e.base} = 0', self.mag(e.base))
+                k = self.add(v, 'sqrt', f'{e.base} = 0', self.mag(e.base), e.base)
                 b = sqrt_w(b, W, k)
             if p < 0:                                   # a denominator
                 #  x / den_w(D), never x * (1/D):  the printer writes it as
@@ -187,18 +190,18 @@ class WatchCatalog:
                 #  degenerate condition amplifies rounding.
                 k = self.add(v, 'denominator', f'{e.base} = 0',
                              self.mag(e.base) ** (1.0 / q) if q == 2
-                             else self.mag(e.base))
+                             else self.mag(e.base), e.base)
                 b = den_w(b, W, k)
             return b ** p if p != 1 else b
         args = [self._rw(a, v) for a in e.args]
         if isinstance(e, sp.atan2) and not self.constant(e):
             y, x = e.args
             k = self.add(v, 'atan2', f'{y} = 0 and {x} = 0',
-                         max(self.mag(y), self.mag(x)))
+                         max(self.mag(y), self.mag(x)), e)
             return atan2_w(args[0], args[1], W, k)
         if isinstance(e, (sp.acos, sp.asin)) and not self.constant(e):
             nm = 'acos' if isinstance(e, sp.acos) else 'asin'
-            k = self.add(v, nm, f'{e.args[0]} = +-1', 1.0)
+            k = self.add(v, nm, f'{e.args[0]} = +-1', 1.0, e.args[0])
             return (acos_w if nm == 'acos' else asin_w)(args[0], W, k)
         return e.func(*args)
 
@@ -315,24 +318,21 @@ def _slot(T, b, q, w):
     return s
 
 
-def _annotate(s):
-    """The plain-language warnings of one dict, from its other keys."""
-    warn = []
-    for x in s['watch']:
-        cond = x['condition'] if len(x['condition']) <= 100 \\
-            else x['condition'][:97] + '...'
-        warn.append('%s: %s near its degenerate condition, watch value %.1e '
-                    '(%s)' % (x['variable'], x['form'], x['value'], cond))
+def _annotate(s, repair=None):
+    """The warning codes of one dict, from its other keys;  repair is the
+       code saying how repair found q, if it did."""
+    s['warnings'] = []
+    if repair:
+        _warn(s, repair)
+    if s['watch']:
+        _warn(s, 'degenerate')
     if s['undefined']:
-        warn.append('undefined at this end-effector-pose: '
-                    + ', '.join(s['undefined']))
+        _warn(s, 'undefined')
     e = s['fk_error']
     if s['exists'] and not s['undefined'] and not (e < ACCEPT_TOL):
-        warn.append('FK check failed: fk_error %.1e' % e)
+        _warn(s, 'fk_check_failed')
     if s['cond_J'] > SINGULAR_COND:
-        warn.append('arm singular: cond_J %.0e, q is one of a continuum of '
-                    'joint-solution-vectors' % s['cond_J'])
-    s['warnings'] = s.get('_repair_note', []) + warn
+        _warn(s, 'arm_singular')
 
 
 def _perturb_T(T, rng, eps):
@@ -432,27 +432,20 @@ def _place(T, slots, found):
             if _finite(ref):
                 mine.sort(key=lambda m: float(np.max(np.abs(_wrap(m[0] - ref)))))
             q, it = mine.pop(0)
-            why = 'wrong' if _finite(ref) else 'undefined'
+            why = 'repaired_wrong' if _finite(ref) else 'repaired_undefined'
             s.update({'q': q, 'exists': True, 'undefined': [],
                       'source': 'repaired',
-                      'fk_error': _fk_error(q, T), 'cond_J': _cond(q),
-                      '_repair_note': ['repaired from branch %d, whose closed-form '
-                                       'vector was %s here (DLS, %d iterations)'
-                                       % (s['branch'], why, it)]})
-            _annotate(s)
+                      'fk_error': _fk_error(q, T), 'cond_J': _cond(q)})
+            _annotate(s, why)
         for q, it in mine:
             if keep and _same(q, s['q']):
                 continue
             a = {'q': q, 'branch': s['branch'], 'exists': True, 'undefined': [],
                  'source': 'repaired', 'alternates': [],
                  'fk_error': _fk_error(q, T), 'cond_J': _cond(q),
-                 'degenerate': False, 'watch': [],
-                 '_repair_note': ['seeded from branch %d (DLS, %d iterations)'
-                                  % (s['branch'], it)]}
-            _annotate(a)
-            del a['_repair_note']
+                 'degenerate': False, 'watch': [], 'warnings': []}
+            _annotate(a, 'repaired_alternate')
             s['alternates'].append(a)
-        s.pop('_repair_note', None)
 
 
 def solve_**IDENT**(T, repair=False):
@@ -568,11 +561,9 @@ def _closest_dict(T, b, q_seed, r):
          'q_seed': np.asarray(q_seed, dtype=float),
          'iterations': int(r['iterations'])}
     if r['reason'] not in ('converged', 'stationary'):
-        s['warnings'].append('damped least squares stopped (%s) short of a '
-                             'minimum: fk_error %.1e' % (r['reason'], s['fk_error']))
+        _warn(s, 'dls_stopped_short')
     if s['cond_J'] > SINGULAR_COND:
-        s['warnings'].append('arm singular: cond_J %.0e, q is one of a continuum '
-                             'of joint-solution-vectors' % s['cond_J'])
+        _warn(s, 'arm_singular')
     return s
 
 
@@ -600,17 +591,14 @@ def closest_**IDENT**(T, q_current=None, multistart=MULTISTART):
                         'undefined': [], 'source': 'closest', 'alternates': [],
                         'fk_error': float('nan'), 'cond_J': float('nan'),
                         'degenerate': False, 'watch': [], 'q_seed': q0,
-                        'iterations': 0,
-                        'warnings': ['no seed: the closed form is undefined '
-                                     'here even in complex arithmetic']})
+                        'iterations': 0, 'warnings': ['no_seed']})
             continue
         r = solve_numeric(fk_**IDENT**, jacobian_**IDENT**, q0, T,
                           w_rot=W_ROT, tol=POLISH_TOL, max_iter=CLOSEST_ITER)
         s = _closest_dict(T, b, q0, r)
         for o in out:
             if o['exists'] and _same(o['q'], s['q']):
-                s['warnings'].append('the same joint-solution-vector as '
-                                     'branch %d' % o['branch'])
+                _warn(s, 'duplicate')
                 break
         out.append(s)
 
@@ -714,6 +702,10 @@ def given_watch_section(Robot, known):
           'WATCH_SCALE = [w[3] for w in WATCHES]',
           '#  Which watch values each branch (row of ikin_given) depends on.',
           f"SLOT_WATCHES = {G['slot_watches']!r}",
+          f'#  The watch values that do not move with {known}:  degenerate',
+          '#  conditions of T alone, the same at every value the search tries,',
+          '#  so no grid locates them.  IK_onevar evaluates them at T and warns.',
+          f"TARGET_WATCHES = {target_watches(G, known)!r}",
           GIVEN_GUARDS,
           '',
           f'def watch_{ident}_given(T, {known}):',
@@ -799,6 +791,37 @@ def guarded_closed_form(Robot, known=None):
             'length': length, 'w_rot': length, 'cat': cat,
             'body': body, 'slot_rows': slot_rows,
             'slot_watches': slot_watches}
+
+
+def psi_dependent(defs, known):
+    """The names in defs that move with the assumed variable `known`.
+
+       defs:  (name, expression) pairs in solve order, each expression
+       mentioning only T, the parameters, `known` and names defined earlier.
+       A name depends on `known` when its expression mentions `known` or a
+       name that does:  the solution graph, followed from the expressions
+       themselves, so sin(th_3v1) is constant in `known` when th_3 was solved
+       from T alone, though it holds a joint symbol.  A version referred to
+       but never defined counts as dependent, so a gap in defs can only cost
+       a warning, never raise a false one."""
+    dep, defined = {known}, set()
+    for name, e in defs:
+        syms = {str(x) for x in sp.sympify(e).free_symbols}
+        undefined = {x for x in syms - defined if re.match(r'.*v\d+$', x)}
+        if syms & dep or undefined:
+            dep.add(name)
+        defined.add(name)
+    return dep
+
+
+def target_watches(G, known):
+    """The watch values of a guarded closed form (guarded_closed_form(...,
+       known=known)) that do not move with `known`:  a degenerate condition
+       of T alone, the same at every value the one-variable search tries,
+       so no grid can locate it (roadmap S4c).  Sorted indices."""
+    dep = psi_dependent([d for _, eqs in G['body'] for d in eqs], known)
+    return [k for k, e in enumerate(G['cat'].entries)
+            if not set(e['symbols']) & dep]
 
 
 def write_checked_module(Robot, dirname=DIR_NAME):
@@ -913,6 +936,7 @@ def write_checked_module(Robot, dirname=DIR_NAME):
         p()
         p(POSE_ERROR_CORE)
         p(DLS_CORE)
+        p(warning_block_py(('symbolic', 'closest')))
         p(SOLVE_CORE.replace('**IDENT**', ident)
                     .replace('**KEYS**', '\n'.join(docstring_lines())))
         p(CLOSEST_CORE.replace('**IDENT**', ident)
@@ -946,8 +970,8 @@ if __name__ == "__main__":
             for s in solve_**IDENT**(T, repair=mode):
                 print('    branch %d  %-9s fk_error %.1e  q %s'
                       % (s['branch'], s['source'], s['fk_error'], np.round(s['q'], 4)))
-                for wline in s['warnings']:
-                    print('        ' + wline)
+                for w in s['warnings']:
+                    print(f'        {w}: {WARNING_MEANING[w]}')
                 for a in s['alternates']:
                     print('        alternate  fk_error %.1e  q %s'
                           % (a['fk_error'], np.round(a['q'], 4)))
@@ -1114,7 +1138,10 @@ def cond_**IDENT**(q):
             S = mod.solve_ToyChecked(T)
             self.assertEqual(len(S), mod.B, fs + ' (checked mode: not B dicts)')
             self.assertTrue(S[0]['degenerate'], fs + ' (checked mode did not flag it)')
-            self.assertTrue(S[0]['warnings'], fs + ' (checked mode gave no warning)')
+            self.assertIn('degenerate', S[0]['warnings'],
+                          fs + ' (checked mode gave no degenerate warning)')
+            for w in S[0]['warnings']:
+                self.assertIn(w, mod.WARNING_MEANING, fs + ' (not a warning code)')
             self.assertEqual(S[0]['source'], 'symbolic', fs)
             self.assertTrue(S[0]['undefined'] or not mod._ok(S[0]['q'], T),
                             fs + ' (checked mode should not be right here)')
@@ -1244,10 +1271,40 @@ def cond_**IDENT**(q):
                 self.assertTrue(mod._same(s['q'], [phi, 0.0], 1e-6),
                                 fs + ' (q %s, want the arm straight)' % s['q'])
             self.assertEqual(C[0]['warnings'], [], fs + ' %s' % C[0]['warnings'])
-            self.assertIn('the same joint-solution-vector as branch 0', C[1]['warnings'],
+            self.assertIn('duplicate', C[1]['warnings'],
                           fs + ' (the duplicate is not flagged)')
         finally:
             shutil.rmtree(d, ignore_errors=True)
+
+
+    def test_ckE_psi_dependence(self):
+        '''psi_dependent() follows the solution graph, not the symbols:
+           th_3v1 solved from T alone is constant in the assumed th_2, so a
+           denominator sin(th_3v1) is a condition of T alone, while d_6v1,
+           whose expression mentions th_2, moves with it, and so does
+           everything solved from d_6v1.  A version never defined counts as
+           moving, so a gap can only cost a warning.'''
+        fs = 'psi_dependent'
+        th_2, th_3v1, d_6v1, th_1v1, r_23, Py = sp.symbols('th_2 th_3v1 d_6v1 th_1v1 r_23 Py')
+        defs = [('th_3v1', sp.atan2(r_23, Py)),
+                ('d_6v1', (Py + sp.cos(th_2)) / r_23),
+                ('th_1v1', sp.atan2(d_6v1, sp.sin(th_3v1))),
+                ('th_4v1', sp.Symbol('th_9v1') + r_23)]
+        dep = psi_dependent(defs, 'th_2')
+        self.assertNotIn('th_3v1', dep, fs + ' (solved from T alone)')
+        self.assertIn('d_6v1', dep, fs)
+        self.assertIn('th_1v1', dep, fs + ' (solved from d_6v1)')
+        self.assertIn('th_4v1', dep, fs + ' (an undefined version must count as moving)')
+        #  target_watches() on a guarded closed form built from those defs
+        cat = WatchCatalog({}, 1.0, set(), known='th_2')
+        body = []
+        for lhs, e in defs[:3]:
+            g, _ = cat.rewrite(e, lhs[:4])
+            body.append((lhs[:4], [(lhs, g)]))
+        ks = target_watches({'body': body, 'cat': cat}, 'th_2')
+        got = sorted((cat.entries[k]['form'], cat.entries[k]['condition']) for k in ks)
+        self.assertEqual(got, [('atan2', 'r_23 = 0 and Py = 0'),
+                               ('denominator', 'r_23 = 0')], fs + ' %s' % got)
 
 
 def run_test():

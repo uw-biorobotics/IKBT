@@ -516,7 +516,9 @@ def check_onevar(name, verbose=False):
     buf = io.StringIO()
     with contextlib.redirect_stdout(buf):
         try:
-            sols = solve(T)
+            #  A dict with exists False only says T is near a degenerate
+            #  condition of T alone (degenerate_target):  it is no solution.
+            sols = [s for s in solve(T) if s['exists']]
         except Exception as e:
             return 0, 0, 'search raised %s: %s' % (type(e).__name__, str(e)[:70]), None
 
@@ -811,7 +813,7 @@ BREAK_TARGETS = 10
 BREAK_SINGULAR = 1e8      # cond(J) at the generating joint-pose above this:  arm-singular
 
 
-def near_break_targets(mod, n, eps, rng, tries=40):
+def near_break_targets(mod, n, eps, rng, tries=40, of_target=False):
     '''[(T, q)]:  up to n targets T = FK(q) whose own branch of the
        conditional closed form sits eps from a break -- a denominator watch
        value (watch_<R>_given) crossing zero.  From a random joint-pose q,
@@ -822,7 +824,11 @@ def near_break_targets(mod, n, eps, rng, tries=40):
 
        The search's targets near a pole are where its fourth mechanism
        (locate, seed, polish) is needed;  random targets land there about 6
-       times in 10,000.  [] when the closed form has no denominator watch.'''
+       times in 10,000.  [] when the closed form has no denominator watch.
+
+       of_target:  beside a denominator of T ALONE instead (TARGET_WATCHES,
+       ArmRobo's d_6:  r_23 = 0), where the search cannot locate the break
+       and must say so (degenerate_target).'''
     cond, ident = mod.cond_ik, py_ident(mod.ROBOT)
     watch = getattr(cond, 'watch_%s_given' % ident, None)
     table = getattr(cond, 'WATCHES', None)
@@ -849,12 +855,12 @@ def near_break_targets(mod, n, eps, rng, tries=40):
             w = watch(T, q[K] + dt)
         return float(w[b][j]) if w and b < len(w) else float('nan')
 
-    #  ONLY A BREAK THAT MOVES WITH THE ASSUMED VARIABLE.  A denominator of T
-    #  alone (ArmRobo's d_6:  r_23 = 0) is a degenerate condition of the
-    #  TARGET, the same at every value of the assumed variable:  no grid
-    #  locates it, and it is not what the fourth mechanism is for.
-    def moves(q, b, j):
-        return abs(den(q, b, j, 0.1) - den(q, b, j)) > 1e-9
+    #  A BREAK THAT MOVES WITH THE ASSUMED VARIABLE, or (of_target) one of T
+    #  ALONE (ArmRobo's d_6:  r_23 = 0):  a degenerate condition of the
+    #  target, the same at every value of the assumed variable, which no grid
+    #  locates and the fourth mechanism is not for.  The classification is
+    #  the generated one, TARGET_WATCHES, from the solution graph.
+    of_T = set(getattr(cond, 'TARGET_WATCHES', None) or [])
 
     out = []
     for _ in range(n * tries):
@@ -867,7 +873,7 @@ def near_break_targets(mod, n, eps, rng, tries=40):
         js = [j for j, k in enumerate(cond.SLOT_WATCHES[b]) if table[k][1] == 'denominator']
         if not js:
             continue
-        js = [j for j in js if moves(q, b, j)]
+        js = [j for j in js if (cond.SLOT_WATCHES[b][j] in of_T) == of_target]
         if not js:
             continue
         j = int(rng.choice(js))
@@ -919,7 +925,12 @@ def main_breaks(names, a):
        (ArmRobo's sin(th_3) = 0:  cond(J) 1e11-1e18 beside it).  There the
        generating joint-pose is one point of a near-continuum, so, as in
        --degenerate, a target with cond(J) above BREAK_SINGULAR needs a
-       valid joint-solution-vector, not that one.'''
+       valid joint-solution-vector, not that one.
+
+       Then beside a break of T ALONE (near_break_targets(of_target=True)),
+       which the search cannot locate, at regular targets:  exit 1 if it
+       misses the generating joint-pose without every dict carrying
+       degenerate_target, or returns one that does not reach T.'''
     print('')
     print('  The one-variable search beside the breaks (poles) of its closed form')
     print(f'  seed {a.seed},  {BREAK_TARGETS} targets at each distance')
@@ -948,7 +959,7 @@ def main_breaks(names, a):
             cond = getattr(mod.true_fk, 'cond_' + py_ident(name))
             for T, q in targets:
                 with contextlib.redirect_stdout(io.StringIO()):
-                    sols = solve(T)
+                    sols = [s for s in solve(T) if s['exists']]
                 ok = [s for s in sols if float(np.max(np.abs(
                     np.asarray(fk_true(s['q']), dtype=float) - T))) < TOL]
                 unsound += len(sols) - len(ok)
@@ -964,6 +975,42 @@ def main_breaks(names, a):
                 line += '  <-- FAIL'
                 bad.append(eps)
             print(line, flush=True)
+
+        #  BESIDE A BREAK OF T ALONE:  the search cannot locate it, so where it
+        #  misses the generating joint-pose every dict must say so
+        #  (degenerate_target), an empty answer included.  Regular targets
+        #  only:  where the arm is singular too (ArmRobo's r_23 also vanishes
+        #  with sin(th_3), a break that moves with th_3) the rows above
+        #  measure it, and the search returns points of a near-continuum.
+        for eps in BREAK_EPS:
+            targets = near_break_targets(mod, BREAK_TARGETS, eps, rng, of_target=True)
+            if not targets:
+                print(f'  {name:<16} no denominator of T alone:  no degenerate_target targets')
+                break
+            found = warned = unsound = silent = singular = 0
+            cond = getattr(mod.true_fk, 'cond_' + py_ident(name))
+            for T, q in targets:
+                if cond(q) > BREAK_SINGULAR:
+                    singular += 1
+                    continue
+                with contextlib.redirect_stdout(io.StringIO()):
+                    sols = solve(T)
+                live = [s for s in sols if s['exists']]
+                ok = [s for s in live if float(np.max(np.abs(
+                    np.asarray(fk_true(s['q']), dtype=float) - T))) < TOL]
+                unsound += len(live) - len(ok)
+                w = bool(sols) and all('degenerate_target' in s['warnings'] for s in sols)
+                warned += w
+                hit = probe_recovered([s['q'] for s in live], list(q), rev)
+                found += hit
+                silent += not hit and not w
+            line = (f'  {name:<16} eps {eps:<6g} T alone:  q found {found}/{len(targets) - singular}'
+                    f' regular ({singular} singular, not measured here),  warned {warned},'
+                    f'  missed and not warned {silent},  unsound {unsound}')
+            if silent or unsound:
+                line += '  <-- FAIL'
+                bad.append(eps)
+            print(line, flush=True)
         if bad:
             failures.append(name)
 
@@ -976,7 +1023,8 @@ def main_breaks(names, a):
         return 1
     print('  PASS: every regular target\'s generating joint-pose found beside every')
     print('        break, every singular one given a valid vector, and every')
-    print('        joint-solution-vector returned reaches T.')
+    print('        joint-solution-vector returned reaches T;  beside a break of T')
+    print('        alone, every miss carries degenerate_target.')
     print('')
     return 0
 
@@ -1055,7 +1103,7 @@ def main_closest(names, a):
                     d = dist(s['q'], T)
                     if not abs(d - s['fk_error']) <= 1e-9 * L:
                         bad['unsound'] += 1
-                    if any('short of' in w for w in s['warnings']):
+                    if 'dls_stopped_short' in s['warnings']:
                         continue
                     for i in range(M.ndof):
                         for h in (CLOSEST_STEP, -CLOSEST_STEP):
@@ -1069,8 +1117,8 @@ def main_closest(names, a):
                 best = nearest['fk_error'] if nearest else np.inf
                 ref = min(nik.solve_numeric(fk, jac, rand_q(), T, L, max_iter=1000)['metric']
                           for _ in range(CLOSEST_STARTS))
-                short = nearest is not None and any('short of' in w
-                                                    for w in nearest['warnings'])
+                short = nearest is not None and ('dls_stopped_short'
+                                                    in nearest['warnings'])
                 if best > ref + 1e-6 * L and not short:
                     bad['not nearest'] += 1
                 if kind == 'reach' and not best <= 1e-6 * L:

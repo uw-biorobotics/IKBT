@@ -224,36 +224,21 @@ inline double cond(const CheckedArm &A, const Eigen::VectorXd &q)
     return finite(q) ? A.cond(q) : NaN;
 }
 
-inline std::string fmt(const char *f, double x)
+//  The warning codes of one IKSolution, from its other members;  repair is
+//  the code saying how repair found q, if it did.
+inline void annotate(const CheckedArm &A, IKSolution &s, const char *repair = nullptr)
 {
-    char buf[64];
-    std::snprintf(buf, sizeof buf, f, x);
-    return buf;
-}
-
-//  The plain-language warnings of one IKSolution, from its other members.
-inline void annotate(const CheckedArm &A, IKSolution &s,
-                     const std::vector<std::string> &repair_note = {})
-{
-    std::vector<std::string> warn = repair_note;
-    for (const Watch &x : s.watch) {
-        const std::string c = x.condition.size() <= 100 ? x.condition
-                                                         : x.condition.substr(0, 97) + "...";
-        warn.push_back(x.variable + ": " + x.form + " near its degenerate condition, "
-                       "watch value " + fmt("%.1e", x.value) + " (" + c + ")");
-    }
-    if (!s.undefined.empty()) {
-        std::string u = "undefined at this end-effector-pose: ";
-        for (size_t i = 0; i < s.undefined.size(); ++i)
-            u += (i ? ", " : "") + s.undefined[i];
-        warn.push_back(u);
-    }
+    s.warnings.clear();
+    if (repair)
+        add_warning(s, repair);
+    if (!s.watch.empty())
+        add_warning(s, "degenerate");
+    if (!s.undefined.empty())
+        add_warning(s, "undefined");
     if (s.exists && s.undefined.empty() && !(s.fk_error < A.accept_tol))
-        warn.push_back("FK check failed: fk_error " + fmt("%.1e", s.fk_error));
+        add_warning(s, "fk_check_failed");
     if (s.cond_J > A.singular_cond)
-        warn.push_back("arm singular: cond_J " + fmt("%.0e", s.cond_J)
-                       + ", q is one of a continuum of joint-solution-vectors");
-    s.warnings = warn;
+        add_warning(s, "arm_singular");
 }
 
 //  One branch of the guarded closed form, as an IKSolution.
@@ -466,10 +451,7 @@ inline void place(const CheckedArm &A, const Eigen::Matrix4d &T,
             s.source = "repaired";
             s.fk_error = fk_error(A, f.q, T);
             s.cond_J = cond(A, f.q);
-            annotate(A, s, {"repaired from branch " + std::to_string(s.branch)
-                            + ", whose closed-form vector was "
-                            + (was_finite ? "wrong" : "undefined") + " here (DLS, "
-                            + std::to_string(f.iterations) + " iterations)"});
+            annotate(A, s, was_finite ? "repaired_wrong" : "repaired_undefined");
         }
         for (const Found &f : mine) {
             if (keep && same(A, f.q, s.q))
@@ -480,8 +462,7 @@ inline void place(const CheckedArm &A, const Eigen::Matrix4d &T,
             a.source = "repaired";
             a.fk_error = fk_error(A, f.q, T);
             a.cond_J = cond(A, f.q);
-            annotate(A, a, {"seeded from branch " + std::to_string(s.branch) + " (DLS, "
-                            + std::to_string(f.iterations) + " iterations)"});
+            annotate(A, a, "repaired_alternate");
             s.alternates.push_back(a);
         }
     }
@@ -552,11 +533,9 @@ inline IKSolution closest_solution(const CheckedArm &A, const Eigen::Matrix4d &T
     s.iterations = r.iterations;
     const std::string why = r.reason;
     if (why != "converged" && why != "stationary")
-        s.warnings.push_back("damped least squares stopped (" + why + ") short of a "
-                             "minimum: fk_error " + fmt("%.1e", s.fk_error));
+        add_warning(s, "dls_stopped_short");
     if (s.cond_J > A.singular_cond)
-        s.warnings.push_back("arm singular: cond_J " + fmt("%.0e", s.cond_J)
-                             + ", q is one of a continuum of joint-solution-vectors");
+        add_warning(s, "arm_singular");
     return s;
 }
 
@@ -588,8 +567,7 @@ inline std::vector<IKSolution> checked_closest(const CheckedArm &A, const Eigen:
             s.source = "closest";
             s.q_seed = seeds[b];
             s.iterations = 0;
-            s.warnings.push_back("no seed: the closed form is undefined here even in "
-                                 "complex arithmetic");
+            add_warning(s, "no_seed");
             out.push_back(s);
             continue;
         }
@@ -598,8 +576,7 @@ inline std::vector<IKSolution> checked_closest(const CheckedArm &A, const Eigen:
         IKSolution s = closest_solution(A, T, b, seeds[b], r);
         for (const IKSolution &o : out)
             if (o.exists && same(A, o.q, s.q)) {
-                s.warnings.push_back("the same joint-solution-vector as branch "
-                                     + std::to_string(o.branch));
+                add_warning(s, "duplicate");
                 break;
             }
         out.push_back(s);

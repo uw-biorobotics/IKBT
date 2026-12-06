@@ -641,7 +641,12 @@ int main(void)
     for (int i = 0; i < 4; ++i)
         for (int j = 0; j < 4; ++j)
             if (std::scanf("%lf", &T(i, j)) != 1) return 2;
-    std::vector<IKSolution> sols = solve(T);
+    //  A solution with exists false only says T is near a degenerate
+    //  condition of T alone (degenerate_target):  it is no joint vector.
+    std::vector<IKSolution> sols;
+    for (const IKSolution &s : solve(T))
+        if (s.exists)
+            sols.push_back(s);
     std::printf("%d %d\\n", (int) sols.size(), ONEVAR_NDOF);
     for (size_t i = 0; i < sols.size(); ++i) {
         std::printf("%.17g %.17g %d", sols[i].known_value, sols[i].fk_error,
@@ -804,7 +809,7 @@ def check_onevar(name, n_poses=4, seed=17, verbose=False, n_breaks=2):
             crows, _ = _feed(bpath, T)
             cqs = [r[3:] for r in crows]
             with contextlib.redirect_stdout(io.StringIO()):
-                pqs = [list(s['q']) for s in py_solve(T)]
+                pqs = [list(s['q']) for s in py_solve(T) if s['exists']]
             m, only_c, only_p = _match_sets(cqs, pqs)
             matched += m
             missing += len(only_p)          # python found it, C++ did not

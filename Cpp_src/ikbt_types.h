@@ -40,6 +40,7 @@
 #include <cmath>
 #include <limits>
 #include <string>
+#include <utility>
 #include <vector>
 
 //  WHICH EIGEN.  One program must never hold two:  the module guards
@@ -172,12 +173,90 @@ struct IKSolution {
     double cond_J = std::numeric_limits<double>::quiet_NaN();     // cond(J), rotation rows scaled
     bool degenerate = false;                 // a watch value of this branch is below WATCH_TOL
     std::vector<Watch> watch;                // the degenerate conditions that are near
-    std::vector<std::string> warnings;       // empty when clean;  one plain line per problem
+    std::vector<std::string> warnings;       // empty when clean;  else codes, each once:  warning_codes()
     double known_value = std::numeric_limits<double>::quiet_NaN();  // one-variable:  the assumed value
     int n_samples = -1;                      // one-variable:  the grid resolution it settled at
     Eigen::VectorXd q_seed;                  // hybrid:  where damped least squares started
     int iterations = -1;                     // hybrid:  damped-least-squares steps taken
 };
+
+
+//  THE ONLY STRINGS THAT GO IN IKSolution::warnings, and what each means:
+//  ikbtfunctions/solution_keys.py WARNING_CODES, which TestSolver036 holds
+//  this table to, row for row.  A code carries no numbers;  the members
+//  behind it (cond_J, fk_error, watch, undefined, n_samples) do.
+inline const std::vector<std::pair<std::string, std::string> > &warning_codes()
+{
+    static const std::vector<std::pair<std::string, std::string> > table = {
+        {"degenerate",
+         "a watch value of this branch is below WATCH_TOL:  the formula is "
+         "at or near a degenerate condition, and watch says which"},
+        {"undefined",
+         "a formula is undefined at T (a division by zero, atan2(0, 0)):  "
+         "the joints named in undefined are NaN"},
+        {"fk_check_failed",
+         "q is finite, but its forward kinematics misses T by more than "
+         "ACCEPT_TOL:  a branch that never reaches T, or one a degenerate "
+         "condition made wrong (repaired mode replaces it there)"},
+        {"repaired_wrong",
+         "q was found by repair:  the closed form's own vector for this "
+         "branch failed the forward kinematics check"},
+        {"repaired_undefined",
+         "q was found by repair:  the closed form's own vector for this "
+         "branch was undefined"},
+        {"repaired_alternate",
+         "in alternates:  a further joint-solution-vector that repair found "
+         "from a seed of this branch"},
+        {"arm_singular",
+         "cond_J is above SINGULAR_COND:  the arm is singular at q, which is"
+         " one of a continuum of joint-solution-vectors"},
+        {"completeness_unproven",
+         "the search reached MAX_SAMPLES before two successive resolutions "
+         "agreed:  every root returned reaches T, but one may be missing"},
+        {"degenerate_target",
+         "T is near a degenerate condition of the closed form that is the "
+         "same at every value of the assumed variable (watch says which):  "
+         "the search loses precision there and can miss postures, so the "
+         "list may be incomplete;  when nothing was found, this is the one "
+         "dict, with exists False"},
+        {"no_seed",
+         "no finite seed for this branch at T (hybrid:  the simplified arm's"
+         " branch does not exist there;  closest:  the closed form is "
+         "undefined even in complex arithmetic):  exists is False and q is "
+         "all NaN"},
+        {"bad_seed",
+         "the seed could not be refined (it has the wrong number of joints, "
+         "or refinement raised an error):  q is all NaN"},
+        {"not_converged",
+         "damped least squares stopped with fk_error above tol:  the true "
+         "arm may not reach T from this seed, or at all"},
+        {"dls_stopped_short",
+         "damped least squares stopped at its iteration or damping limit "
+         "before reaching a minimum:  fk_error is where it stopped"},
+        {"duplicate",
+         "the same joint-solution-vector as an earlier dictionary in the "
+         "list"},
+    };
+    return table;
+}
+
+//  The meaning of one warning code;  empty if it is not one.
+inline std::string warning_meaning(const std::string &code)
+{
+    for (const auto &c : warning_codes())
+        if (c.first == code)
+            return c.second;
+    return std::string();
+}
+
+//  Add a warning code to s, once:  the one way a code gets into a solution.
+inline void add_warning(IKSolution &s, const std::string &code)
+{
+    for (const std::string &w : s.warnings)
+        if (w == code)
+            return;
+    s.warnings.push_back(code);
+}
 
 }   // namespace ikbt
 

@@ -161,16 +161,13 @@ inline IKSolution refine_seed(const Eigen::Matrix4d &T, const Eigen::VectorXd &q
     s.q = Eigen::VectorXd::Constant(NDOF, std::numeric_limits<double>::quiet_NaN());
     s.q_seed = q_seed;
     s.iterations = 0;
-    char buf[160];
     if ((int) q_seed.size() != NDOF) {
-        std::snprintf(buf, sizeof buf, "the seed has %d joints, %s has %d",
-                      (int) q_seed.size(), TRUE_ROBOT, NDOF);
-        s.warnings.push_back(buf);
+        add_warning(s, "bad_seed");
         return s;
     }
     if (!q_seed.allFinite()) {
         s.exists = false;
-        s.warnings.push_back("the seed has NaN:  this branch does not exist at T");
+        add_warning(s, "no_seed");
         return s;
     }
 
@@ -179,11 +176,8 @@ inline IKSolution refine_seed(const Eigen::Matrix4d &T, const Eigen::VectorXd &q
     s.iterations = r.iterations;
     s.fk_error = pose_error(fk(s.q), T, W_ROT).metric;
     s.cond_J = cond(s.q);
-    if (!(s.fk_error <= tol)) {
-        std::snprintf(buf, sizeof buf, "did not converge:  fk_error %.1e (%s)",
-                      s.fk_error, r.reason);
-        s.warnings.push_back(buf);
-    }
+    if (!(s.fk_error <= tol))
+        add_warning(s, "not_converged");
     return s;
 }
 

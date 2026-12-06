@@ -56,8 +56,9 @@ import sympy as sp
 import ikbtbasics.kin_cl as kc
 import ikbtbasics.numeric_ik as nik
 from ikbtfunctions.output_python import py_identifier
-from ikbtfunctions.solution_keys import docstring_lines
+from ikbtfunctions.solution_keys import docstring_lines, warning_block_py
 from ikbtfunctions.output_hybrid_python import DLS_CORE
+from ikbtfunctions.output_checked_python import WATCH_TOL
 from ikbtfunctions.output_numeric_common import (DIR_NAME, MODULE_HEADER,
                                                  POSE_ERROR_CORE,
                                                  write_fk_module)
@@ -75,6 +76,7 @@ POLISH_REL = 1e-12      # the polish's tolerance, times L_reach
 POLISH_ACCEPT_REL = 1e-9  # a polished root is kept only below this, times L_reach
 POLISH_ITER = 30        # its budget ...
 POLISH_FINISH = 50      # ... and the finish from the wrapped joints
+TARGET_PROBES = 8       # values of the assumed variable a watch of T alone is read at
 
 
 def search_domain(M, known, ndof=None):
@@ -750,10 +752,13 @@ def _as_solution_**IDENT**(s, T, n, settled):
         cond_J = float(cond(q)) if cond else float('nan')
     except Exception:
         cond_J = float('nan')
-    warnings = []
+    out = {'q': q, 'branch': int(s['branch']), 'exists': True,
+           'undefined': [], 'source': 'onevar', 'alternates': [],
+           'fk_error': fk_error, 'cond_J': cond_J, 'degenerate': False,
+           'watch': [], 'warnings': [],
+           'known_value': float(s['known_value']), 'n_samples': int(n)}
     if not settled:
-        warnings.append('n_samples reached MAX_SAMPLES (%d):  completeness '
-                        'unproven' % n)
+        _warn(out, 'completeness_unproven')
     #  A root found by polishing beside a break of the closed form says
     #  which break, in `watch`, and is marked `degenerate`:  it sits near a
     #  condition where the formula, not necessarily the arm, fails.
@@ -770,13 +775,61 @@ def _as_solution_**IDENT**(s, T, n, settled):
         except Exception:
             pass
         if cond_J > SINGULAR_COND:
-            warnings.append('arm singular: cond_J %.0e, q is one of a continuum '
-                            'of joint-solution-vectors' % cond_J)
-    return {'q': q, 'branch': int(s['branch']), 'exists': True,
-            'undefined': [], 'source': 'onevar', 'alternates': [],
-            'fk_error': fk_error, 'cond_J': cond_J, 'degenerate': bool(watch),
-            'watch': watch, 'warnings': warnings,
-            'known_value': float(s['known_value']), 'n_samples': int(n)}
+            _warn(out, 'arm_singular')
+    out['watch'], out['degenerate'] = watch, bool(watch)
+    return out
+
+
+def _target_breaks_**IDENT**(T):
+    """The degenerate conditions of T ALONE that T is near:  watch dicts for
+       the watch values in TARGET_WATCHES (IK_conditional) below WATCH_TOL.
+
+       Such a watch value is the same at every value of the assumed
+       variable, so the search's grid cannot locate it, and near it the
+       closed form loses precision at every value tried:  roots come back
+       imprecise or not at all (ArmRobo's d_6 divides by r_23;  DEV_NOTES).
+       Read at TARGET_PROBES values, keeping the smallest finite magnitude,
+       so a branch undefined at one value cannot hide it."""
+    fn = getattr(cond_ik, 'watch_**IDENT**_given', None)
+    ks = set(getattr(cond_ik, 'TARGET_WATCHES', None) or [])
+    if fn is None or not ks:
+        return []
+    best = {}
+    for i in range(TARGET_PROBES):
+        v = SEARCH_LO + (SEARCH_HI - SEARCH_LO) * (i + 0.5) / TARGET_PROBES
+        try:
+            with np.errstate(all='ignore'):
+                rows = fn(T, v)
+        except Exception:
+            continue
+        for b, row in enumerate(rows):
+            for j, k in enumerate(cond_ik.SLOT_WATCHES[b]):
+                x = abs(row[j])
+                if k in ks and x == x and x < best.get(k, float('inf')):
+                    best[k] = x
+    return [{'variable': cond_ik.WATCHES[k][0], 'form': cond_ik.WATCHES[k][1],
+             'condition': cond_ik.WATCHES[k][2], 'value': float(best[k])}
+            for k in sorted(best) if best[k] < WATCH_TOL]
+
+
+def _warn_target_**IDENT**(T, out, n):
+    """Mark every solution degenerate_target where T is near a degenerate
+       condition of T alone.  An empty answer says so too:  one dict with
+       exists False, so [] keeps meaning nothing found AND nothing near."""
+    near = _target_breaks_**IDENT**(np.asarray(T, dtype=float))
+    if not near:
+        return out
+    if not out:
+        out = [{'q': np.full(NDOF, np.nan), 'branch': -1, 'exists': False,
+                'undefined': [], 'source': 'onevar', 'alternates': [],
+                'fk_error': float('nan'), 'cond_J': float('nan'),
+                'degenerate': True, 'watch': [], 'warnings': [],
+                'known_value': float('nan'), 'n_samples': int(n)}]
+    for s in out:
+        s['degenerate'] = True
+        s['watch'] = s['watch'] + [dict(w) for w in near]
+        _warn(s, 'degenerate_target')
+    return out
 
 
 def solve_**IDENT**(T, n_samples=N_SAMPLES, tol=None, refine_iters=80,
@@ -804,7 +857,10 @@ def solve_**IDENT**(T, n_samples=N_SAMPLES, tol=None, refine_iters=80,
        but their completeness is once again unproven:  each carries a
        warning saying so.  Raise it for a pose whose count looks wrong.
 
-       [] means no solution was FOUND, which is not quite "unreachable"."""
+       [] means no solution was FOUND, which is not quite "unreachable".
+       Near a degenerate condition of T alone every dict carries the warning
+       degenerate_target and the condition in watch, and where nothing was
+       found the list holds one dict with exists False saying so."""
 
     tol = ACCEPT_TOL if tol is None else tol
     cache = {}
@@ -814,7 +870,8 @@ def solve_**IDENT**(T, n_samples=N_SAMPLES, tol=None, refine_iters=80,
         sols = _solve_at_**IDENT**(T, n, cache, tol, refine_iters)
         settled = prev is not None and _same_postures(prev, sols)
         if settled or 2 * n > int(max_samples):
-            return [_as_solution_**IDENT**(s, T, n, settled) for s in sols]
+            return _warn_target_**IDENT**(
+                T, [_as_solution_**IDENT**(s, T, n, settled) for s in sols], n)
         prev = sols
         n *= 2
 
@@ -858,6 +915,9 @@ if __name__ == "__main__":
     print('   ', dict(zip(JOINT_NAMES, [round(v, 4) for v in q_true])))
 
     sols = solve_**IDENT**(T)
+    for w in sorted({w for s in sols for w in s['warnings']}):
+        print(f'  warning {w}:  {WARNING_MEANING[w]}')
+    sols = [s for s in sols if s['exists']]
     print('  %d solution(s) found, at %d samples:'
           % (len(sols), sols[0]['n_samples'] if sols else N_SAMPLES))
 
@@ -1038,11 +1098,18 @@ def _sibling(filename, modname):
         print('POLISH_ITER    = %d' % POLISH_ITER, file=f)
         print('POLISH_FINISH  = %d' % POLISH_FINISH, file=f)
         print('SINGULAR_COND  = 1e8', file=f)
+        print('', file=f)
+        print('#  A watch value of T alone (TARGET_WATCHES) below WATCH_TOL:  the', file=f)
+        print('#  target is near a degenerate condition no grid can locate.  It is', file=f)
+        print('#  the same at every value, so it is read at TARGET_PROBES of them.', file=f)
+        print('WATCH_TOL      = %r' % WATCH_TOL, file=f)
+        print('TARGET_PROBES  = %d' % TARGET_PROBES, file=f)
         print('KNOWN_INDEX    = %d' % jnames.index(known), file=f)
         print('REVOLUTE       = np.array(%r)' % [bool(M.vv[i] == 1) for i in range(ndof)], file=f)
 
         print(POSE_ERROR_CORE, file=f)
         print(DLS_CORE, file=f)
+        print(warning_block_py(('onevar',)), file=f)
         print(SEARCH_CORE.replace('**IDENT**', ident)
                          .replace('**KEYS**', '\n'.join(
                              docstring_lines(path='onevar'))), file=f)
