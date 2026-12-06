@@ -677,12 +677,15 @@ def main(argv=None):
                     help='check closest_<R>(T) (symbolic path) at off-subspace, '
                          'out-of-reach and reachable targets:  sound, a local '
                          'minimum, and not beaten by an independent multistart')
+    ap.add_argument('--breaks', action='store_true',
+                    help='check the one-variable search at targets built beside '
+                         'the breaks (poles) of its conditional closed form')
     ap.add_argument('--targets', type=int, default=80,
                     help='--degenerate: pi/2 targets per robot (default 80); '
                          'tool-down targets are half that.  --closest: a '
                          'quarter of it of each kind')
     ap.add_argument('--seed', type=int, default=0,
-                    help='--degenerate, --closest: random seed (default 0)')
+                    help='--degenerate, --closest, --breaks: random seed (default 0)')
     a = ap.parse_args(argv)
 
     names = a.robots if a.robots else DEFAULT_ROBOTS
@@ -690,6 +693,8 @@ def main(argv=None):
         return main_degenerate(names, a)
     if a.closest:
         return main_closest(names, a)
+    if a.breaks:
+        return main_breaks(names, a)
 
     print('')
     print('  Does the GENERATED code put the arm at the pose it was asked for?')
@@ -791,6 +796,187 @@ def main_degenerate(names, a):
         return 1
     print('  PASS: after repair, every generating joint-pose is recovered at every')
     print('        regular target, and every singular target has a valid vector.')
+    print('')
+    return 0
+
+
+###############################################################################
+#
+#    --breaks:  the one-variable search beside the breaks of its closed form
+#
+
+#  How close to a break the targets are built, and how many per distance.
+BREAK_EPS = (1e-2, 1e-3, 1e-6, 1e-9)
+BREAK_TARGETS = 10
+BREAK_SINGULAR = 1e8      # cond(J) at the generating joint-pose above this:  arm-singular
+
+
+def near_break_targets(mod, n, eps, rng, tries=40):
+    '''[(T, q)]:  up to n targets T = FK(q) whose own branch of the
+       conditional closed form sits eps from a break -- a denominator watch
+       value (watch_<R>_given) crossing zero.  From a random joint-pose q,
+       one joint at a time is scanned over its range for a sign change of a
+       denominator of q's branch that depends on the assumed variable,
+       bisected to the zero, and moved eps off it.
+       Generic:  on C-Arm with th_6 assumed it finds th_2 = +-pi/2.
+
+       The search's targets near a pole are where its fourth mechanism
+       (locate, seed, polish) is needed;  random targets land there about 6
+       times in 10,000.  [] when the closed form has no denominator watch.'''
+    cond, ident = mod.cond_ik, py_ident(mod.ROBOT)
+    watch = getattr(cond, 'watch_%s_given' % ident, None)
+    table = getattr(cond, 'WATCHES', None)
+    if watch is None or not table:
+        return []
+    fk = getattr(mod.true_fk, 'fk_' + ident)
+    ikin = getattr(cond, 'ikin_%s_given' % ident)
+    K, rev, ndof = mod.KNOWN_INDEX, np.asarray(mod.REVOLUTE), mod.NDOF
+
+    def branch_of(q):
+        T = np.asarray(fk(q), dtype=float)
+        with np.errstate(all='ignore'):
+            rows = ikin(np.matrix(T), q[K])
+        for b, r in enumerate(rows):
+            d = np.asarray(r, dtype=float) - q
+            d = np.where(rev, (d + np.pi) % (2 * np.pi) - np.pi, d)
+            if np.all(np.isfinite(d)) and np.max(np.abs(d)) < 1e-8:
+                return T, b
+        return T, None
+
+    def den(q, b, j, dt=0.0):
+        T = np.asarray(fk(q), dtype=float)
+        with np.errstate(all='ignore'):
+            w = watch(T, q[K] + dt)
+        return float(w[b][j]) if w and b < len(w) else float('nan')
+
+    #  ONLY A BREAK THAT MOVES WITH THE ASSUMED VARIABLE.  A denominator of T
+    #  alone (ArmRobo's d_6:  r_23 = 0) is a degenerate condition of the
+    #  TARGET, the same at every value of the assumed variable:  no grid
+    #  locates it, and it is not what the fourth mechanism is for.
+    def moves(q, b, j):
+        return abs(den(q, b, j, 0.1) - den(q, b, j)) > 1e-9
+
+    out = []
+    for _ in range(n * tries):
+        if len(out) >= n:
+            break
+        q = np.where(rev, rng.uniform(-np.pi, np.pi, ndof), rng.uniform(-1, 1, ndof))
+        T, b = branch_of(q)
+        if b is None:
+            continue
+        js = [j for j, k in enumerate(cond.SLOT_WATCHES[b]) if table[k][1] == 'denominator']
+        if not js:
+            continue
+        js = [j for j in js if moves(q, b, j)]
+        if not js:
+            continue
+        j = int(rng.choice(js))
+        i = int(rng.integers(ndof))
+        #  a random phase:  a grid through x = 0 or pi lands ON the zero of a
+        #  sin() denominator, and the product of neighbours is then 0, not < 0
+        span = 2 * np.pi if rev[i] else 2.0
+        grid = (-span / 2 + rng.uniform(0, span / 64)) + span / 64 * np.arange(64)
+        vals = []
+        for x in grid:
+            qq = q.copy()
+            qq[i] = x
+            vals.append(den(qq, b, j))
+        for a in range(len(grid) - 1):
+            if np.isfinite(vals[a]) and np.isfinite(vals[a + 1]) and vals[a] * vals[a + 1] < 0:
+                lo, hi, f_lo = grid[a], grid[a + 1], vals[a]
+                for _ in range(60):
+                    mid = 0.5 * (lo + hi)
+                    qq = q.copy()
+                    qq[i] = mid
+                    f = den(qq, b, j)
+                    if not np.isfinite(f):
+                        break
+                    if (f < 0) == (f_lo < 0):
+                        lo, f_lo = mid, f
+                    else:
+                        hi = mid
+                qq = q.copy()
+                qq[i] = 0.5 * (lo + hi) + eps * rng.choice([-1.0, 1.0])
+                T2, b2 = branch_of(qq)
+                if b2 is not None:
+                    out.append((T2, qq))
+                break
+    return out
+
+
+def py_ident(name):
+    return name.replace('-', '_')
+
+
+def main_breaks(names, a):
+    '''--breaks:  completeness of the one-variable search at targets built
+       BESIDE a break of its conditional closed form (near_break_targets()),
+       BREAK_TARGETS at each distance in BREAK_EPS.  Exit 1 if a regular
+       target's generating joint-pose is missing, a singular target gets no
+       valid joint-solution-vector, or a returned one does not reach T.
+
+       A break can be an ARM singularity as well as one of the formula
+       (ArmRobo's sin(th_3) = 0:  cond(J) 1e11-1e18 beside it).  There the
+       generating joint-pose is one point of a near-continuum, so, as in
+       --degenerate, a target with cond(J) above BREAK_SINGULAR needs a
+       valid joint-solution-vector, not that one.'''
+    print('')
+    print('  The one-variable search beside the breaks (poles) of its closed form')
+    print(f'  seed {a.seed},  {BREAK_TARGETS} targets at each distance')
+    print('')
+    failures, skipped = [], []
+    for name in names:
+        if not a.keep:
+            ok, why = solve_robot(name)
+            if not ok:
+                skipped.append(f'{name} ({why[:60]})')
+                continue
+        path, _ = detect_path(name)
+        if path != 'onevar':
+            skipped.append(f'{name} ({path or "not solved"})')
+            continue
+        mod, solve, fk_true = import_onevar(name)
+        rev = revolute_joints(name)
+        rng = np.random.default_rng(a.seed)
+        bad = []
+        for eps in BREAK_EPS:
+            targets = near_break_targets(mod, BREAK_TARGETS, eps, rng)
+            if not targets:
+                print(f'  {name:<16} no denominator of the closed form changes sign with {mod.KNOWN_VARIABLE}:  nothing to build targets beside')
+                break
+            found = unsound = singular = none = 0
+            cond = getattr(mod.true_fk, 'cond_' + py_ident(name))
+            for T, q in targets:
+                with contextlib.redirect_stdout(io.StringIO()):
+                    sols = solve(T)
+                ok = [s for s in sols if float(np.max(np.abs(
+                    np.asarray(fk_true(s['q']), dtype=float) - T))) < TOL]
+                unsound += len(sols) - len(ok)
+                if cond(q) > BREAK_SINGULAR:
+                    singular += 1
+                    none += not ok
+                else:
+                    found += probe_recovered([s['q'] for s in sols], list(q), rev)
+            line = (f'  {name:<16} eps {eps:<6g} q found {found}/{len(targets) - singular}'
+                    f' regular,  {singular} singular ({none} with no valid vector),'
+                    f'  unsound {unsound}')
+            if found < len(targets) - singular or unsound or none:
+                line += '  <-- FAIL'
+                bad.append(eps)
+            print(line, flush=True)
+        if bad:
+            failures.append(name)
+
+    print('')
+    if skipped:
+        print('  Not measured (one-variable path only): ' + ', '.join(skipped))
+    if failures:
+        print('  FAIL: ' + ', '.join(failures))
+        print('')
+        return 1
+    print('  PASS: every regular target\'s generating joint-pose found beside every')
+    print('        break, every singular one given a valid vector, and every')
+    print('        joint-solution-vector returned reaches T.')
     print('')
     return 0
 

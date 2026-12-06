@@ -32,6 +32,7 @@ import unittest
 #  where its path does not fill it.
 ALL = ('symbolic', 'onevar', 'hybrid', 'closest')
 SYM = ('symbolic',)
+SYM_OV = ('symbolic', 'onevar')
 #  (key, python type, C++ type, paths, meaning)
 SOLUTION_KEYS = [
     ('q',          'np.ndarray',   'Eigen::VectorXd',              ALL,
@@ -59,12 +60,13 @@ SOLUTION_KEYS = [
      'NaN.  closest:  the distance that remains, 0 when T is reachable'),
     ('cond_J',     'float',        'double',                       ALL,
      'condition number of the Jacobian at q, rotation rows scaled by W_ROT'),
-    ('degenerate', 'bool',         'bool',                         SYM,
+    ('degenerate', 'bool',         'bool',                         SYM_OV,
      'a watch value of this branch is below WATCH_TOL:  the formula is at '
-     'or near a degenerate condition'),
-    ('watch',      'list of dict', 'std::vector<Watch>',           SYM,
+     'or near a degenerate condition (one-variable:  the root was polished '
+     'beside a break of the closed form)'),
+    ('watch',      'list of dict', 'std::vector<Watch>',           SYM_OV,
      "the degenerate conditions that are near:  {'variable', 'form', "
-     "'condition', 'value'}"),
+     "'condition', 'value'} (one-variable:  the break it was polished beside)"),
     ('warnings',   'list of str',  'std::vector<std::string>',     ALL,
      '[] when clean;  one plain line per problem'),
     ('known_value', 'float',       'double',                       ('onevar',),

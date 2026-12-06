@@ -18,8 +18,8 @@
 //  the pose error is a function of one variable and the true arm's solutions
 //  are its ZEROS.
 //
-//  THE RESOLUTION IS REACHED, NOT ASSUMED, and roots hide in THREE ways, so
-//  there are three mechanisms.  Each finds cases the others cannot:
+//  THE RESOLUTION IS REACHED, NOT ASSUMED, and roots hide in FOUR ways, so
+//  there are four mechanisms.  Each finds cases the others cannot:
 //
 //    - a DOUBLING LADDER: scan at n, then 2n, 4n, ... stopping when two
 //      successive resolutions agree about the whole set of postures.  Doubling
@@ -45,6 +45,12 @@
 //      to the edge, then walk back inward in HALVING steps.  A geometric
 //      ladder resolves a feature at any scale for the price of its logarithm.
 //
+//    - LOCATE, SEED, POLISH: a root beside a POLE of the closed form sits in
+//      a basin about delta^2 wide, delta its distance from the pole, and the
+//      pole is finite at every sample, so neither of the above sees it.  The
+//      pole is found on the closed form's own watch values, which are smooth,
+//      and samples beside it seed damped least squares on the true arm.
+//
 //  ONE ERROR CURVE PER BRANCH.  The branches are separate functions of the
 //  assumed variable with separate zeros and separate domains;  mixing them
 //  would bracket minima no single branch has.
@@ -66,9 +72,13 @@
 
 #include <algorithm>
 #include <functional>
+#include <limits>
 #include <map>
+#include <string>
 
 #include "ikbt_types.h"
+#include "ikbt_pose_error.h"
+#include "ikbt_dls.h"
 
 namespace ikbt {
 
@@ -82,6 +92,7 @@ struct SearchRoot {
     double error;           // the pose_error metric -- what accept_tol measures
     int n_samples;          // the resolution the answer settled at
     bool settled;           // false:  n_samples reached max_samples first
+    int polished = -1;      // the watch value whose break it was polished beside, or -1
 };
 
 
@@ -94,6 +105,7 @@ struct SearchConfig {
     double accept_tol;
     double dedup_tol;
     int refine_iters;
+    std::vector<bool> revolute;   // compared modulo 2*pi when de-duplicating;  empty:  none
 
     SearchConfig()
         : lo(-M_PI), hi(M_PI), periodic(true), n_samples(128),
@@ -295,14 +307,33 @@ inline double max_abs_diff(const Eigen::VectorXd &a, const Eigen::VectorXd &b)
 }
 
 
+//  The same, with revolute joints compared modulo 2*pi:  the closed form can
+//  return an angle outside [-pi, pi), and a polished root is wrapped into it,
+//  so one posture can come back as two that differ by 2*pi.
+inline double posture_diff(const Eigen::VectorXd &a, const Eigen::VectorXd &b,
+                           const SearchConfig &cfg)
+{
+    if (a.size() != b.size())
+        return INF;
+    if (a.size() == 0)
+        return 0.0;
+    Eigen::VectorXd d = a - b;
+    for (int i = 0; i < d.size() && i < (int) cfg.revolute.size(); ++i)
+        if (cfg.revolute[i])
+            d(i) -= 2.0 * M_PI * std::floor((d(i) + M_PI) / (2.0 * M_PI));
+    return d.cwiseAbs().maxCoeff();
+}
+
+
 //  One entry per posture, keeping the most accurate of each.
 //
 //  Two branches can converge on the same posture -- IKBT enumerates version
 //  combinations without discarding duplicates, and a bracket found from
 //  either side lands in the same place.
 inline std::vector<SearchRoot> dedup(std::vector<SearchRoot> found,
-                                         double dedup_tol)
+                                     const SearchConfig &cfg)
 {
+    const double dedup_tol = cfg.dedup_tol;
     std::stable_sort(found.begin(), found.end(),
                      [](const SearchRoot &x, const SearchRoot &y) {
                          return x.error < y.error;
@@ -311,7 +342,7 @@ inline std::vector<SearchRoot> dedup(std::vector<SearchRoot> found,
     for (size_t i = 0; i < found.size(); ++i) {
         bool seen = false;
         for (size_t j = 0; j < unique.size() && !seen; ++j)
-            seen = (max_abs_diff(found[i].q, unique[j].q) < dedup_tol);
+            seen = (posture_diff(found[i].q, unique[j].q, cfg) < dedup_tol);
         if (!seen)
             unique.push_back(found[i]);
     }
@@ -387,9 +418,9 @@ hunt_near(const Eigen::Matrix4d &T, const std::vector<SearchRoot> &found, double
             for (size_t g = 0; g < got.size(); ++g) {
                 bool seen = false;
                 for (size_t u = 0; u < known.size() && !seen; ++u)
-                    seen = (max_abs_diff(got[g].q, known[u].q) < cfg.dedup_tol);
+                    seen = (posture_diff(got[g].q, known[u].q, cfg) < cfg.dedup_tol);
                 for (size_t u = 0; u < fresh.size() && !seen; ++u)
-                    seen = (max_abs_diff(got[g].q, fresh[u].q) < cfg.dedup_tol);
+                    seen = (posture_diff(got[g].q, fresh[u].q, cfg) < cfg.dedup_tol);
                 if (!seen)
                     fresh.push_back(got[g]);
             }
@@ -400,7 +431,7 @@ hunt_near(const Eigen::Matrix4d &T, const std::vector<SearchRoot> &found, double
         frontier = fresh;
         h = h / (double) fanout;
     }
-    return dedup(known, cfg.dedup_tol);
+    return dedup(known, cfg);
 }
 
 
@@ -471,20 +502,324 @@ hunt_edges(const Eigen::Matrix4d &T, const std::vector<double> &values,
 }
 
 
+/////////////////////////////////////////////////////////////
+//
+//   The fourth mechanism:  locate, seed, polish
+//   (IKdocs/redundancy_design.md section 4.6)
+//
+//   The twin of the same section of output_onevar_python.SEARCH_CORE.  A
+//   root beside a pole of the closed form is a spike no grid resolves, so
+//   the search looks for the POLE, on the closed form's own watch values
+//   (the generated watch_given()), which are smooth:  a denominator's sign
+//   change, bisected, or an atan2's hypot dipping to zero, golden-sectioned.
+//   Then samples of the branch on a halving ladder either side of the break
+//   seed damped least squares on the TRUE arm (ikbt_dls.h), accepted only at
+//   accept_tol.  The polished q carries its own value of the assumed
+//   variable.
+//
+/////////////////////////////////////////////////////////////
+
+//  The buffer the generated watch_given() writes into.  The guards below are
+//  overloads of checked mode's (ikbt_checked.h), chosen by this buffer type,
+//  so the generator prints the same guarded text for both;  the one
+//  difference is that a denominator's watch value is SIGNED here, D / scale,
+//  because the search bisects its sign change.
+struct GivenWatch {
+    std::vector<double> v;
+    const std::vector<double> &scale;
+    explicit GivenWatch(const std::vector<double> &s)
+        : v(s.size(), std::numeric_limits<double>::quiet_NaN()), scale(s) {}
+};
+
+inline double den_w(double D, GivenWatch &w, int k)
+{
+    w.v[k] = D / w.scale[k];                 // signed:  the search bisects it
+    return D != 0.0 ? D : std::numeric_limits<double>::quiet_NaN();
+}
+
+inline double atan2_w(double y, double x, GivenWatch &w, int k)
+{
+    w.v[k] = std::hypot(y, x) / w.scale[k];
+    return (y != 0.0 || x != 0.0) ? std::atan2(y, x)
+                                  : std::numeric_limits<double>::quiet_NaN();
+}
+
+inline double acos_w(double a, GivenWatch &w, int k)
+{
+    w.v[k] = 1.0 - a * a;
+    return (-1.0 <= a && a <= 1.0) ? std::acos(a)
+                                   : std::numeric_limits<double>::quiet_NaN();
+}
+
+inline double asin_w(double a, GivenWatch &w, int k)
+{
+    w.v[k] = 1.0 - a * a;
+    return (-1.0 <= a && a <= 1.0) ? std::asin(a)
+                                   : std::numeric_limits<double>::quiet_NaN();
+}
+
+inline double sqrt_w(double u, GivenWatch &w, int k)
+{
+    w.v[k] = u / w.scale[k];
+    return u >= 0.0 ? std::sqrt(u) : std::numeric_limits<double>::quiet_NaN();
+}
+
+
+//  Watch values at one assumed value:  one list per branch, list b holding
+//  the values of slots[b] in that order.  Empty where there are none.
+using WatchFn = std::function<std::vector<std::vector<double> >(const Eigen::Matrix4d &, double)>;
+
+//  What the fourth mechanism needs from the robot.  A default-constructed
+//  one (no watch) switches the mechanism off.
+struct PolishConfig {
+    WatchFn watch;
+    std::vector<std::string> forms;              // forms[k]:  "denominator", "atan2", ...
+    std::vector<std::vector<int> > slots;        // slots[b]:  the watch indices of branch b
+    FkFn fk;
+    JacFn jac;
+    double w_rot = 1.0;
+    double polish_tol = 1e-12;
+    double polish_accept = 1e-9;                 // a polished root is kept only below this
+    int polish_iter = 50;
+    int polish_finish = 50;
+    int locate_iter = 60;
+    double watch_near = 0.25;
+    double watch_zero = 1e-2;
+    int seed_depth = 40;
+    int seed_stride = 3;
+    std::vector<bool> revolute;
+    int known_index = 0;
+};
+
+typedef std::map<double, std::vector<std::vector<double> > > WatchCache;
+//  The polished roots of each break, and the breaks of each branch, kept
+//  across the rungs of the doubling ladder:  a break is the same pole at
+//  every resolution, so it is located once (on the first grid) and polished
+//  once.
+struct PolishCache {
+    std::map<std::pair<int, long long>, std::vector<SearchRoot> > roots;
+    std::map<int, std::vector<std::pair<int, double> > > breaks;
+};
+
+
+inline const std::vector<std::vector<double> > &
+cached_watch(const Eigen::Matrix4d &T, double value, WatchCache &cache,
+             const PolishConfig &pc)
+{
+    WatchCache::iterator it = cache.find(value);
+    if (it == cache.end())
+        it = cache.insert(std::make_pair(value, pc.watch(T, value))).first;
+    return it->second;
+}
+
+
+//  (k, t*) for every break of branch b this grid brackets.
+inline std::vector<std::pair<int, double> >
+watch_breaks(const Eigen::Matrix4d &T, const std::vector<double> &values, int b,
+             WatchCache &wc, const PolishConfig &pc, const SearchConfig &cfg)
+{
+    std::vector<std::pair<int, double> > out;
+    if (b >= (int) pc.slots.size())
+        return out;
+    auto w_at = [&](double t, size_t j) {
+        const std::vector<std::vector<double> > &w =
+            cached_watch(T, wrap_value(t, cfg), wc, pc);
+        if (b >= (int) w.size() || j >= w[b].size())
+            return std::numeric_limits<double>::quiet_NaN();
+        return w[b][j];
+    };
+
+    for (size_t j = 0; j < pc.slots[b].size(); ++j) {
+        const int k = pc.slots[b][j];
+        const std::string &form = pc.forms[k];
+        std::vector<double> col(values.size());
+        for (size_t i = 0; i < values.size(); ++i)
+            col[i] = w_at(values[i], j);
+
+        if (form == "denominator") {
+            for (size_t i = 0; i + 1 < col.size(); ++i) {
+                const double a = col[i], c = col[i + 1];
+                if (!(std::isfinite(a) && std::isfinite(c)) || a * c > 0.0)
+                    continue;
+                double lo = values[i], hi = values[i + 1], f_lo = a;
+                for (int it = 0; it < pc.locate_iter; ++it) {
+                    const double mid = 0.5 * (lo + hi);
+                    const double f_mid = w_at(mid, j);
+                    if (!std::isfinite(f_mid) || f_mid == 0.0) {
+                        lo = hi = mid;
+                        break;
+                    }
+                    if ((f_mid < 0) == (f_lo < 0)) { lo = mid; f_lo = f_mid; }
+                    else                            hi = mid;
+                }
+                out.push_back(std::make_pair(k, 0.5 * (lo + hi)));
+            }
+        } else if (form == "atan2") {
+            std::function<double(double)> f = [&](double t) {
+                const double v = w_at(t, j);
+                return std::isfinite(v) ? v : INF;
+            };
+            const std::vector<size_t> mins = local_minima(col);
+            for (size_t m = 0; m < mins.size(); ++m) {
+                const size_t i = mins[m];
+                if (!(col[i] < pc.watch_near))
+                    continue;
+                double v = INF;
+                const double t_star = golden(f, values[i - 1], values[i + 1], 80, v);
+                if (v < pc.watch_zero)
+                    out.push_back(std::make_pair(k, t_star));
+            }
+        }
+    }
+    return out;
+}
+
+
+//  Revolute joints into [-pi, pi);  prismatic ones as they are.
+inline Eigen::VectorXd wrap_q(const Eigen::VectorXd &q, const PolishConfig &pc)
+{
+    Eigen::VectorXd out = q;
+    for (int i = 0; i < q.size() && i < (int) pc.revolute.size(); ++i)
+        if (pc.revolute[i])
+            out(i) = q(i) - 2.0 * M_PI * std::floor((q(i) + M_PI) / (2.0 * M_PI));
+    return out;
+}
+
+
+//  One seed polished on the true arm.  Finished from the WRAPPED joints:
+//  a seed beside a pole can throw the revolute joints out to tens of
+//  thousands of radians, where sin and cos are good to only ~1e-11.
+inline bool polish_one(const Eigen::Matrix4d &T, const Eigen::VectorXd &seed, int b,
+                       int k, const PolishConfig &pc, const SearchConfig &cfg,
+                       SearchRoot &out)
+{
+    SolveResult r = solve_numeric(pc.fk, pc.jac, seed, T, pc.w_rot, pc.polish_tol,
+                                  pc.polish_iter);
+    if (cfg.accept_tol >= r.metric && r.metric > pc.polish_tol)
+        r = solve_numeric(pc.fk, pc.jac, wrap_q(r.q, pc), T, pc.w_rot,
+                          pc.polish_tol, pc.polish_finish);
+    const Eigen::VectorXd q = wrap_q(r.q, pc);
+    const Eigen::Matrix4d Tq = pc.fk(q);
+    if (!Tq.allFinite())
+        return false;
+    //  A POLISHED ROOT MUST CONVERGE:  one that stops short is at or near an
+    //  arm singularity, where damped least squares stops at points that are
+    //  not solutions, each passing accept_tol.
+    const double e = pose_error(Tq, T, pc.w_rot).metric;
+    if (!(e <= std::min(cfg.accept_tol, pc.polish_accept)))
+        return false;
+    out.q = q;
+    out.known_value = wrap_value(q(pc.known_index), cfg);
+    out.branch = b;
+    out.error = e;
+    out.n_samples = 0;
+    out.settled = false;
+    out.polished = k;
+    return true;
+}
+
+
+//  The roots beside one break:  every seed_stride-th sample of the halving
+//  ladder on each side, and every local minimum of the error along it.
+//  The error shows no dip near a root delta from a pole (its basin is about
+//  delta^2 wide), but damped least squares reaches the root from a wide run
+//  of ladder samples, because every joint but the one with the pole is
+//  already right there.
+inline std::vector<SearchRoot>
+polish_near(const Eigen::Matrix4d &T, int b, int k, double t_star, double step,
+            ErrorCache &cache, const BranchesFn &branches, const ErrorsFn &errors,
+            const PolishConfig &pc, const SearchConfig &cfg)
+{
+    std::vector<SearchRoot> found;
+    for (double side : {-1.0, 1.0}) {
+        std::vector<double> ts(pc.seed_depth), es(pc.seed_depth);
+        for (int m = 0; m < pc.seed_depth; ++m) {
+            ts[m] = wrap_value(t_star + side * step * std::pow(0.5, m), cfg);
+            es[m] = error_of(T, ts[m], b, cache, errors, cfg);
+        }
+        std::vector<bool> pick(pc.seed_depth, false);
+        for (int m = 0; m < pc.seed_depth; m += pc.seed_stride)
+            pick[m] = true;
+        for (int m = 0; m < pc.seed_depth; ++m) {
+            const double left = m > 0 ? es[m - 1] : INF;
+            const double right = m + 1 < pc.seed_depth ? es[m + 1] : INF;
+            if (std::isfinite(es[m]) && es[m] < left && es[m] <= right)
+                pick[m] = true;
+        }
+        for (int m = 0; m < pc.seed_depth; ++m) {
+            if (!pick[m] || !std::isfinite(es[m]))
+                continue;
+            const std::vector<Eigen::VectorXd> qs = branches(T, ts[m]);
+            if (b >= (int) qs.size())
+                continue;
+            SearchRoot r;
+            if (!polish_one(T, qs[b], b, k, pc, cfg, r))
+                continue;
+            bool seen = false;
+            for (size_t u = 0; u < found.size() && !seen; ++u)
+                seen = posture_diff(r.q, found[u].q, cfg) < cfg.dedup_tol;
+            if (!seen)
+                found.push_back(r);
+        }
+    }
+    return found;
+}
+
+
+//  Every root beside a break of branch b.  One pole often shows in several
+//  watch values (C-Arm:  th_3's and d_1's denominators are both cos(th_2)),
+//  so breaks within 1e-9 are one;  and a break is the same pole at every
+//  resolution of the ladder, so it is located once and polished once.
+inline std::vector<SearchRoot>
+polish_breaks(const Eigen::Matrix4d &T, const std::vector<double> &values, int b,
+              double step, ErrorCache &cache, WatchCache &wc, PolishCache &pcache,
+              const BranchesFn &branches, const ErrorsFn &errors,
+              const PolishConfig &pc, const SearchConfig &cfg)
+{
+    if (pcache.breaks.find(b) == pcache.breaks.end()) {
+        std::vector<std::pair<int, double> > breaks;
+        for (const auto &kt : watch_breaks(T, values, b, wc, pc, cfg)) {
+            bool seen = false;
+            for (size_t i = 0; i < breaks.size() && !seen; ++i)
+                seen = std::fabs(kt.second - breaks[i].second) < 1e-9;
+            if (!seen)
+                breaks.push_back(kt);
+        }
+        pcache.breaks[b] = breaks;
+    }
+    std::vector<SearchRoot> out;
+    for (const auto &kt : pcache.breaks[b]) {
+        const std::pair<int, long long> key(b, std::llround(kt.second * 1e9));
+        auto it = pcache.roots.find(key);
+        if (it == pcache.roots.end())
+            it = pcache.roots.insert(std::make_pair(key, polish_near(
+                T, b, kt.first, kt.second, step, cache, branches, errors, pc, cfg))).first;
+        out.insert(out.end(), it->second.begin(), it->second.end());
+    }
+    return out;
+}
+
+
 //  Every root found at ONE global resolution.
 //
-//  Three passes, because roots hide in three ways.  The GRID finds the
+//  Four passes, because roots hide in four ways.  The GRID finds the
 //  ordinary ones.  The DOMAIN EDGES are probed geometrically, because a spike
-//  too narrow for the grid is pressed against one of them.  And then the
+//  too narrow for the grid is pressed against one of them.  The BREAKS of the
+//  closed form (its watch values, when pc has them) are located and a seed
+//  beside each polished on the true arm, because a spike beside a pole is
+//  narrower still and pressed against nothing the curve shows.  And then the
 //  neighbourhood of everything found so far is re-scanned, because a root the
 //  grid stepped over is within one step of a root it did not.
 inline std::vector<SearchRoot>
 solve_at(const Eigen::Matrix4d &T, int n, ErrorCache &cache, const BranchesFn &branches,
-         const ErrorsFn &errors, const SearchConfig &cfg)
+         const ErrorsFn &errors, const SearchConfig &cfg,
+         const PolishConfig *pc = nullptr, WatchCache *wc = nullptr,
+         PolishCache *pcache = nullptr)
 {
     std::vector<double> values;
     std::vector<std::vector<double> > curves;
     scan_curves(T, n, cache, errors, cfg, values, curves);
+    const double step = (cfg.hi - cfg.lo) / (double) n;
 
     std::vector<SearchRoot> found;
     for (size_t b = 0; b < curves.size(); ++b) {
@@ -494,23 +829,29 @@ solve_at(const Eigen::Matrix4d &T, int n, ErrorCache &cache, const BranchesFn &b
         const std::vector<SearchRoot> e =
             hunt_edges(T, values, curves[b], (int) b, cache, branches, errors, cfg);
         found.insert(found.end(), e.begin(), e.end());
+        if (pc && pc->watch && wc && pcache) {
+            const std::vector<SearchRoot> p =
+                polish_breaks(T, values, (int) b, step, cache, *wc, *pcache,
+                              branches, errors, *pc, cfg);
+            found.insert(found.end(), p.begin(), p.end());
+        }
     }
 
-    const double step = (cfg.hi - cfg.lo) / (double) n;
-    return hunt_near(T, dedup(found, cfg.dedup_tol), step, cache, branches,
+    return hunt_near(T, dedup(found, cfg), step, cache, branches,
                      errors, cfg);
 }
 
 
 inline bool same_postures(const std::vector<SearchRoot> &a,
-                          const std::vector<SearchRoot> &b, double tol)
+                          const std::vector<SearchRoot> &b, const SearchConfig &cfg)
 {
+    const double tol = cfg.dedup_tol;
     if (a.size() != b.size())
         return false;
     for (size_t i = 0; i < a.size(); ++i) {
         bool seen = false;
         for (size_t j = 0; j < b.size() && !seen; ++j)
-            seen = (max_abs_diff(a[i].q, b[j].q) < tol);
+            seen = (posture_diff(a[i].q, b[j].q, cfg) < tol);
         if (!seen)
             return false;
     }
@@ -531,17 +872,19 @@ inline bool same_postures(const std::vector<SearchRoot> &a,
 //  "unreachable".
 inline std::vector<SearchRoot>
 onevar_solve(const Eigen::Matrix4d &T, const BranchesFn &branches, const ErrorsFn &errors,
-             const SearchConfig &cfg)
+             const SearchConfig &cfg, const PolishConfig *pc = nullptr)
 {
     ErrorCache cache;
+    WatchCache wc;
+    PolishCache pcache;
     int n = std::max(2, cfg.n_samples);
     std::vector<SearchRoot> prev;
     bool have_prev = false;
 
     for (;;) {
         std::vector<SearchRoot> sols =
-            solve_at(T, n, cache, branches, errors, cfg);
-        const bool settled = have_prev && same_postures(prev, sols, cfg.dedup_tol);
+            solve_at(T, n, cache, branches, errors, cfg, pc, &wc, &pcache);
+        const bool settled = have_prev && same_postures(prev, sols, cfg);
         for (size_t i = 0; i < sols.size(); ++i) {
             sols[i].n_samples = n;
             sols[i].settled = settled;

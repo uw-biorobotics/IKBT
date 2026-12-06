@@ -585,6 +585,24 @@ def ''' + funcname + '''_labeled(''' + arglist + '''):
     return [dict(zip(JOINT_NAMES, s)) for s in ''' + funcname + '''(''' + arglist + ''')]
 ''', file=f)
 
+    #  The conditional closed form's watch values, for the search's
+    #  find-then-polish (redundancy_design.md §4.6).  A closed form that
+    #  cannot be guarded still gets its IK:  watch_<R>_given() then returns
+    #  None, and the search runs as it did before it had watch values.
+    if known:
+        try:
+            from ikbtfunctions.output_checked_python import given_watch_section
+            print(given_watch_section(Robot, known), file=f)
+        except Exception as e:
+            print('output_python: no watch values for %s (%s: %s)'
+                  % (orig_name, type(e).__name__, str(e)[:100]))
+            print('''
+
+def watch_%s_given(T, %s):
+    """No watch values:  this closed form could not be guarded."""
+    return None
+''' % (py_identifier(orig_name), known), file=f)
+
     # __main__()  code for testing:
     print('''
 

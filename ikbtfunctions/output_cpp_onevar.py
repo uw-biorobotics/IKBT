@@ -37,13 +37,146 @@
 import ikbtbasics.numeric_ik as nik
 from ikbtfunctions.output_cpp import section_banner
 from ikbtfunctions.output_cpp_common import name_table_cpp
-from ikbtfunctions.output_onevar_python import search_domain
+from ikbtfunctions.output_onevar_python import (search_domain, LOCATE_ITER,
+                                                WATCH_NEAR, WATCH_ZERO,
+                                                SEED_DEPTH, SEED_STRIDE,
+                                                POLISH_REL, POLISH_ACCEPT_REL,
+                                                POLISH_ITER,
+                                                POLISH_FINISH)
 
 
-CORE_HEADERS = ['ikbt_types.h', 'ikbt_pose_error.h', 'ikbt_search.h']
+CORE_HEADERS = ['ikbt_types.h', 'ikbt_pose_error.h', 'ikbt_dls.h', 'ikbt_search.h']
 
 
-def write_onevar_top_cpp(M, name, known, f, n_samples=128, max_samples=4096):
+def _cstr(s):
+    return '"' + s.replace('\\', '\\\\').replace('"', '\\"') + '"'
+
+
+def write_watch_given_cpp(R, known, M, f):
+    '''Emit the conditional closed form's watch values -- watch_given(T,
+       <known>) and its table -- and polish_config(), what the search's
+       fourth mechanism needs (Cpp_src/ikbt_search.h).  The twin of
+       output_checked_python.given_watch_section(), from the same
+       guarded_closed_form().  A closed form that cannot be guarded gets an
+       empty table and no watch callback:  the search runs without the
+       mechanism, as the python does.'''
+
+    from ikbtfunctions.output_checked_python import guarded_closed_form
+    from ikbtfunctions.output_cpp_checked import guarded_cpp
+    from ikbtfunctions.output_cpp_common import pose_unpack_cpp
+
+    G, why = None, ''
+    if R is not None:
+        try:
+            G = guarded_closed_form(R, known=known)
+            body = [(lhs, guarded_cpp(g)) for _, eqs in G['body'] for lhs, g in eqs]
+        except Exception as e:
+            G, why = None, '%s: %s' % (type(e).__name__, str(e)[:100])
+            print('output_cpp_onevar: no watch values for %s (%s)' % (R.name, why))
+    entries = G['cat'].entries if G else []
+    slots = G['slot_watches'] if G else []
+
+    p = lambda s='': print(s, file=f)
+    p('//  The conditional closed form\'s WATCH VALUES, as functions of %s:' % known)
+    p('//  where a formula breaks -- a denominator vanishes, both arguments of an')
+    p('//  atan2 do.  The search locates each break on its grid and polishes a')
+    p('//  seed beside it on the true arm (Cpp_src/ikbt_search.h, the fourth')
+    p('//  mechanism).  A denominator\'s value is SIGNED.')
+    if not G:
+        p('//  NONE HERE:  this closed form could not be guarded%s.' % (' (' + why + ')' if why else ''))
+    p('inline const std::vector<double> &watch_scale()')
+    p('{')
+    p('    static const std::vector<double> S = {' + ', '.join(repr(float(e['scale'])) for e in entries) + '};')
+    p('    return S;')
+    p('}')
+    p('inline const std::vector<std::string> &watch_forms()')
+    p('{')
+    p('    static const std::vector<std::string> F = {' + ', '.join(_cstr(e['form']) for e in entries) + '};')
+    p('    return F;')
+    p('}')
+    p('inline const std::vector<std::string> &watch_variables()')
+    p('{')
+    p('    static const std::vector<std::string> V = {' + ', '.join(_cstr(e['variable']) for e in entries) + '};')
+    p('    return V;')
+    p('}')
+    p('inline const std::vector<std::string> &watch_conditions()')
+    p('{')
+    p('    static const std::vector<std::string> C = {')
+    for e in entries:
+        p('        ' + _cstr(e['condition']) + ',')
+    p('    };')
+    p('    return C;')
+    p('}')
+    p('//  Which watch values each branch (row of ikin_given) depends on.')
+    p('inline const std::vector<std::vector<int> > &watch_slots()')
+    p('{')
+    p('    static const std::vector<std::vector<int> > W = {'
+      + ', '.join('{' + ', '.join(str(k) for k in ks) + '}' for ks in slots) + '};')
+    p('    return W;')
+    p('}')
+    p()
+    p('//  Watch values at %s:  one list per branch, list b holding the values' % known)
+    p('//  of watch_slots()[b] in that order.')
+    p(f'inline std::vector<std::vector<double> > watch_given(const Eigen::Matrix4d &T, double {known})')
+    p('{')
+    if G:
+        p(pose_unpack_cpp())
+        p('    GivenWatch _w(watch_scale());')
+        lhs_all = [lhs for lhs, _ in body]
+        for v in lhs_all:
+            p(f'    double {v} = std::numeric_limits<double>::quiet_NaN();')
+        for lhs, g in body:
+            p(f'    {lhs} = {g};')
+        if lhs_all:
+            p('    ' + '; '.join(f'(void) {v}' for v in lhs_all) + ';')
+        p('    std::vector<std::vector<double> > out;')
+        p('    for (const std::vector<int> &ks : watch_slots()) {')
+        p('        std::vector<double> row;')
+        p('        for (int k : ks)')
+        p('            row.push_back(_w.v[k]);')
+        p('        out.push_back(row);')
+        p('    }')
+        p('    return out;')
+    else:
+        p('    (void) T; (void) %s;' % known)
+        p('    return std::vector<std::vector<double> >();')
+    p('}')
+    p()
+    p('//  What the search\'s fourth mechanism needs from this robot.')
+    p('inline const PolishConfig &polish_config()')
+    p('{')
+    p('    static const PolishConfig P = [] {')
+    p('        PolishConfig p;')
+    if G:
+        p('        p.watch = watch_given;')
+    p('        p.forms = watch_forms();')
+    p('        p.slots = watch_slots();')
+    p('        p.fk = [](const Eigen::VectorXd &q) { return fk(q); };')
+    p('        p.jac = [](const Eigen::VectorXd &q) { return jacobian(q); };')
+    p('        p.w_rot = ONEVAR_W_ROT;')
+    p(f'        p.polish_tol = {POLISH_REL * nik.L_reach(M)!r};')
+    p(f'        p.polish_accept = {POLISH_ACCEPT_REL * nik.L_reach(M)!r};')
+    p(f'        p.polish_iter = {POLISH_ITER};')
+    p(f'        p.polish_finish = {POLISH_FINISH};')
+    p(f'        p.locate_iter = {LOCATE_ITER};')
+    p(f'        p.watch_near = {WATCH_NEAR!r};')
+    p(f'        p.watch_zero = {WATCH_ZERO!r};')
+    p(f'        p.seed_depth = {SEED_DEPTH};')
+    p(f'        p.seed_stride = {SEED_STRIDE};')
+    ndof = M.ndof
+    jnames = [str(s) for s in nik.joint_symbols(M, ndof)]
+    p('        p.revolute = {' + ', '.join('true' if M.vv[i] == 1 else 'false'
+                                         for i in range(ndof)) + '};')
+    p(f'        p.known_index = {jnames.index(known)};')
+    p('        return p;')
+    p('    }();')
+    p('    return P;')
+    p('}')
+    p()
+
+
+def write_onevar_top_cpp(M, name, known, f, n_samples=128, max_samples=4096,
+                         R=None):
     '''Emit the 1-D search section of a robot's <Robot>.cpp.
 
        M            the TRUE arm's mechanism (nothing here is approximated)
@@ -52,6 +185,8 @@ def write_onevar_top_cpp(M, name, known, f, n_samples=128, max_samples=4096):
        f            the open stream of the robot file being assembled
        n_samples    where the resolution ladder starts
        max_samples  where it gives up looking for more
+       R            the solved Robot, for the watch values of its closed form
+                    (without it the search has no fourth mechanism)
 
        Returns the name of the entry point emitted.'''
 
@@ -126,6 +261,7 @@ def write_onevar_top_cpp(M, name, known, f, n_samples=128, max_samples=4096):
     print('const double DEDUP_TOL  = 1e-6;', file=f)
     print('', file=f)
 
+    write_watch_given_cpp(R, known, M, f)
     print(_BODY, file=f)
 
     return 'solve'
@@ -188,6 +324,7 @@ inline SearchConfig search_config(int n_samples = N_SAMPLES)
     cfg.accept_tol = ACCEPT_TOL;
     cfg.dedup_tol = DEDUP_TOL;
     cfg.refine_iters = 80;
+    cfg.revolute = polish_config().revolute;
     return cfg;
 }
 
@@ -210,15 +347,15 @@ inline std::vector<IKSolution> solve(const Eigen::Matrix4d &T,
                                      int n_samples = N_SAMPLES)
 {
     const std::vector<SearchRoot> roots =
-        onevar_solve(T, branches_at, errors, search_config(n_samples));
+        onevar_solve(T, branches_at, errors, search_config(n_samples), &polish_config());
     std::vector<IKSolution> out;
     for (const SearchRoot &r : roots) {
         IKSolution s;
-        s.q = r.q;
+        s.q = wrap_q(r.q, polish_config());      // revolute joints in [-pi, pi)
         s.branch = r.branch;
         s.source = "onevar";
-        s.fk_error = pose_error(fk(r.q), T, ONEVAR_W_ROT).metric;
-        s.cond_J = cond(r.q);
+        s.fk_error = pose_error(fk(s.q), T, ONEVAR_W_ROT).metric;
+        s.cond_J = cond(s.q);
         s.known_value = r.known_value;
         s.n_samples = r.n_samples;
         if (!r.settled) {
@@ -226,6 +363,29 @@ inline std::vector<IKSolution> solve(const Eigen::Matrix4d &T,
             std::snprintf(buf, sizeof buf, "n_samples reached MAX_SAMPLES (%d):  "
                           "completeness unproven", r.n_samples);
             s.warnings.push_back(buf);
+        }
+        //  A root polished beside a break of the closed form says which
+        //  break, and is marked degenerate:  it sits near a condition where
+        //  the formula, not necessarily the arm, fails.
+        if (r.polished >= 0) {
+            const int k = r.polished;
+            Watch w;
+            w.variable = watch_variables()[k];
+            w.form = watch_forms()[k];
+            w.condition = watch_conditions()[k];
+            const std::vector<std::vector<double> > wv = watch_given(T, r.known_value);
+            const std::vector<int> &ks = watch_slots()[r.branch];
+            for (size_t j = 0; j < ks.size(); ++j)
+                if (ks[j] == k && r.branch < (int) wv.size() && j < wv[r.branch].size())
+                    w.value = wv[r.branch][j];
+            s.watch.push_back(w);
+            s.degenerate = true;
+            if (s.cond_J > 1e8) {
+                char buf[128];
+                std::snprintf(buf, sizeof buf, "arm singular: cond_J %.0e, q is one of "
+                              "a continuum of joint-solution-vectors", s.cond_J);
+                s.warnings.push_back(buf);
+            }
         }
         out.push_back(s);
     }

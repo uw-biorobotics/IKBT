@@ -102,10 +102,11 @@ class WatchCatalog:
     '''Every watch value of one closed form:  rewrite() swaps the guards into
        a right-hand side and appends one entry per guard.'''
 
-    def __init__(self, pvals, length, prismatic):
+    def __init__(self, pvals, length, prismatic, known=None):
         self.pvals = pvals            # {name: float}
         self.length = length          # L
         self.prismatic = prismatic    # joint names that are prismatic
+        self.known = known            # the one-variable path's assumed joint, an input
         self.entries = []             # dicts: variable, form, condition, scale
 
     #  The largest |e| can be.  Rounding error in e is about eps times this.
@@ -120,6 +121,8 @@ class WatchCatalog:
                 return self.length
             if n in self.pvals:
                 return abs(self.pvals[n])
+            if n == self.known:
+                return self.length if n in self.prismatic else float(sp.pi)
             m = re.match(r'(.*)v\d+$', n)          # a version:  th_2v1, d_1v1
             if m:
                 return self.length if m.group(1) in self.prismatic else float(sp.pi)
@@ -643,7 +646,94 @@ def closest_**IDENT**(T, q_current=None, multistart=MULTISTART):
 '''
 
 
-def guarded_closed_form(Robot):
+#  The guards of watch_<R>_given(), the one-variable path's watch values
+#  (redundancy_design.md §4.6).  As GUARDS above, with one difference:  a
+#  denominator's watch value is SIGNED, D / scale, not |D| / scale, because
+#  the search LOCATES a pole by the sign change of its denominator, and an
+#  absolute value has none.
+GIVEN_GUARDS = '''
+
+def _g_den(D, w, k):
+    w[k] = D / WATCH_SCALE[k]                # signed:  the search bisects it
+    return D if D != 0 else float('nan')
+
+
+def _g_atan2(y, x, w, k):
+    w[k] = hypot(y, x) / WATCH_SCALE[k]
+    return atan2(y, x) if (y != 0 or x != 0) else float('nan')
+
+
+def _g_acos(a, w, k):
+    w[k] = 1.0 - a * a
+    return acos(a) if -1.0 <= a <= 1.0 else float('nan')
+
+
+def _g_asin(a, w, k):
+    w[k] = 1.0 - a * a
+    return asin(a) if -1.0 <= a <= 1.0 else float('nan')
+
+
+def _g_sqrt(u, w, k):
+    w[k] = u / WATCH_SCALE[k]
+    return sqrt(u) if u >= 0.0 else float('nan')
+'''
+
+
+def given_watch_section(Robot, known):
+    '''The text of watch_<R>_given(T, <known>), for IK_conditional<R>.py:
+       the conditional closed form's watch values, one list per branch in
+       the positions ikin_<R>_given() returns its rows.  Written from the
+       same guarded_closed_form() as checked mode's guards, with `known` an
+       input.  Raises if the closed form cannot be guarded.'''
+
+    G = guarded_closed_form(Robot, known=known)
+    ident = G['ident']
+    L = ['', '',
+         '#############################################################',
+         '#',
+         '#   WATCH VALUES of the closed form above (redundancy_design.md §4.6)',
+         '#',
+         '#   Where a formula of the closed form breaks -- a denominator',
+         f'#   vanishes, both arguments of an atan2 do, an arccosine reaches',
+         f'#   +-1 -- as a function of {known}.  The search in IK_onevar locates',
+         '#   each break on its grid (a sign change of a denominator, a small',
+         '#   minimum of the hypot of an atan2) and polishes a seed beside it on',
+         '#   the true arm, because a root next to a pole is a spike no grid',
+         '#   resolves.  The value of a denominator is SIGNED.',
+         '#',
+         '#############################################################',
+         '',
+         'from math import hypot',
+         '',
+         '#  Every watch value:  (variable, form, condition, scale).',
+         'WATCHES = [']
+    for e in G['cat'].entries:
+        L.append(f"    ({e['variable']!r}, {e['form']!r}, {e['condition']!r},")
+        L.append(f"     {e['scale']!r}),")
+    L += [']',
+          'WATCH_SCALE = [w[3] for w in WATCHES]',
+          '#  Which watch values each branch (row of ikin_given) depends on.',
+          f"SLOT_WATCHES = {G['slot_watches']!r}",
+          GIVEN_GUARDS,
+          '',
+          f'def watch_{ident}_given(T, {known}):',
+          f'    """Watch values at {known}:  B lists, list b holding the values',
+          '    of SLOT_WATCHES[b] in that order.  NaN for one not reached."""',
+          '    den_w, atan2_w, acos_w, asin_w, sqrt_w = _g_den, _g_atan2, _g_acos, _g_asin, _g_sqrt']
+    for a in (1, 2, 3):
+        for b in (1, 2, 3):
+            L.append(f'    r_{a}{b} = float(T[{a-1}, {b-1}])')
+    L += ['    Px = float(T[0, 3])', '    Py = float(T[1, 3])', '    Pz = float(T[2, 3])',
+          f'    {known} = float({known})',
+          '    _w = [float("nan")] * len(WATCHES)']
+    for var, eqs in G['body']:
+        L.append(f'    #  {var}')
+        L += [f'    {lhs} = {g}' for lhs, g in eqs]
+    L.append('    return [[_w[k] for k in ks] for ks in SLOT_WATCHES]')
+    return '\n'.join(L) + '\n'
+
+
+def guarded_closed_form(Robot, known=None):
     '''Everything both languages' checked modes are written from, computed
        once so the python and the C++ cannot disagree about it:  the arm's
        constants, the guarded copy of the closed form, the watch catalog,
@@ -657,6 +747,9 @@ def guarded_closed_form(Robot):
                          output_python.output_python_code
            slot_rows     B lists of version names, JOINT_NAMES order
            slot_watches  B sorted lists of watch indices
+       known:  the one-variable path's assumed joint (IK_conditional<R>.py).
+       It is an input, not a solved variable:  its slot in every row holds
+       its own name.
        Raises ValueError if a joint was not solved.'''
 
     M = Robot.Mech
@@ -667,10 +760,10 @@ def guarded_closed_form(Robot):
     pvals = {str(k): float(v) for k, v in nik.pvals_numeric(M).items()}
     length = nik.L_reach(M)
     prismatic = {j for j, r in zip(jnames, revolute) if not r}
-    cat = WatchCatalog(pvals, length, prismatic)
+    cat = WatchCatalog(pvals, length, prismatic, known)
 
     order = [nd.unknown.name for nd in Robot.solution_nodes]
-    missing = [j for j in jnames if j not in order]
+    missing = [j for j in jnames if j not in order and j != known]
     if missing:
         raise ValueError(f'joints {missing} were not solved')
 
@@ -695,7 +788,7 @@ def guarded_closed_form(Robot):
             eqs.append((lhs, g))
         body.append((str(node.symbol), eqs))
 
-    slot_rows = [[row[order.index(j)] for j in jnames]
+    slot_rows = [[j if j == known else row[order.index(j)] for j in jnames]
                  for row in Robot.solListMatrix]
     #  From the WHOLE row, sum-of-angle versions (Puma's th_23) included:
     #  a joint computed from one inherits its watch values.

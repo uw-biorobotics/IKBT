@@ -57,9 +57,24 @@ import ikbtbasics.kin_cl as kc
 import ikbtbasics.numeric_ik as nik
 from ikbtfunctions.output_python import py_identifier
 from ikbtfunctions.solution_keys import docstring_lines
+from ikbtfunctions.output_hybrid_python import DLS_CORE
 from ikbtfunctions.output_numeric_common import (DIR_NAME, MODULE_HEADER,
                                                  POSE_ERROR_CORE,
                                                  write_fk_module)
+
+
+#  The fourth mechanism's constants (locate, seed, polish), written into the
+#  generated search in both languages from here.  Their meaning:  the
+#  comment above SEARCH_CORE's section, and IKdocs/DEV_NOTES.md.
+LOCATE_ITER = 60        # bisections of a denominator's sign change
+WATCH_NEAR = 0.25       # an atan2 hypot below this on the grid is refined ...
+WATCH_ZERO = 1e-2       # ... and is a break if it gets below this
+SEED_DEPTH = 40         # samples down the halving ladder, each side of a break
+SEED_STRIDE = 6         # every SEED_STRIDE-th of them seeds a polish
+POLISH_REL = 1e-12      # the polish's tolerance, times L_reach
+POLISH_ACCEPT_REL = 1e-9  # a polished root is kept only below this, times L_reach
+POLISH_ITER = 30        # its budget ...
+POLISH_FINISH = 50      # ... and the finish from the wrapped joints
 
 
 def search_domain(M, known, ndof=None):
@@ -337,15 +352,17 @@ def _wrap(t):
 
 
 def _dedup(found):
-    """One entry per posture, keeping the most accurate of each.
+    """One entry per posture, keeping the most accurate of each.  Revolute
+       joints are compared modulo 2*pi:  the closed form can return an angle
+       outside [-pi, pi), and a polished root is wrapped into it.
 
        Two branches can converge on the same posture -- IKBT enumerates
        version combinations without discarding duplicates, and a bracket found
        from either side lands in the same place.  Same joints, same solution."""
     unique = []
     for s in sorted(found, key=lambda s: s['error']):
-        if not any(np.max(np.abs(np.array(s['q']) - np.array(u['q']))) < DEDUP_TOL
-                   for u in unique):
+        if not any(np.max(np.abs(_wrap_q(np.array(s['q']) - np.array(u['q']))))
+                   < DEDUP_TOL for u in unique):
             unique.append(s)
     return unique
 
@@ -407,7 +424,7 @@ def _hunt_near_**IDENT**(T, found, h, cache, tol, refine_iters,
                 curve.append(e[b] if b < len(e) else np.inf)
             for r in _roots_in_**IDENT**(T, vals, curve, b, cache, tol,
                                          refine_iters):
-                if not any(np.max(np.abs(np.array(r['q']) - np.array(u['q'])))
+                if not any(np.max(np.abs(_wrap_q(np.array(r['q']) - np.array(u['q']))))
                            < DEDUP_TOL for u in known + fresh):
                     fresh.append(r)
         if not fresh:
@@ -483,16 +500,215 @@ def _hunt_edges_**IDENT**(T, values, curve, b, cache, tol, refine_iters,
     return out
 
 
+#############################################################
+#
+#   The fourth mechanism:  locate, seed, polish
+#   (IKdocs/redundancy_design.md section 4.6)
+#
+#   A ROOT BESIDE A POLE OF THE CLOSED FORM IS A SPIKE NO GRID RESOLVES.
+#   With th_6 assumed, C-Arm's d_1 has 1/cos(th_2) in it:  a pole in th_6,
+#   finite at every sample, so the domain-edge probe never fires, and the
+#   root beside it sits in a basin whose width shrinks with the distance
+#   to the pole.  The arm is not singular there (cond(J) 18).
+#
+#   So the search does not look for that root on the error curve.  It looks
+#   for the POLE, on curves that are smooth:  the closed form's own watch
+#   values (watch_<R>_given in IK_conditional) -- a denominator's sign
+#   change, bisected, or an atan2's hypot dipping to zero, golden-sectioned.
+#   Then the branch, evaluated on a halving ladder either side of the break,
+#   gives a SEED -- its lowest-error sample, no acceptance test -- and damped
+#   least squares on the TRUE arm polishes it.  Accepted only at the same
+#   tolerance as every other root.  The polished q carries its own value of
+#   the assumed variable.
+#
+#############################################################
+
+
+def _watches_**IDENT**(T, value, cache):
+    """watch_<R>_given() at one value, cached;  None where it has none."""
+    key = float(value)
+    if key not in cache:
+        fn = getattr(cond_ik, 'watch_**IDENT**_given', None)
+        try:
+            with np.errstate(all='ignore'):
+                cache[key] = fn(T, key) if fn else None
+        except Exception:
+            cache[key] = None
+    return cache[key]
+
+
+def _watch_breaks_**IDENT**(T, values, b, wcache):
+    """[(k, t*)]:  every break of branch b's watch values this grid brackets.
+
+       A denominator:  a sign change between neighbouring samples, bisected.
+       An atan2:  a local minimum of its hypot below WATCH_NEAR, refined by
+       golden section and kept if it reaches WATCH_ZERO.  (A branch's
+       arccosines and square roots end its domain, which the edge probe
+       already handles.)"""
+    slots = getattr(cond_ik, 'SLOT_WATCHES', None)
+    table = getattr(cond_ik, 'WATCHES', None)
+    if not slots or table is None or b >= len(slots):
+        return []
+
+    def w_at(t, j):
+        w = _watches_**IDENT**(T, _wrap(t), wcache)
+        if w is None or b >= len(w) or j >= len(w[b]):
+            return float('nan')
+        return float(w[b][j])
+
+    out = []
+    for j, k in enumerate(slots[b]):
+        form = table[k][1]
+        col = [w_at(t, j) for t in values]
+        if form == 'denominator':
+            for i in range(len(col) - 1):
+                a, c = col[i], col[i + 1]
+                if not (np.isfinite(a) and np.isfinite(c)) or a * c > 0:
+                    continue
+                lo, hi, f_lo = values[i], values[i + 1], a
+                for _ in range(LOCATE_ITER):
+                    mid = 0.5 * (lo + hi)
+                    f_mid = w_at(mid, j)
+                    if not np.isfinite(f_mid) or f_mid == 0.0:
+                        lo = hi = mid
+                        break
+                    if (f_mid < 0) == (f_lo < 0):
+                        lo, f_lo = mid, f_mid
+                    else:
+                        hi = mid
+                out.append((k, 0.5 * (lo + hi)))
+        elif form == 'atan2':
+            def f(t, j=j):
+                v = w_at(t, j)
+                return v if np.isfinite(v) else np.inf
+            for i in _local_minima(col):
+                if not col[i] < WATCH_NEAR:
+                    continue
+                t_star, v = _golden(f, values[i - 1], values[i + 1])
+                if v < WATCH_ZERO:
+                    out.append((k, t_star))
+    return out
+
+
+def _wrap_q(q):
+    """Revolute joints into [-pi, pi);  prismatic ones as they are."""
+    q = np.asarray(q, dtype=float)
+    return np.where(REVOLUTE, (q + np.pi) % (2 * np.pi) - np.pi, q)
+
+
+def _polish_breaks_**IDENT**(T, values, b, cache, wcache, tol, step):
+    """Every root beside a break of branch b, polished on the true arm.
+
+       THE SEEDS ARE LADDER SAMPLES AT A FIXED STRIDE, NOT DIPS OF THE ERROR.
+       A root delta from a pole sits in a basin about delta**2 wide in the
+       assumed variable, so the error along the ladder rises monotonically
+       toward the pole and shows no dip at all.  But every joint other than
+       the one with the pole is already right there, and measured on C-Arm,
+       damped least squares on the true arm reaches the root from every
+       ladder sample between about 2**-6 and 2**-25 of a grid step.  So every
+       SEED_STRIDE-th sample is polished, and the local minima of the error
+       along the ladder as well (two roots on one side of a pole).
+
+       A break is the same pole at every resolution of the doubling ladder,
+       so the breaks are LOCATED once, on the first (coarsest) grid -- a sign
+       change and a V-shaped dip of a smooth watch value both show there --
+       and their polished roots are cached:  each runs once per target."""
+    out = []
+    pcache = cache.setdefault('polish', {})
+    bcache = cache.setdefault('breaks', {})
+    if b not in bcache:
+        breaks = []
+        for k, t_star in _watch_breaks_**IDENT**(T, values, b, wcache):
+            #  one pole often shows in several watch values (C-Arm:  th_3's
+            #  and d_1's denominators are both cos(th_2))
+            if not any(abs(t_star - t) < 1e-9 for _, t in breaks):
+                breaks.append((k, t_star))
+        bcache[b] = breaks
+    for k, t_star in bcache[b]:
+        key = (int(b), round(float(t_star), 9))
+        if key not in pcache:
+            pcache[key] = _polish_near_**IDENT**(T, b, k, t_star, cache, tol, step)
+        out += pcache[key]
+    return out
+
+
+def _polish_near_**IDENT**(T, b, k, t_star, cache, tol, step):
+    found = []
+    for side in (-1.0, 1.0):
+        ts = [_wrap(t_star + side * step * 0.5 ** m) for m in range(SEED_DEPTH)]
+        es = []
+        for t in ts:
+            e = _cached_errors_**IDENT**(T, t, cache)
+            es.append(e[b] if b < len(e) else np.inf)
+        picks = set(range(0, len(ts), SEED_STRIDE))
+        for i, e in enumerate(es):
+            left = es[i - 1] if i > 0 else np.inf
+            right = es[i + 1] if i + 1 < len(es) else np.inf
+            if np.isfinite(e) and e < left and e <= right:
+                picks.add(i)
+        for i in sorted(picks):
+            if not np.isfinite(es[i]):
+                continue
+            qs = branches_at_**IDENT**(T, ts[i])
+            if b >= len(qs):
+                continue
+            for r in _polish_one_**IDENT**(T, qs[b], b, k, tol):
+                if not any(np.max(np.abs(_wrap_q(np.array(r['q']) - np.array(u['q']))))
+                           < DEDUP_TOL for u in found):
+                    found.append(r)
+    return found
+
+
+def _polish_one_**IDENT**(T, seed, b, k, tol):
+    """One seed polished on the true arm:  [root dict], or [] if it does not
+       reach tol."""
+    T = np.asarray(T, dtype=float)
+    r = solve_numeric(true_fk.fk_**IDENT**, true_fk.jacobian_**IDENT**, seed, T,
+                      w_rot=W_ROT, tol=POLISH_TOL, max_iter=POLISH_ITER)
+    #  FINISH FROM THE WRAPPED JOINTS.  A seed beside a pole starts with that
+    #  joint far off (1/delta), and the first damped steps can throw the
+    #  revolute joints out to tens of thousands of radians (C-Arm:  6e4),
+    #  where sin and cos are good to only ~1e-11:  the polish stalls there,
+    #  accepted but short of POLISH_TOL, a few 1e-6 from the same vector
+    #  polished from another seed, which the dedup then cannot merge.
+    #  Wrapped, it finishes in a step or two.
+    if tol >= r['metric'] > POLISH_TOL:
+        r = solve_numeric(true_fk.fk_**IDENT**, true_fk.jacobian_**IDENT**,
+                          _wrap_q(r['q']), T, w_rot=W_ROT, tol=POLISH_TOL,
+                          max_iter=POLISH_FINISH)
+    q = _wrap_q(r['q'])
+    try:
+        e = pose_error(np.asarray(true_fk.fk_**IDENT**(q), dtype=float), T)[1]
+    except Exception:
+        return []
+    #  A POLISHED ROOT MUST CONVERGE, to POLISH_ACCEPT, not merely pass tol.
+    #  A genuine root beside a pole polishes to ~1e-15.  One that stops short
+    #  is at or near an arm singularity, where damped least squares slides
+    #  toward the singular set and stops at points that are NOT solutions,
+    #  each passing tol (ArmRobo at th_3 ~ 0:  cond(J) 1e7-1e8, fk_error
+    #  4e-8, dozens of them per target).
+    if not e <= min(tol, POLISH_ACCEPT):
+        return []
+    return [{'q': [float(v) for v in q], 'known_value': _wrap(float(q[KNOWN_INDEX])),
+             'branch': int(b), 'error': float(e), 'polished': k}]
+
+
 def _solve_at_**IDENT**(T, n_samples, cache, tol, refine_iters):
     """Every root found at ONE global resolution.  -> what solve() returns.
 
-       Three passes, because roots hide in three ways.  The GRID finds the
+       Four passes, because roots hide in four ways.  The GRID finds the
        ordinary ones.  The DOMAIN EDGES are probed geometrically, because a
-       spike too narrow for the grid is pressed against one of them.  And then
-       the neighbourhood of everything found so far is re-scanned, because a
-       root the grid stepped over is within one step of a root it did not."""
+       spike too narrow for the grid is pressed against one of them.  The
+       BREAKS of the closed form (its watch values) are located and a seed
+       beside each is polished on the true arm, because a spike beside a
+       pole is narrower still and pressed against nothing the curve shows.
+       And then the neighbourhood of everything found so far is re-scanned,
+       because a root the grid stepped over is within one step of a root it
+       did not."""
 
     values, curves = _scan_**IDENT**(T, n_samples, cache)
+    step = (SEARCH_HI - SEARCH_LO) / float(int(n_samples))
+    wcache = cache.setdefault('watch', {})
 
     found = []
     for b, curve in enumerate(curves):
@@ -500,8 +716,9 @@ def _solve_at_**IDENT**(T, n_samples, cache, tol, refine_iters):
                                 refine_iters)
         found += _hunt_edges_**IDENT**(T, values, curve, b, cache, tol,
                                   refine_iters)
+        found += _polish_breaks_**IDENT**(T, values, b, cache, wcache, tol,
+                                     step)
 
-    step = (SEARCH_HI - SEARCH_LO) / float(int(n_samples))
     return _hunt_near_**IDENT**(T, _dedup(found), step, cache, tol, refine_iters)
 
 
@@ -510,7 +727,7 @@ def _same_postures(a, b):
     if len(a) != len(b):
         return False
     for s in a:
-        if not any(np.max(np.abs(np.array(s['q']) - np.array(u['q'])))
+        if not any(np.max(np.abs(_wrap_q(np.array(s['q']) - np.array(u['q']))))
                    < DEDUP_TOL for u in b):
             return False
     return True
@@ -519,8 +736,9 @@ def _same_postures(a, b):
 def _as_solution_**IDENT**(s, T, n, settled):
     """One accepted root as the dict every IK entry point returns
        (ikbtfunctions/solution_keys.py).  fk_error is RE-MEASURED from the q
-       returned, as on the other paths, not the minimum the search accepted."""
-    q = np.asarray(s['q'], dtype=float)
+       returned, as on the other paths, not the minimum the search accepted.
+       Revolute joints are returned in [-pi, pi)."""
+    q = _wrap_q(s['q'])
     T = np.asarray(T, dtype=float)
     try:
         fk_error = float(pose_error(np.asarray(true_fk.fk_**IDENT**(q),
@@ -536,10 +754,28 @@ def _as_solution_**IDENT**(s, T, n, settled):
     if not settled:
         warnings.append('n_samples reached MAX_SAMPLES (%d):  completeness '
                         'unproven' % n)
+    #  A root found by polishing beside a break of the closed form says
+    #  which break, in `watch`, and is marked `degenerate`:  it sits near a
+    #  condition where the formula, not necessarily the arm, fails.
+    watch = []
+    if 'polished' in s:
+        k = s['polished']
+        w = cond_ik.WATCHES[k]
+        watch = [{'variable': w[0], 'form': w[1], 'condition': w[2],
+                  'value': float('nan')}]
+        try:
+            row = cond_ik.watch_**IDENT**_given(T, float(s['known_value']))
+            j = cond_ik.SLOT_WATCHES[int(s['branch'])].index(k)
+            watch[0]['value'] = float(row[int(s['branch'])][j])
+        except Exception:
+            pass
+        if cond_J > SINGULAR_COND:
+            warnings.append('arm singular: cond_J %.0e, q is one of a continuum '
+                            'of joint-solution-vectors' % cond_J)
     return {'q': q, 'branch': int(s['branch']), 'exists': True,
             'undefined': [], 'source': 'onevar', 'alternates': [],
-            'fk_error': fk_error, 'cond_J': cond_J, 'degenerate': False,
-            'watch': [], 'warnings': warnings,
+            'fk_error': fk_error, 'cond_J': cond_J, 'degenerate': bool(watch),
+            'watch': watch, 'warnings': warnings,
             'known_value': float(s['known_value']), 'n_samples': int(n)}
 
 
@@ -787,8 +1023,26 @@ def _sibling(filename, modname):
         print('#  Two solutions closer than this in every joint are one solution.',
               file=f)
         print('DEDUP_TOL      = 1e-6', file=f)
+        print('', file=f)
+        print('#  The fourth mechanism (locate, seed, polish):  how finely a break', file=f)
+        print('#  is bisected;  an atan2 hypot below WATCH_NEAR on the grid is', file=f)
+        print('#  refined, and a break if it reaches WATCH_ZERO;  how far down the', file=f)
+        print('#  halving ladder a seed is sought;  and the polish on the true arm.', file=f)
+        print('LOCATE_ITER    = %d' % LOCATE_ITER, file=f)
+        print('WATCH_NEAR     = %r' % WATCH_NEAR, file=f)
+        print('WATCH_ZERO     = %r' % WATCH_ZERO, file=f)
+        print('SEED_DEPTH     = %d' % SEED_DEPTH, file=f)
+        print('SEED_STRIDE    = %d' % SEED_STRIDE, file=f)
+        print('POLISH_TOL     = %r' % (POLISH_REL * float(w_rot)), file=f)
+        print('POLISH_ACCEPT  = %r' % (POLISH_ACCEPT_REL * float(w_rot)), file=f)
+        print('POLISH_ITER    = %d' % POLISH_ITER, file=f)
+        print('POLISH_FINISH  = %d' % POLISH_FINISH, file=f)
+        print('SINGULAR_COND  = 1e8', file=f)
+        print('KNOWN_INDEX    = %d' % jnames.index(known), file=f)
+        print('REVOLUTE       = np.array(%r)' % [bool(M.vv[i] == 1) for i in range(ndof)], file=f)
 
         print(POSE_ERROR_CORE, file=f)
+        print(DLS_CORE, file=f)
         print(SEARCH_CORE.replace('**IDENT**', ident)
                          .replace('**KEYS**', '\n'.join(
                              docstring_lines(path='onevar'))), file=f)
@@ -834,6 +1088,7 @@ class TestSolver029(unittest.TestCase):
         self.test_ovgF_two_roots_inside_one_sample_gap()
         self.test_ovgG_a_root_at_the_end_of_a_finite_range()
         self.test_ovgH_a_spike_against_the_edge_of_a_domain()
+        self.test_ovgI_a_root_beside_a_pole()
 
     #  -------------------------------------------------  test set-up
 
@@ -1179,6 +1434,108 @@ def ikin_**IDENT**_given(T, d_1):
         self.assertAlmostEqual(found[0][0], 0.4995, places=9, msg=fs)
         self.assertLess(found[0][1], 1e-9,
                         fs + ' (accepted an error of %.2e)' % found[0][1])
+
+
+    #  A ROOT BESIDE A POLE (the fourth mechanism, redundancy_design.md §4.6).
+    #  The closed form gives th_2 = (t - t0)/cos(t)**2, with the root t0 just
+    #  1e-3 below the pole at t = pi/2.  Its error rises as about 1/distance
+    #  all the way toward the pole and drops to zero only in a notch ~1e-6
+    #  wide:  no grid sample is a local minimum, so no resolution brackets it,
+    #  and the domain-edge probe never fires (cos(t)**2 is finite at every
+    #  sample).  C-Arm with th_6 assumed, in miniature.  The true arm puts
+    #  th_2 in x and KAPPA*(th_1 - t0) in y, so its only root is (t0, 0) and
+    #  a polish cannot accept anything else.  watch_given() reports the
+    #  signed denominator cos(t).
+    T0_POLE = math.pi / 2 - 1e-3
+    FK_TOY_ROOT = """
+import numpy as np
+
+
+JOINT_NAMES = ['th_1', 'th_2']
+NDOF = 2
+KAPPA = 0.01
+T0 = **T0**
+
+
+def fk_**IDENT**(q):
+    th_1, th_2 = [float(v) for v in q]
+    return np.array([[1.0, 0.0, 0.0, th_2],
+                     [0.0, 1.0, 0.0, KAPPA * (th_1 - T0)],
+                     [0.0, 0.0, 1.0, 0.0],
+                     [0.0, 0.0, 0.0, 1.0]], dtype=float)
+
+
+def jacobian_**IDENT**(q):
+    '''In frame 6, which is the base frame here (no rotation).'''
+    J = np.zeros((6, 2))
+    J[0, 1] = 1.0
+    J[1, 0] = KAPPA
+    return J
+"""
+    IK_TOY_POLE = """
+import numpy as np
+
+
+KNOWN_VARIABLE = 'th_1'
+T0 = **T0**
+
+
+def ikin_**IDENT**_given(T, th_1):
+    t = float(th_1)
+    return [[t, (t - T0) / np.cos(t) ** 2]]
+"""
+    WATCH_TOY_POLE = """
+
+WATCHES = [('th_2', 'denominator', 'cos(th_1) = 0', 1.0)]
+SLOT_WATCHES = [[0]]
+
+
+def watch_**IDENT**_given(T, th_1):
+    return [[np.cos(float(th_1))]]
+"""
+
+    def test_ovgI_a_root_beside_a_pole(self):
+        '''A root 1e-3 from a pole of the closed form:  the search without
+           watch values misses it at every resolution;  with them it locates
+           the pole, seeds beside it and polishes the root on the true arm,
+           labelled with the break it came from.'''
+        fs = ' onevar root beside a pole FAIL'
+        t0 = repr(self.T0_POLE)
+        fk = self.FK_TOY_ROOT.replace('**T0**', t0)
+        for watched in (False, True):
+            ik = self.IK_TOY_POLE.replace('**T0**', t0)
+            if watched:
+                ik += self.WATCH_TOY_POLE
+            d = tempfile.mkdtemp(prefix='ikbt_onevar_')
+            try:
+                ident = py_identifier('ToyOneVar')
+                for tmpl, fn in ((fk, 'FK_numericToyOneVar.py'),
+                                 (ik, 'IK_conditionalToyOneVar.py')):
+                    with open(os.path.join(d, fn), 'w') as f:
+                        f.write(tmpl.replace('**IDENT**', ident))
+                path = write_onevar_top(self.two_link(), 'ToyOneVar', 'th_1',
+                                        dirname=d)
+                spec = importlib.util.spec_from_file_location('toy_pole', path)
+                mod = importlib.util.module_from_spec(spec)
+                spec.loader.exec_module(mod)
+                S = mod.solve_ToyOneVar(np.eye(4))
+                hit = [s for s in S if abs(s['known_value'] - self.T0_POLE) < 1e-9]
+                if not watched:
+                    self.assertEqual(hit, [], fs + ' (test set-up: the search without'
+                                     ' watch values should miss the root)')
+                    continue
+                self.assertEqual(len(hit), 1, fs + ' (not found: %s)'
+                                 % [(s['known_value'], s['fk_error']) for s in S])
+                s = hit[0]
+                self.assertLess(s['fk_error'], 1e-12, fs + ' (not polished)')
+                self.assertLess(abs(s['q'][1]), 1e-12, fs + ' (th_2 not 0)')
+                self.assertTrue(s['degenerate'], fs + ' (not labelled)')
+                self.assertEqual(s['watch'][0]['form'], 'denominator', fs)
+                self.assertEqual(s['warnings'], [], fs + ' %s' % s['warnings'])
+                self.assertEqual(len(S), 1, fs + ' (spurious roots: %s)'
+                                 % [s['known_value'] for s in S])
+            finally:
+                shutil.rmtree(d, ignore_errors=True)
 
 
 def run_test():

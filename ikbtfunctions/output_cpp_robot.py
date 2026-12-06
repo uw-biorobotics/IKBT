@@ -212,7 +212,7 @@ def write_onevar_cpp(R, solution_groups, known, dirname=None, n_samples=128,
 
     def search(f):
         oco.write_onevar_top_cpp(R.Mech, name, known, f, n_samples=n_samples,
-                                 max_samples=max_samples)
+                                 max_samples=max_samples, R=R)
 
     return _assemble(name, dirname,
                      'ONE-VARIABLE inverse kinematics for %s (%s assumed known)'

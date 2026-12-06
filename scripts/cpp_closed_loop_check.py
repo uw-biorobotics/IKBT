@@ -749,7 +749,7 @@ def _match_sets(a, b, tol=1e-6):
     return matched, only_a, only_b
 
 
-def check_onevar(name, n_poses=4, seed=17, verbose=False):
+def check_onevar(name, n_poses=4, seed=17, verbose=False, n_breaks=2):
     """Same poses, same root set?  Returns (matched, missing, extra, worst, note)."""
 
     import importlib.util
@@ -776,12 +776,31 @@ def check_onevar(name, n_poses=4, seed=17, verbose=False):
         py_fk = mod.true_fk.__dict__['fk_' + ident]
         ndof = mod.NDOF
 
+        #  Random poses, and n_breaks poses at each of 1e-3 and 1e-6 from a
+        #  break of the conditional closed form, where the search's fourth
+        #  mechanism (locate, seed, polish) is what finds the root;  there the
+        #  generating joint-pose must be among the C++ roots too.  A break
+        #  pose where the ARM is singular is left out:  both languages return
+        #  points of a near-continuum there, which no set comparison can
+        #  match (numerical_closed_loop_sol_check --breaks holds those to
+        #  "a valid vector exists").
+        from scripts.numerical_closed_loop_sol_check import (
+            near_break_targets, BREAK_SINGULAR, probe_recovered, revolute_joints)
         rng = random.Random(seed)
-        matched = missing = extra = 0
-        worst = 0.0
+        poses = []
         for _ in range(n_poses):
             q = [rng.uniform(-1.0, 1.0) for _ in range(ndof)]
-            T = np.asarray(py_fk(q), dtype=float)
+            poses.append((np.asarray(py_fk(q), dtype=float), None))
+        brng = np.random.default_rng(seed)
+        cond = getattr(mod.true_fk, 'cond_' + ident, None)
+        for eps in (1e-3, 1e-6):
+            poses += [(T, q) for T, q in near_break_targets(mod, n_breaks, eps, brng)
+                      if cond is None or cond(q) < BREAK_SINGULAR]
+        rev = revolute_joints(name)
+
+        matched = missing = extra = lost = 0
+        worst = 0.0
+        for T, q_break in poses:
             crows, _ = _feed(bpath, T)
             cqs = [r[3:] for r in crows]
             with contextlib.redirect_stdout(io.StringIO()):
@@ -790,14 +809,19 @@ def check_onevar(name, n_poses=4, seed=17, verbose=False):
             matched += m
             missing += len(only_p)          # python found it, C++ did not
             extra += len(only_c)
+            if q_break is not None:
+                lost += not probe_recovered(cqs, list(q_break), rev)
             #  soundness of what C++ returned, independent of python
             for qq in cqs:
                 worst = max(worst, float(np.max(np.abs(
                     np.asarray(py_fk(qq), dtype=float) - T))))
             if verbose:
-                print('      pose: C++ %d, python %d, matched %d'
-                      % (len(cqs), len(pqs), m))
-        return matched, missing, extra, worst, ''
+                print('      pose%s: C++ %d, python %d, matched %d'
+                      % (' (beside a break)' if q_break is not None else '',
+                         len(cqs), len(pqs), m))
+        note = ('%d generating joint-pose(s) beside a break missing from the C++'
+                % lost) if lost else ''
+        return matched, missing, extra, worst, note
     except Exception as e:
         return 0, 0, 0, None, '%s: %s' % (type(e).__name__, str(e)[:70])
     finally:
