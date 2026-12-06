@@ -79,7 +79,7 @@ struct SearchRoot {
     Eigen::VectorXd q;      // NDOF floats, JOINT_NAMES order, ready for FK
     double known_value;     // the value of the assumed variable it sits at
     int branch;             // which branch of the closed form it came from
-    double error;           // ||dp|| + w_rot*theta -- what accept_tol measures
+    double error;           // the pose_error metric -- what accept_tol measures
     int n_samples;          // the resolution the answer settled at
     bool settled;           // false:  n_samples reached max_samples first
 };

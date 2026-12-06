@@ -220,8 +220,8 @@ def cond_**IDENT**(q):
 
 #  Copied verbatim into every generated numerical module, so that both
 #  methods measure "closer" the same way.  The residual [dp ; w_rot*theta*axis]
-#  and the single number ||dp|| + w_rot*theta describe the rotation the same
-#  way and use the same weight, so a hybrid refinement and a one-variable
+#  and the single number built from it, its 2-norm, describe the rotation the
+#  same way and use the same weight, so a hybrid refinement and a one-variable
 #  search cannot disagree about which of two joint vectors is nearer the
 #  goal.
 
@@ -266,11 +266,13 @@ def rotation_angle_axis(Rerr):
 
 
 def pose_error(T, T_d, w_rot=W_ROT):
-    """(6-vector residual, scalar metric) between pose T and target T_d."""
+    """(6-vector residual, scalar metric) between pose T and target T_d.
+       The metric is the residual's 2-norm, sqrt(||dp||^2 + (w_rot*theta)^2),
+       the quantity damped least squares minimises."""
     T = np.asarray(T, dtype=float)
     T_d = np.asarray(T_d, dtype=float)
     dp = T_d[:3, 3] - T[:3, 3]
     theta, axis = rotation_angle_axis(T_d[:3, :3] @ T[:3, :3].T)
-    return (np.concatenate([dp, w_rot * theta * axis]),
-            float(np.linalg.norm(dp) + w_rot * theta))
+    e = np.concatenate([dp, w_rot * theta * axis])
+    return e, float(np.linalg.norm(e))
 '''

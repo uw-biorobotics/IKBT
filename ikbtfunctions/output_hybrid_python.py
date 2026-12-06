@@ -92,11 +92,12 @@ DLS_CORE = '''
 #
 #   Phase II numerics:  damped least squares (Levenberg-Marquardt)
 #
-#   dq = J'(JJ' + lam^2 I)^-1 e,  with the residual  [dp ; w_rot*theta*axis]
-#   and the scalar metric  ||dp|| + w_rot*theta  sharing ONE rotation
-#   parameterisation and ONE weight -- so the step and the stopping test agree
-#   about what "closer" means.  The Jacobian's rotation rows are scaled by
-#   w_rot to match.
+#   dq = J'(JJ' + lam^2 I)^-1 e,  with the residual  e = [dp ; w_rot*theta*axis]
+#   and the scalar metric ||e||, its 2-norm -- so the step and the stopping
+#   test minimise the same thing.  The Jacobian's rotation rows are scaled by
+#   w_rot to match.  At a target the arm cannot reach it stops as
+#   'stationary' where the gradient J'e vanishes, and the metric is then the
+#   remaining distance.
 #
 #   This is a copy of ikbtbasics/numeric_ik.py, which is where it is tested.
 #
@@ -108,6 +109,10 @@ def jacobian_base(T, J66):
     R = np.asarray(T)[:3, :3]
     Z = np.zeros((3, 3))
     return np.vstack([np.hstack([R, Z]), np.hstack([Z, R])]) @ np.asarray(J66)
+
+
+STATIONARY_REL = 1e-8     # ||J'e|| / (||J|| ||e||) below this:  a local minimum
+STATIONARY_FLOOR = 1e-6   # ... or below this once no step improves (float floor)
 
 
 def solve_numeric(fk, jac, q0, T_d, w_rot=W_ROT, tol=1e-9, max_iter=100,
@@ -140,20 +145,25 @@ def solve_numeric(fk, jac, q0, T_d, w_rot=W_ROT, tol=1e-9, max_iter=100,
             reason = 'converged'
             break
         T = fk(q)
+        J = W @ jacobian_base(T, jac(q))
+        grel = (np.linalg.norm(J.T @ e) / (np.linalg.norm(J) * m)
+                if np.isfinite(m) else np.inf)
+        if grel <= STATIONARY_REL:
+            reason = 'stationary'
+            break
         try:
-            J = W @ jacobian_base(T, jac(q))
             A = J @ J.T + (lam ** 2) * I6
             dq = J.T @ np.linalg.solve(A, e)
         except np.linalg.LinAlgError:
             lam = min(lam * 10.0, lam_max)
             if lam >= lam_max:
-                reason = 'lam_max'
+                reason = 'stationary' if grel <= STATIONARY_FLOOR else 'lam_max'
                 break
             continue
         if not np.all(np.isfinite(dq)):
             lam = min(lam * 10.0, lam_max)
             if lam >= lam_max:
-                reason = 'lam_max'
+                reason = 'stationary' if grel <= STATIONARY_FLOOR else 'lam_max'
                 break
             continue
         q_try = q + dq
@@ -164,7 +174,7 @@ def solve_numeric(fk, jac, q0, T_d, w_rot=W_ROT, tol=1e-9, max_iter=100,
         else:
             lam = min(lam * 3.0, lam_max)
             if lam >= lam_max:
-                reason = 'lam_max'
+                reason = 'stationary' if grel <= STATIONARY_FLOOR else 'lam_max'
                 break
         history.append(m)
 
@@ -271,7 +281,7 @@ def _sibling(filename, modname):
         print('W_ROT           = %r' % float(w_rot), file=f)
         print('', file=f)
         print('#  Phase II has converged when the TRUE arm reaches the goal pose', file=f)
-        print('#  this closely, in ||dp|| + W_ROT*theta:  the default tol of', file=f)
+        print('#  this closely, in the pose_error metric:  the default tol of', file=f)
         print('#  refine_seed() and refine_all().', file=f)
         print('REFINE_TOL      = 1e-9', file=f)
 

@@ -234,14 +234,18 @@ def rotation_angle_axis(Rerr):
 def pose_error(T, T_d, w_rot):
     '''(residual, metric) between the current pose T and the target T_d.
 
-       residual is the 6-vector  [dp ; w_rot * theta * axis]  used by the LM
-       step.  metric is the scalar  ||dp|| + w_rot * theta,  which convergence
-       is thresholded on.
+       residual is the 6-vector  e = [dp ; w_rot * theta * axis]  used by the
+       LM step.  metric is its 2-norm,  sqrt(||dp||^2 + (w_rot*theta)^2),
+       which convergence is thresholded on.
 
-       Both use the same rotation parameterisation and the same weight, so the
-       step and the stopping test agree about what "closer" means.  The metric
-       is linear in the error, not quadratic, so one threshold means the same
-       thing near and far from convergence.'''
+       THE METRIC IS THE NORM OF THE RESIDUAL, so the step (which minimises
+       ||e||^2) and the acceptance and stopping tests minimise the same
+       thing.  With an exact target the distinction does not matter;  at a
+       target the arm cannot reach (m < 6, or out of reach) the minimum of
+       ||dp|| + w_rot*theta and the minimum of ||e|| are at different
+       joint-poses, and only one of them is where the step stops.  A norm,
+       not its square, so it is in length units and one threshold means the
+       same thing near and far from convergence.'''
 
     T = np.asarray(T, dtype=float)
     T_d = np.asarray(T_d, dtype=float)
@@ -250,8 +254,7 @@ def pose_error(T, T_d, w_rot):
     theta, axis = rotation_angle_axis(T_d[:3, :3] @ T[:3, :3].T)
 
     residual = np.concatenate([dp, w_rot * theta * axis])
-    metric = float(np.linalg.norm(dp) + w_rot * theta)
-    return residual, metric
+    return residual, float(np.linalg.norm(residual))
 
 
 def L_reach(M):
@@ -267,6 +270,27 @@ def L_reach(M):
 #    The solver
 #
 
+#  THE `stationary` STOP.  At a target the arm cannot reach, the answer is
+#  the joint-pose where no direction reduces ||e||:  the gradient J'e is zero
+#  there.  J'e is EXACTLY the gradient of ||e||^2 / 2 with the geometric
+#  Jacobian, rotation rows included (the rotation vector phi satisfies
+#  phi' dphi = phi' omega), so this is a test of the real minimum, not of the
+#  Gauss-Newton model of it.  Relative, ||J'e|| / (||J||_F ||e||), so it has
+#  no units.  TWO LEVELS, because a step is accepted only if the metric goes
+#  down, and a function-value test resolves a minimum only to about
+#  sqrt(machine eps) ~ 1.5e-8:  measured on ICP5p5_A21, Brad and ArmRobo at
+#  off-subspace targets, the relative gradient bottoms out anywhere from
+#  1e-11 to 1.2e-8.
+#    STATIONARY_REL    checked every iteration:  stop here, it is a minimum.
+#                      Same distance to every printed digit in 12-20
+#                      iterations, where waiting took 50-60.
+#    STATIONARY_FLOOR  checked when no step improves (lam at lam_max):  a
+#                      gradient this small is a minimum the float floor kept
+#                      from reaching STATIONARY_REL;  a larger one is a real
+#                      'lam_max' failure.
+STATIONARY_REL = 1e-8
+STATIONARY_FLOOR = 1e-6
+
 def solve_numeric(fk, jac, q0, T_d, w_rot, tol=1e-9,
                   max_iter=100, lam0=1e-3, lam_min=1e-12, lam_max=1e12):
     '''Refine the seed q0 so that fk(q) matches T_d.  Damped least squares.
@@ -275,6 +299,10 @@ def solve_numeric(fk, jac, q0, T_d, w_rot, tol=1e-9,
            jac   q -> 6x6 in frame 6  (from jacobian_callable)
 
        Returns a dict:  q, metric, iterations, converged, history, reason.
+       reason is 'converged' (metric <= tol), 'stationary' (a local minimum
+       of the metric that is not zero:  the target is out of reach, and
+       metric is the remaining distance -- data, not a failure), 'lam_max'
+       (no step improves and the gradient is not zero) or 'max_iter'.
 
        Never raises on a bad step:  a singular solve or a non-finite FK is a
        REJECTED step, which raises lam and tries again.  That is what the
@@ -308,21 +336,26 @@ def solve_numeric(fk, jac, q0, T_d, w_rot, tol=1e-9,
             break
 
         T = fk(q)
+        J = W @ jacobian_base(T, jac(q))
+        grel = (np.linalg.norm(J.T @ e) / (np.linalg.norm(J) * m)
+                if np.isfinite(m) else np.inf)
+        if grel <= STATIONARY_REL:
+            reason = 'stationary'
+            break
         try:
-            J = W @ jacobian_base(T, jac(q))
             A = J @ J.T + (lam ** 2) * I6
             dq = J.T @ np.linalg.solve(A, e)
         except np.linalg.LinAlgError:
             lam = min(lam * 10.0, lam_max)
             if lam >= lam_max:
-                reason = 'lam_max'
+                reason = 'stationary' if grel <= STATIONARY_FLOOR else 'lam_max'
                 break
             continue
 
         if not np.all(np.isfinite(dq)):
             lam = min(lam * 10.0, lam_max)
             if lam >= lam_max:
-                reason = 'lam_max'
+                reason = 'stationary' if grel <= STATIONARY_FLOOR else 'lam_max'
                 break
             continue
 
@@ -335,7 +368,7 @@ def solve_numeric(fk, jac, q0, T_d, w_rot, tol=1e-9,
         else:
             lam = min(lam * 3.0, lam_max)
             if lam >= lam_max:
-                reason = 'lam_max'
+                reason = 'stationary' if grel <= STATIONARY_FLOOR else 'lam_max'
                 break
 
         history.append(m)
@@ -385,6 +418,7 @@ class TestSolver022(unittest.TestCase):
         self.test_nikG_convergence_is_quadratic()
         self.test_nikH_survives_the_wrist_singularity()
         self.test_nikI_sub_six_dof_arm()
+        self.test_nikJ_stationary_at_an_unreachable_target()
 
     #  ---------------------------------------------------------------- pvals
 
@@ -472,6 +506,16 @@ class TestSolver022(unittest.TestCase):
         e, m = pose_error(T, T3, w_rot=3.0)
         self.assertAlmostEqual(m, 3.0 * 0.2, places=9,
                                msg=fs + ' (w_rot not applied to the angle)')
+
+        #  both at once:  the metric is the 2-norm of the residual, so a
+        #  0.3 translation and a rotation worth 0.4 read as 0.5, not 0.7
+        T4 = T3.copy()
+        T4[0, 3] += 0.3
+        e, m = pose_error(T, T4, w_rot=2.0)
+        self.assertAlmostEqual(m, 0.5, places=9,
+                               msg=fs + ' (metric is not the norm of the residual)')
+        self.assertAlmostEqual(m, float(np.linalg.norm(e)), places=12,
+                               msg=fs + ' (metric and residual disagree)')
 
     def test_nikD_rotation_angle_axis_edge_cases(self):
         '''Identity and the theta = pi case, which is where the skew part
@@ -655,6 +699,44 @@ class TestSolver022(unittest.TestCase):
                             max_iter=200)
         self.assertTrue(res['converged'],
                         fs + ' (reachable target: metric %g)' % res['metric'])
+
+
+    def test_nikJ_stationary_at_an_unreachable_target(self):
+        """A 4-DOF arm cannot reach a general end-effector-pose.  DLS must
+           stop as 'stationary' (not 'lam_max'), at a joint-pose that is a
+           local minimum of the metric:  no small move of any joint, either
+           way, gets closer."""
+
+        fs = ' numeric_ik stationary FAIL'
+        M, R, unks = _robot('ICP5p5_A21')
+        fk, jac = fk_callable(M), jacobian_callable(M)
+        w = L_reach(M)
+        rng = np.random.RandomState(3)
+        for trial in range(3):
+            q0 = rng.uniform(-np.pi, np.pi, M.ndof)
+            T_d = fk(q0).copy()
+            #  off the subspace:  turn the hand 0.3 rad about a random axis
+            a = rng.normal(size=3)
+            a /= np.linalg.norm(a)
+            K = np.array([[0, -a[2], a[1]], [a[2], 0, -a[0]], [-a[1], a[0], 0]])
+            T_d[:3, :3] = (np.eye(3) + np.sin(0.3) * K
+                           + (1 - np.cos(0.3)) * K @ K) @ T_d[:3, :3]
+            res = solve_numeric(fk, jac, q0, T_d, w_rot=w, max_iter=200)
+            self.assertEqual(res['reason'], 'stationary',
+                             fs + ' (trial %d: %s, metric %g after %d)'
+                             % (trial, res['reason'], res['metric'],
+                                res['iterations']))
+            self.assertFalse(res['converged'], fs + ' (an unreachable target converged)')
+            self.assertGreater(res['metric'], 1e-3, fs + ' (distance should not be 0)')
+            m = res['metric']
+            for i in range(M.ndof):
+                for h in (1e-4, -1e-4):
+                    q = res['q'].copy()
+                    q[i] += h
+                    m2 = pose_error(fk(q), T_d, w)[1]
+                    self.assertGreaterEqual(m2, m - 1e-12 * w,
+                                            fs + ' (joint %d moved %g got closer:'
+                                            ' %.15g < %.15g)' % (i, h, m2, m))
 
 
 def run_test():

@@ -48,7 +48,7 @@ SOLUTION_KEYS = [
      'repaired mode:  further valid joint-solution-vectors seeded from this '
      'branch, each a dict like this one'),
     ('fk_error',   'float',        'double',                       ALL,
-     '||dp|| + W_ROT*theta between FK(q) and T;  NaN if q has NaN'),
+     'sqrt(||dp||^2 + (W_ROT*theta)^2) between FK(q) and T;  NaN if q has NaN'),
     ('cond_J',     'float',        'double',                       ALL,
      'condition number of the Jacobian at q, rotation rows scaled by W_ROT'),
     ('degenerate', 'bool',         'bool',                         SYM,

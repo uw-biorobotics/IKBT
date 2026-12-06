@@ -51,7 +51,7 @@ from ikbtfunctions.output_hybrid_python import DLS_CORE
 from ikbtfunctions.solution_keys import docstring_lines
 
 #  The accept tolerance, relative to the arm's length scale L:  a
-#  joint-solution-vector is right if ||dp|| + W_ROT*theta < ACCEPT_REL * L.
+#  joint-solution-vector is right if its pose_error metric < ACCEPT_REL * L.
 #  Measured in stage S1a over 26 robots and four target families:  accepted
 #  errors at most 5.7e-8 L, rejected ones at least 6e-4 L.
 ACCEPT_REL = 1e-6

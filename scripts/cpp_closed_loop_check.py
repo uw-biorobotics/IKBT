@@ -432,6 +432,12 @@ def check_fk(name, n_trials=8, seed=11, verbose=False):
 #  a damping schedule that drifted, which a converged answer would hide.
 #
 
+#  Two languages stopping at the same stationary point agree on the distance
+#  to the last digits, but the point itself is a minimum, flat to first
+#  order:  its location is only as sharp as the square root of the metric's
+#  rounding, scaled up by the stopping threshold.
+STATIONARY_JOINT_TOL = 1e-5
+
 DLS_DRIVER = """
 #include <cstdio>
 #include "**HEADER**"
@@ -483,7 +489,14 @@ def check_dls(name, n_trials=6, seed=13, verbose=False):
        A STALLED TRIAL IS STILL COMPARED, on the thing that does mean
        something: both sides must stall, and at the same metric.  One side
        converging where the other does not IS a real divergence and is
-       reported as one.'''
+       reported as one.
+
+       AN ARM WITH FEWER THAN SIX JOINTS ALSO GETS UNREACHABLE TARGETS:
+       every other trial turns the target 0.3 rad about a random axis, off
+       the arm's subspace, where the answer is a 'stationary' stop at a
+       non-zero distance.  Both sides must stop for the same reason, at the
+       same distance;  there the joints ARE compared, since a stationary
+       point is a definite place, to STATIONARY_JOINT_TOL.'''
 
     import random
 
@@ -530,12 +543,19 @@ def check_dls(name, n_trials=6, seed=13, verbose=False):
     worst_m = 0.0
     iter_bad = 0
     disagreed = []
-    for _ in range(n_trials):
+    for trial in range(n_trials):
         q_true = [rng.uniform(-2.0, 2.0) for _ in range(ndof)]
         Td = np.asarray(py_fk(q_true), dtype=float)
         #  Perturb: a seed near, but not at, the answer -- the situation
         #  Phase II is actually in.
         q0 = [v + rng.uniform(-0.25, 0.25) for v in q_true]
+        if ndof < 6 and trial % 2 == 1:
+            a = np.array([rng.gauss(0, 1) for _ in range(3)])
+            a /= np.linalg.norm(a)
+            K = np.array([[0, -a[2], a[1]], [a[2], 0, -a[0]], [-a[1], a[0], 0]])
+            Td = Td.copy()
+            Td[:3, :3] = (np.eye(3) + np.sin(0.3) * K
+                          + (1 - np.cos(0.3)) * K @ K) @ Td[:3, :3]
 
         stdin = ('\n'.join('%.17g' % v for v in q0) + '\n'
                  + '\n'.join(' '.join('%.17g' % Td[i][j] for j in range(4))
@@ -550,6 +570,7 @@ def check_dls(name, n_trials=6, seed=13, verbose=False):
         cit = int(out[ndof + 1])
 
         cconv = bool(int(out[ndof + 2]))
+        creason = out[ndof + 3]
 
         pr = nik.solve_numeric(py_fk, py_jac, q0, Td, w_rot=w_rot)
         pconv = bool(pr['converged'])
@@ -557,6 +578,20 @@ def check_dls(name, n_trials=6, seed=13, verbose=False):
         if cconv != pconv:
             disagreed.append('one converged and the other did not '
                              '(C++ %s, python %s)' % (cconv, pconv))
+            continue
+        if not cconv and (creason == 'stationary'
+                          or pr['reason'] == 'stationary'):
+            if creason != pr['reason']:
+                disagreed.append('stopped for different reasons '
+                                 '(C++ %s, python %s)' % (creason, pr['reason']))
+                continue
+            worst_m = max(worst_m, abs(cm - float(pr['metric'])))
+            dq = float(np.max(np.abs(np.array(cq) - np.array(pr['q']))))
+            if dq > STATIONARY_JOINT_TOL:
+                disagreed.append('stationary %.1e apart in joint space' % dq)
+            if verbose:
+                print('      both stationary at %.6e / %.6e, joints %.1e apart'
+                      % (cm, pr['metric'], dq))
             continue
         if not cconv:
             #  Both stalled.  Compare the metric they stalled AT, which is a

@@ -96,7 +96,7 @@ def write_hybrid_top_cpp(M_true, true_name, derived_name, edits_text,
     print('const double W_ROT = %.17g;' % w_rot, file=f)
     print('', file=f)
     print('//  Phase II has converged when the TRUE arm reaches the goal pose', file=f)
-    print('//  this closely, in ||dp|| + W_ROT*theta:  the default tol of', file=f)
+    print('//  this closely, in the pose_error metric:  the default tol of', file=f)
     print('//  refine_seed() and refine_all().', file=f)
     print('const double REFINE_TOL = 1e-9;', file=f)
     print('', file=f)

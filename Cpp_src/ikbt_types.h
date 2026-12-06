@@ -168,7 +168,7 @@ struct IKSolution {
     std::vector<std::string> undefined;      // joints NaN because a formula is undefined
     std::string source = "symbolic";         // "symbolic", "repaired", "onevar", "hybrid"
     std::vector<IKSolution> alternates;      // repaired mode:  more valid vectors from this branch
-    double fk_error = std::numeric_limits<double>::quiet_NaN();   // ||dp|| + W_ROT*theta
+    double fk_error = std::numeric_limits<double>::quiet_NaN();   // sqrt(||dp||^2 + (W_ROT*theta)^2)
     double cond_J = std::numeric_limits<double>::quiet_NaN();     // cond(J), rotation rows scaled
     bool degenerate = false;                 // a watch value of this branch is below WATCH_TOL
     std::vector<Watch> watch;                // the degenerate conditions that are near

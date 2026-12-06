@@ -3,7 +3,7 @@
 //
 //  The C++ twin of output_numeric_common.POSE_ERROR_CORE, function for
 //  function.  ONE definition of "closer" across the methods: the residual
-//  [dp ; w_rot*theta*axis] and the scalar metric ||dp|| + w_rot*theta share
+//  e = [dp ; w_rot*theta*axis] and the scalar metric ||e||, its 2-norm, share
 //  one rotation parameterisation and one weight, so a hybrid refinement and a
 //  one-variable search cannot disagree about which of two joint vectors is
 //  nearer the goal.
@@ -86,7 +86,7 @@ inline PoseError pose_error(const Eigen::Matrix4d &T, const Eigen::Matrix4d &T_d
 
     PoseError out;
     out.residual << dp, w_rot * theta * axis;
-    out.metric = dp.norm() + w_rot * theta;
+    out.metric = out.residual.norm();
     return out;
 }
 

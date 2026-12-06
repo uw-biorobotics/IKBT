@@ -3,10 +3,12 @@
 //
 //      dq = J'(JJ' + lam^2 I)^-1 e
 //
-//  with the residual [dp ; w_rot*theta*axis] and the scalar metric
-//  ||dp|| + w_rot*theta sharing ONE rotation parameterisation and ONE weight,
-//  so the step and the stopping test agree about what "closer" means.  The
-//  Jacobian's rotation rows are scaled by w_rot to match.
+//  with the residual e = [dp ; w_rot*theta*axis] and the scalar metric ||e||,
+//  its 2-norm, so the step and the stopping test minimise the same thing.
+//  The Jacobian's rotation rows are scaled by w_rot to match.  At a target
+//  the arm cannot reach it stops as "stationary" where the gradient J'e
+//  vanishes (relative to ||J|| ||e||, below STATIONARY_REL), and the metric
+//  is then the remaining distance -- an answer, not a failure.
 //
 //  The C++ twin of output_hybrid_python.DLS_CORE, which is itself a copy of
 //  ikbtbasics/numeric_ik.py.  A copy is a liability, so it is pinned:
@@ -40,6 +42,13 @@
 #include "ikbt_pose_error.h"
 
 namespace ikbt {
+
+//  ||J'e|| / (||J||_F ||e||) below STATIONARY_REL:  a local minimum of the
+//  metric.  Below STATIONARY_FLOOR once no step improves:  a minimum the
+//  float floor kept from STATIONARY_REL.  Values and their measurement:
+//  ikbtbasics/numeric_ik.py.
+constexpr double STATIONARY_REL = 1e-8;
+constexpr double STATIONARY_FLOOR = 1e-6;
 
 using FkFn  = std::function<Eigen::Matrix4d(const Eigen::VectorXd &)>;
 using JacFn = std::function<Eigen::MatrixXd(const Eigen::VectorXd &)>;
@@ -91,6 +100,7 @@ inline SolveResult solve_numeric(const FkFn &fk, const JacFn &jac,
 
     SolveResult out;
     out.history.push_back(m);
+    double grel = INF;                   //  relative gradient at q, set each pass
     out.reason = "max_iter";
 
     for (int it = 0; it < max_iter; ++it) {
@@ -100,6 +110,11 @@ inline SolveResult solve_numeric(const FkFn &fk, const JacFn &jac,
         }
 
         const Eigen::MatrixXd J = w.asDiagonal() * jacobian_base(fk(q), jac(q));   // W J
+        grel = std::isfinite(m) ? (J.transpose() * e).norm() / (J.norm() * m) : INF;
+        if (grel <= STATIONARY_REL) {
+            out.reason = "stationary";
+            break;
+        }
         Eigen::Matrix<double, 6, 6> A = J * J.transpose();
         A.diagonal().array() += lam * lam;
 
@@ -115,7 +130,7 @@ inline SolveResult solve_numeric(const FkFn &fk, const JacFn &jac,
         if (!ok) {
             lam = std::min(lam * 10.0, lam_max);
             if (lam >= lam_max) {
-                out.reason = "lam_max";
+                out.reason = grel <= STATIONARY_FLOOR ? "stationary" : "lam_max";
                 break;
             }
             continue;                    //  no history entry, as in python
@@ -134,7 +149,7 @@ inline SolveResult solve_numeric(const FkFn &fk, const JacFn &jac,
         } else {
             lam = std::min(lam * 3.0, lam_max);
             if (lam >= lam_max) {
-                out.reason = "lam_max";
+                out.reason = grel <= STATIONARY_FLOOR ? "stationary" : "lam_max";
                 break;
             }
         }
