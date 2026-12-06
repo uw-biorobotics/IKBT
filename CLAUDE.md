@@ -795,6 +795,8 @@ Please keep commit messages to 5 lines or less.
    (ArmRobo's d_6: `r_23`) is the same at every value of the assumed variable, so the search's watch
    values cannot locate it, and near it the closed form's roots lose precision and a posture can go
    missing (r_23 ≈ 1e-9: fk_error 4e-9 and 6e-8, the generating joint-pose missing). It is S1's
-   degenerate case, and the one-variable path has no repaired mode (2026-12-05, DEV_NOTES).
-2. **Symbolic special-case branches** (stage S4b, `IKdocs/IKBT4_status_and_roadmap.md`): where a
-   degenerate condition is a clean joint value, re-solve under it and emit the branch, as IKFast does.
+   degenerate case, and the one-variable path has no repaired mode yet: stage S4c
+   (`IKdocs/IKBT4_status_and_roadmap.md`), which classifies watch values by ψ-dependence through
+   the solution graph.
+2. **Symbolic special-case branches** (stage S4b, after S6): where a degenerate condition is a
+   clean joint value, re-solve under it and emit the branch, as IKFast does.
