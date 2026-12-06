@@ -189,7 +189,7 @@ So the current contract is "valid only if you somehow generate T on the subspace
 
 ## 3. Design: closest solution for every arm with m < 6
 
-`q* = argmin_q  d(FK(q), T)`, with `d = ||dp|| + L_reach*theta`.
+`q* = argmin_q  d(FK(q), T)`, with `d = sqrt(||dp||^2 + (L_reach*theta)^2)`.
 
 ### Rotation representation: angle-axis (already standard)
 
@@ -213,55 +213,51 @@ a scalar L_reach needs no frame and the residual can stay in the base frame, as 
 
     L_reach = 0.5 * sum_i ( |a_i| + |d_i| )
 
-summed over the **constant** a and d cells only (a prismatic joint's d is its variable and is
-excluded). Absolute values, because DH a and d can be negative. Roughly the mean reach: the lever
-arm that converts a rotation error into a length, so `||dp|| + L_reach*theta` is correct in any model
-unit (ICP5p5_A21 is in millimetres). **Fallback when the sum is 0:** 1 model unit, and the
-choice is harmless in both pure cases. A pure wrist (`Wrist`) cannot displace the end-effector,
-so `dp` is the same at every joint-pose and only orientation is compared; an all-prismatic arm
-cannot rotate it, so `theta` is the same everywhere. In both, L_reach changes only the reported distance,
-never which joint-pose is closest. Only a mixed arm with zero constant lengths (e.g. an R-P polar
-arm with no offsets) makes the fallback a real choice; no current robot has a zero sum (the
-smallest is Brad, 0.18). Exposed as a method the user can override with their own L_reach.
+summed over the **constant** a and d cells of every DH row, fixed rows included (a prismatic
+joint's d is its variable and is excluded): `dh_analysis.L_reach()`, `numeric_ik.L_reach(M)`.
+Absolute values, because DH a and d can be negative. Roughly the mean reach: the lever arm that
+converts a rotation error into a length, so the distance is right relative to the arm's size on
+a 0.2 m arm and a 2 m one. **Fallback when the sum is 0:** 1, and the choice is harmless in both
+pure cases. A pure wrist (`Wrist`) cannot displace the end-effector, so `dp` is the same at every
+joint-pose and only orientation is compared; an all-prismatic arm cannot rotate it, so `theta`
+is the same everywhere. In both, L_reach changes only the reported distance, never which
+joint-pose is closest. Only a mixed arm with zero constant lengths (e.g. an R-P polar arm with no
+offsets) makes the fallback a real choice; no current robot has a zero sum.
+
+**It is the one length IKBT measures against**: the rotation weight `W_ROT` in every generated
+module and both languages, the tolerances relative to the arm (`ACCEPT_TOL` = 1e-6 L_reach,
+`POLISH_TOL`), the scale of a watch value, the range a prismatic joint is sampled over, and the
+hybrid branch's simplification ranking. `w_rot` is an argument with no default in the numerics,
+so a caller can pass another.
 
 **Prismatic stroke is left out, and that under-weights orientation on prismatic-heavy arms.**
 About 15 of the 32 robots have a prismatic joint. On an arm like Stanford, the stroke of `d_3` is
 much of the reach, and it is what turns a rotation at the shoulder into displacement at the hand,
 so L_reach underestimates the real lever arm. The right fix is to count half the stroke, which needs
-joint limits, and IKBT has none yet (`M.jlims` is a ±π placeholder nothing sets per robot). Plan:
+joint limits, and IKBT has none yet (`M.jlims` is a ±π placeholder nothing sets per robot). When
+joint limits are added (range-checking solutions needs them too), L_reach includes half each
+prismatic joint's stroke.
 
-1. **Now:** accept and document the underestimate; prismatic-heavy arms can override L_reach.
-2. **When joint limits are added** to `ik_robots.py` (range-checking solutions needs them too):
-   include half each prismatic joint's stroke in L_reach.
+### As built (stage S3c)
 
-This **replaces both existing defaults**, which are both live today:
+1. **One scalar for the step and the stopping test.** The DLS step minimises `||e||^2`, so the
+   metric is `||e||`, the 2-norm of the residual `e = [dp ; L_reach*theta*axis]`. (With
+   `||dp|| + L_reach*theta` the two minima are at different joint-poses whenever T is out of
+   reach.)
+2. **A `stationary` stop.** `J'e` is the exact gradient of `||e||^2 / 2` with the geometric
+   Jacobian, so DLS stops where `||J'e|| / (||J|| ||e||)` < 1e-8, or < 1e-6 once no step
+   improves; the metric is then the distance left, reported as data.
+3. **`closest_<R>(T, q_current, multistart)`** in `IK_checked<R>.py`, C++ `closest()`, for
+   every symbolic robot. One DLS per branch of the closed form, seeded from the **real part of the
+   closed form in complex arithmetic** (`redundancy_design.md` §1.1), so a branch that vanishes
+   off the subspace still gives a seed; local minima are per branch, and a duplicate says so.
+   Then `q_current`, then a 32-start multistart, kept only where it is nearer than everything.
+4. **On-subspace T is unchanged:** distance 0, the closed form's own vectors.
+5. **Closed-loop checks**: `numerical_closed_loop_sol_check --closest` (each distance real, each
+   q a local minimum, none beaten by an independent multistart), `cpp_closed_loop_check
+   --closest` (C++ equals python slot for slot).
 
-- `W_ROT_DEFAULT = 1.0` (one model unit per radian, `ikbtbasics/numeric_ik.py`);
-- `w_rot_for()` → `dh_analysis.length_scale()` (median of non-zero constant |a|, |d|), used by the
-  generated hybrid and onevar code in both languages, two of whose callers patch a zero result
-  with `or 1.0`.
-
-### Work list
-
-1. **The L_reach function** above, and every caller moved onto it.
-2. **Step and stopping test must minimise the same thing.** The DLS step minimises the squared
-   residual `||e||^2`; acceptance (`m_try < m`) and the stopping test use `||dp|| + L_reach*theta`.
-   With an exact target they agree; at an unreachable target their minima are at different
-   joint-poses. Simplest fix: make the scalar metric the weighted 2-norm of the residual vector.
-   This touches `Cpp_src/ikbt_pose_error.h` and the `--dls` pin.
-3. **A `stationary` stop reason** (`||J^T e|| ≈ 0`). Today, when no step improves the metric,
-   lambda climbs to its cap and the loop exits as `lam_max`, which reads like a failure when it
-   is the answer. The result must report the remaining distance, as data.
-4. **Seeds from the symbolic IK branches**: one DLS refinement per branch, then de-duplicate.
-   The same structure as the hybrid path's `refine_all`; local minima are per branch.
-5. **Fallback seeds.** Off the subspace a branch can vanish, so a T far from the subspace can
-   leave no seeds at all. Fallback: the caller's current joint-pose, or a multistart.
-6. **On-subspace T is unchanged:** distance 0, the same answers as today.
-7. **Closed-loop checks** (`numerical_closed_loop_sol_check`, `cpp_closed_loop_check`) need an
-   off-subspace mode that checks the reported distance is a local minimum, not that it is zero.
-
-`solve_numeric` already accepts n < 6 (`test_nikI_sub_six_dof_arm`), and a comment there
-anticipates `converged` staying False.
+Measurements: `DEV_NOTES.md`, "The closest end-effector-pose, and L_reach".
 
 ## 4. Considered and dropped
 

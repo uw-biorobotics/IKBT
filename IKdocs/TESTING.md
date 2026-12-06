@@ -314,6 +314,34 @@ and recovery from repaired mode. The two languages draw different random
 numbers, so repaired mode is judged by what it finds, not compared value for
 value.
 
+## Unreachable targets — `--closest`
+
+`closest_<R>(T)` (in `IK_checked<R>.py`, every symbolic robot) answers for a target the arm
+cannot reach. `--closest` builds three kinds, each from a random reachable `T = FK(q0)`:
+`reach` (T itself), `off` (the hand turned 0.3 rad and moved 0.1 L_reach, off the subspace of an
+arm with fewer than six joints) and `far` (`off` with the position scaled by 1.5, out of reach).
+
+```bash
+python3 -m scripts.numerical_closed_loop_sol_check MiniDD --closest --keep
+python3 -m scripts.cpp_closed_loop_check MiniDD --closest
+```
+
+**The python one** holds `closest_<R>` to an oracle that shares nothing with the generated
+code (the FK from the pickle, `numeric_ik`'s DLS); any breach fails the robot:
+
+- **unsound** — a returned `fk_error` is not the distance its q has;
+- **not minimum** — a q with no warning gets nearer when one joint moves 1e-4 (rad, or
+  L_reach for a prismatic joint) either way;
+- **not nearest** — the nearest q returned loses to the best of 40 independent random starts
+  without saying, in its warnings, that it stopped short of a minimum;
+- **reachable** — a `reach` target is left at a distance above 1e-6 L_reach.
+
+**The C++ one** requires the compiled `closest()` to equal python's slot for slot: slot b of
+both is damped least squares from the same seed through the pinned DLS, so existence, distance
+(to 1e-9 L_reach) and joints (to 1e-5: a minimum is flat, so its location is the soft part)
+must agree. Beyond the B slots the multistart draws different random numbers in each language,
+so only the nearest distance found is compared.
+
 ## The C++ checkers — `scripts/cpp_closed_loop_check.py`
 
 The C++ generator is **derived from** the Python generator, and these checks
@@ -328,6 +356,7 @@ python3 -m scripts.cpp_closed_loop_check --dls Puma      # ikbt_dls.h vs numeric
 python3 -m scripts.cpp_closed_loop_check --onevar C-Arm  # that check on purpose
 python3 -m scripts.cpp_closed_loop_check --hybrid Raven-II  # ... and this one
 python3 -m scripts.cpp_closed_loop_check --degenerate Puma  # checked / repaired modes
+python3 -m scripts.cpp_closed_loop_check --closest MiniDD   # closest(), slot for slot
 python3 -m scripts.cpp_expr_check                        # the expression printer
 ```
 
@@ -363,7 +392,9 @@ against the python `FK_numeric<robot>.py`.
 of `numeric_ik.solve_numeric()` two languages removed, so the refined joint
 vector, the metric *and the iteration count* all have to match. The iteration
 count is the sharp one — it catches a damping schedule that drifted, which a
-converged answer would hide.
+converged answer would hide. On an arm with fewer than six joints every other
+trial's target is turned off the subspace, where both languages must stop
+`stationary` at the same distance, with the joints within 1e-5.
 
 ## The hybrid method on known answers — `scripts/hybrid_test.py`
 
@@ -585,6 +616,10 @@ will not load, or whose DH table no longer matches, is silently recomputed.
   thing. `robot_tests` refuses rather than producing a nonsense diff.
 - **`RECORD_VERSION` mismatches are rejected loudly.** Recapture the record
   rather than diffing across versions.
+- **`--robots` writes the record too.** `robot_tests --robots A B ...` saves its
+  outcome to `tests/records/full_run.json` and `.txt` like `--full` does,
+  overwriting the checked-in record with a few robots' worth. Pass
+  `-o <scratch>/x.json` for a subset, or `git checkout tests/records/` after.
 - **`Issue4` is in no test-robot-set** — for wall time, not for solving. It
   is still runnable by name.
 

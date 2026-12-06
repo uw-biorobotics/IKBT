@@ -296,7 +296,7 @@ ck = load('CodeGen/Python/IK_checkedPuma.py')
 for s in ck.solve_Puma(T, repair=True):   # one dict per branch, branch order
     if s['exists'] and not s['warnings']:
         s['q']          # the joint-pose;  it reaches T
-    s['fk_error']       # ||dp|| + W_ROT*theta between FK(q) and T
+    s['fk_error']       # distance between FK(q) and T (below)
     s['degenerate']     # True: this branch is at or near a degenerate condition
     s['source']         # 'symbolic', or 'repaired' (polished numerically)
     s['alternates']     # repaired mode:  further valid joint-poses, same keys
@@ -313,7 +313,33 @@ for s in ck.solve_Puma(T, repair=True):   # one dict per branch, branch order
 \item The report's \emph{Degenerate conditions} section lists, for your robot,
   every condition under which the formula degenerates, and says whether each one
   is a singularity of the arm or only of the formula.
+\item \textbf{\code{fk_error}}, here and on every path, is the distance from
+  FK(\code{q}) to $T$:  $\sqrt{\|dp\|^2 + (L\,\theta)^2}$, with $dp$ the
+  position error, $\theta$ the angle of the rotation between the two
+  orientations, and $L = L_{\mathrm{reach}}$ (\code{W_ROT}), half the arm
+  stretched out --- one mean reach per radian.  In metres.
 \end{itemize}
+
+\paragraph{A target the arm cannot reach.}  An arm with fewer than six joints
+reaches only part of the end-effector-poses (a five-joint arm cannot set all
+three angles of the hand and all three coordinates at once), and every arm has
+a reach limit.  At such a $T$ every branch of \code{solve_<R>} fails its FK
+check.  \code{closest_<R>(T)}, in the same file, returns instead the
+joint-poses whose FK comes \emph{nearest} $T$;  its \code{fk_error} is the
+distance left, 0 where $T$ is reachable:
+
+\begin{lstlisting}
+for s in ck.closest_MiniDD(T):       # one dict per branch, then any nearer ones
+    s['q'], s['fk_error']            # a local minimum, and the distance left
+    s['warnings']                    # [] or e.g. 'the same ... as branch 0'
+near = ck.closest_MiniDD(T, q_current=q_now)  # also search from where the arm is
+\end{lstlisting}
+
+Each branch of the closed form, evaluated in complex arithmetic so that a branch
+that does not exist at $T$ still has a real part, starts a numerical search that
+stops at a local minimum:  each entry is the nearest posture in its own
+neighbourhood, and the smallest \code{fk_error} is the nearest overall.  It
+costs 15--170\,ms in Python, about 1\,ms in C++ (\code{closest(T)}).
 
 \subsection{One-variable Solution}
 
@@ -321,7 +347,7 @@ for s in ck.solve_Puma(T, repair=True):   # one dict per branch, branch order
 ov = load('CodeGen/Python/IK_onevarC-Arm.py')
 for s in ov.solve_C_Arm(T):  # one dict per joint-pose found
     s['q']            # the joint-pose, JOINT_NAMES order, ready for FK
-    s['fk_error']     # ||dp|| + W_ROT*theta between FK(q) and T
+    s['fk_error']     # distance between FK(q) and T
     s['known_value']  # the value of KNOWN_VARIABLE it was found at
     s['branch']       # which branch of the closed form it came from
     s['n_samples']    # the search resolution it settled at
@@ -499,7 +525,12 @@ Perform the above steps for the internal {\tt sympy} solution code.\\[0.4in]
 \code{python3 -m scripts.numerical_closed_loop_sol_check <R> --keep --degenerate}\\
 \code{python3 -m scripts.cpp_closed_loop_check <R> --keep --degenerate}\\[0.1in]
 Symbolic solutions:  the same test at \emph{degenerate} end-effector-poses
-(tool straight down, joints at multiples of $\pi/2$), in all three IK modes.\\
+(tool straight down, joints at multiples of $\pi/2$), in all three IK modes.\\[0.4in]
+\code{python3 -m scripts.numerical_closed_loop_sol_check <R> --keep --closest}\\
+\code{python3 -m scripts.cpp_closed_loop_check <R> --closest}\\[0.1in]
+Symbolic solutions:  \code{closest} at end-effector-poses the arm cannot reach
+--- each distance is real, each joint-pose a local minimum, none beaten by an
+independent search;  and the C++ gives the same as the Python.\\
 \end{tabular}
 \end{center}
 

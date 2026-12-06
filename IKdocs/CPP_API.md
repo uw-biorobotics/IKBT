@@ -20,7 +20,8 @@ function you call; the rest of the generated file is the same either way.
 - **Symbolic** — a complete closed form: an explicit equation for every joint in terms of the goal
   pose. One call, `ikin(T)`, returns every posture at once, exactly, in microseconds. Beside it,
   `solve(T)` says how far to trust each one, and `solve(T, true)` also repairs the ones a formula
-  gets wrong at a degenerate target (2d).
+  gets wrong at a degenerate target (2d). For a target the arm cannot reach, `closest(T)` gives
+  the nearest end-effector-poses it can (2e).
 - **One-variable** — no complete closed form exists, but if ONE variable is treated as though it
   were already known, the rest of the arm does solve in closed form. The generated code searches
   that one variable over its whole range for the values that reproduce the goal pose. **Nothing
@@ -124,7 +125,8 @@ The one-variable path has the same shape with different parts: `solve()` calls
 `Cpp_src/ikbt_search.h :: onevar_solve()`, which calls back into the generated `branches_at()` and
 `errors()`. The symbolic path's `ikin()` never leaves the generated file;  its `solve()` calls
 `Cpp_src/ikbt_checked.h :: checked_solve()`, which calls back into the generated `ikin_dc()`,
-`fk()`, `jacobian()` and `cond()`, and into `ikbt_dls.h` when it repairs.
+`fk()`, `jacobian()` and `cond()`, and into `ikbt_dls.h` when it repairs;  its `closest()` calls
+`checked_closest()`, which calls back into the generated `ikin_complex()` and into `ikbt_dls.h`.
  
 
 ### What else is in the directory
@@ -303,6 +305,68 @@ repaired mode does nothing more. Repair runs only at a degenerate target or wher
 right, and costs about a millisecond. A branch the closed form gets wrong away from any degenerate
 condition (a spurious branch) is left alone, with its "FK check failed" warning.
 
+### 2e. The closest end-effector-pose (MiniDD, a target it cannot reach)
+
+An arm with fewer than six joints reaches only part of the end-effector-poses, and any arm has a
+reach limit. For a T it cannot reach, `solve(T)` reports that no branch passes the FK check;
+`closest(T)` returns the joint-solution-vectors whose FK comes **nearest** T, and `fk_error` is
+the distance left (0 where T is reachable). MiniDD has five joints; turning the hand of a pose it
+reaches by 0.2 rad takes T off the set it can reach:
+
+```cpp
+#include "CodeGen/Cpp/MiniDDCppCode/MiniDD.cpp"
+#include <cstdio>
+
+namespace MiniDD = ikbt::MiniDD;
+
+int main()
+{
+    //  A five-joint arm reaches a 5-dimensional set of end-effector-poses.
+    //  Take one it reaches, turn the hand 0.2 rad about x:  off that set.
+    Eigen::VectorXd q0(5);
+    q0 << 0.02, 1.0, 0.8, -0.5, 1.2;
+    Eigen::Matrix4d T = MiniDD::fk(q0);
+    T.topLeftCorner<3, 3>() = Eigen::AngleAxisd(0.2, Eigen::Vector3d::UnitX())
+                              .toRotationMatrix() * T.topLeftCorner<3, 3>();
+
+    int exact = 0;
+    for (const ikbt::IKSolution &sol : MiniDD::solve(T))
+        exact += sol.fk_error < 1e-6;
+    printf("solve():   %d of %zu branches reach T\n", exact, MiniDD::solve(T).size());
+
+    printf("closest():\n");
+    for (const ikbt::IKSolution &sol : MiniDD::closest(T)) {
+        printf("  branch %2d  distance %.5f m  q =", sol.branch, sol.fk_error);
+        for (int i = 0; i < sol.q.size(); ++i)
+            printf(" %6.3f", sol.q(i));
+        if (!sol.warnings.empty())
+            printf("  <- %s", sol.warnings[0].c_str());
+        printf("\n");
+    }
+    return 0;
+}
+```
+
+```
+solve():   0 of 4 branches reach T
+closest():
+  branch  0  distance 0.00092 m  q =  0.021  1.009  0.779 -0.570  1.369
+  branch  1  distance 0.02748 m  q =  0.112  1.343 -1.136  0.317 -0.517
+  branch  2  distance 0.04397 m  q = -0.229 -1.386 -1.265  2.843  2.064
+  branch  3  distance 0.00618 m  q = -0.141 -1.055  0.633 -2.404  0.185
+```
+
+Each branch of the closed form seeds damped least squares, which stops at a local minimum of the
+distance, so the four entries are four postures, each the nearest in its own neighbourhood. The
+seed is the **real part of the closed form evaluated in complex arithmetic** (`ikin_complex()`):
+an arccosine past ±1 has a real part, so a branch that does not exist at T still gives a start.
+Two branches can lead to one minimum; the second then says "the same joint-solution-vector as
+branch k". After the B branch slots come, nearest first, a minimum from `q_current` (the second
+argument: where the arm is now, if you pass it) and any nearer one a 32-start multistart finds.
+The distance is `sqrt(‖dp‖² + (w_rot·θ)²)`, with `w_rot` = L_reach (3.2), in metres. On MiniDD
+a call costs 1.0 ms on average and 2.4 ms at worst, over off-subspace and out-of-reach targets
+(the generated python: 15-170 ms).
+
 ### 2b. One-variable (C-Arm)
 
 ```cpp
@@ -475,20 +539,20 @@ paths fill it:
 | member | type | meaning | filled by |
 |---|---|---|---|
 | `q` | `Eigen::VectorXd` | the joint-solution-vector, `JOINT_NAMES` order; NaN where undefined | all |
-| `branch` | `int` | the row of the closed form it came from, 0 .. B-1 (one-variable: of the conditional closed form, which several roots can share; hybrid: of the derived arm's, -1 from `refine_seed()`) | all |
+| `branch` | `int` | the row of the closed form it came from, 0 .. B-1 (one-variable: of the conditional closed form, which several roots can share; hybrid: of the derived arm's, -1 from `refine_seed()`; closest: the branch whose real part seeded it, -1 from `q_current` or the multistart) | all |
 | `exists` | `bool` | false: this branch does not exist at T (an arccosine or arcsine out of range, a negative square root); `q` is all NaN | all |
 | `undefined` | `std::vector<std::string>` | joints that are NaN because their formula is undefined at T (a division by zero, atan2(0, 0)) | symbolic |
-| `source` | `std::string` | `"symbolic"` (the closed form's own value), `"repaired"`, `"onevar"` or `"hybrid"` | all |
+| `source` | `std::string` | `"symbolic"` (the closed form's own value), `"repaired"`, `"onevar"`, `"hybrid"` or `"closest"` | all |
 | `alternates` | `std::vector<IKSolution>` | repaired mode: further valid joint-solution-vectors seeded from this branch | symbolic |
-| `fk_error` | `double` | `‖dp‖ + w_rot·θ` between `fk(q)` and T; NaN if `q` has NaN | all |
+| `fk_error` | `double` | `sqrt(‖dp‖² + (w_rot·θ)²)` between `fk(q)` and T; NaN if `q` has NaN. closest: the distance left, 0 where T is reachable | all |
 | `cond_J` | `double` | `cond()` at `q` | all |
 | `degenerate` | `bool` | a watch value of this branch is below `watch_tol`: the formula is at or near a degenerate condition | symbolic |
 | `watch` | `std::vector<Watch>` | the degenerate conditions that are near | symbolic |
 | `warnings` | `std::vector<std::string>` | empty when clean; one plain line per problem | all |
 | `known_value` | `double` | the value of the assumed variable at this root | one-variable |
 | `n_samples` | `int` | the grid resolution the search settled at | one-variable |
-| `q_seed` | `Eigen::VectorXd` | the joint-pose damped least squares started from | hybrid |
-| `iterations` | `int` | damped-least-squares steps taken | hybrid |
+| `q_seed` | `Eigen::VectorXd` | the joint-pose damped least squares started from | hybrid, closest |
+| `iterations` | `int` | damped-least-squares steps taken | hybrid, closest |
 
 | function | line | what it does |
 |---|---|---|
@@ -523,12 +587,14 @@ has to decide whether an answer is good enough. Both poses are 4x4 homogeneous t
 |---|---|---|
 | `struct PoseError` | 32 | `Vec6 residual;` and `double metric;` |
 | `double rotation_angle_axis(const Mat3 &Rerr, Eigen::Vector3d &axis)` | 48 | returns theta in `[0, pi]`, writes the unit axis |
-| `PoseError pose_error(const Eigen::Matrix4d &T, const Eigen::Matrix4d &T_d, double w_rot)` | 78 | residual `[dp ; w_rot*theta*axis]` and metric `\|\|dp\|\| + w_rot*theta` |
+| `PoseError pose_error(const Eigen::Matrix4d &T, const Eigen::Matrix4d &T_d, double w_rot)` | 78 | residual `e = [dp ; w_rot*theta*axis]` and metric `\|\|e\|\|`, its 2-norm |
 
-`w_rot` is one characteristic arm length per radian — it is what puts a position error and an
-orientation error in comparable units. The generated code bakes a value in as `W_ROT` /
-`ONEVAR_W_ROT`, because nothing records a model's units and they are not consistent across the
-robot set.
+`w_rot` is a length per radian — it is what puts a position error and an orientation error in
+comparable units. The generated code bakes in one value per robot as `W_ROT` / `ONEVAR_W_ROT`:
+**L_reach**, half the arm stretched out (the sum of |a| and |d| over the constant DH cells), so a
+radian costs one mean reach and the trade-off is the same, relative to its size, on a small arm
+as on a large one. The tolerances relative to the arm (`accept_tol`, `polish_tol`) are multiples
+of the same length.
 
 **The residual and the metric are returned together because they must never be computed two
 different ways.** The refinement step and the stopping test share one rotation parameterisation and
@@ -568,7 +634,11 @@ damping is for.
   `refine_seed()` turns it into an `IKSolution`, and its `reason` into the warning of a
   refinement that did not converge.
 
-- `reason` is one of `"converged"`, `"max_iter"`, `"lam_max"`.
+- `reason` is one of `"converged"`, `"stationary"`, `"max_iter"`, `"lam_max"`. **`"stationary"`
+  is an answer**: the target is out of reach, the gradient `J'e` is zero (relative to
+  `‖J‖ ‖e‖`, below `STATIONARY_REL` = 1e-8, or below `STATIONARY_FLOOR` = 1e-6 once no step
+  improves), and `metric` is the distance left. `"lam_max"` means no step improves and the
+  gradient is not zero.
 - `history` is the metric after every accepted step.
 - **Solution search stays in the basin of its seed.** That is why `refine_seed()` takes a seed rather than
   choosing one: the branches are different *postures*, and which you want depends on obstacles,
@@ -660,6 +730,13 @@ computes its function and records a WATCH VALUE, its distance from the degenerat
 or `inf`. `x / den_w(D)` returns `D` itself, so `ikin_dc()` does exactly the division `ikin()` does
 and the two agree to the last bit.
 
+**`checked_closest(arm, T, q_current, multistart)`** is what a robot's `closest()` calls (2e).
+It seeds `solve_numeric()` from the real parts of the arm's `ikin_complex()` (handed in as
+`rows_re`), one slot per branch, budget `closest_iter` = 1000 steps, then from `q_current` and
+the multistart. `ikin_complex()` is `ikin_dc()` in `std::complex<double>`, with the guards
+replaced by `den_c`, `atan2_c`, `acos_c`, `asin_c`, `sqrt_c`: no watch value, and no NaN for an
+argument outside the real domain.
+
 **Repair is perturb-and-polish.** Seeds come from the closed form at T, at three targets moved
 1e-7 off T, and at targets around each vector found; each is polished by `solve_numeric()` on the
 true arm and kept only if it passes the FK check. A polished vector goes back to the slot of the
@@ -683,7 +760,7 @@ whatever the path; 4.1, 4.2 and 4.3 are mutually exclusive, and your file has ex
 | `const char* const SOLUTION_PATH` | `"symbolic"`, `"onevar"` or `"hybrid"` — which path produced this file |
 | `Eigen::Matrix4d fk(const Eigen::VectorXd &q)` | q -> 4x4 transform of frame 6 in the base frame |
 | `Eigen::MatrixXd jacobian(const Eigen::VectorXd &q)` | q -> 6 x NDOF Jacobian **expressed in frame 6** |
-| `double cond(const Eigen::VectorXd &q)` | the condition number of the base-frame Jacobian, rotation rows scaled by `w_rot`, so it does not change with the length unit. `INF` where the arm is singular |
+| `double cond(const Eigen::VectorXd &q)` | the condition number of the base-frame Jacobian, rotation rows scaled by `w_rot` = L_reach, so it does not change with the arm's size. `INF` where the arm is singular |
 | `FK_JOINT_NAMES[]`, `N_FK_JOINT_NAMES`, `NDOF` | the DH **chain** order a `q` must be in |
  
 
@@ -696,8 +773,10 @@ the surplus columns of an arm with less than 6DOF are **not** zero.
 |---|---|
 | `std::vector<Eigen::VectorXd> ikin(const Eigen::Matrix4d &T)` | symbolic mode, the closed form. **`IK_NBRANCHES` rows, row b is branch b, NaN where that branch does not exist at `T`** |
 | `std::vector<IKSolution> solve(const Eigen::Matrix4d &T, bool repair = false)` | checked mode, and with `repair = true` repaired mode (2d, 3.5) |
+| `std::vector<IKSolution> closest(const Eigen::Matrix4d &T, const Eigen::VectorXd &q_current = {}, int multistart = -1)` | for a T the arm cannot reach: the vectors whose FK comes nearest T (2e, 3.5). `multistart = -1` is the arm's default, 32 |
 | `int ikin_array(double T[4][4], double sol[IK_NBRANCHES][IK_NJOINTS])` | a plain C-array interface, for callers holding a `double[4][4]`. Fills every row, NaN rows included; returns 1 if any row is finite, 0 if none |
 | `std::vector<Eigen::VectorXd> ikin_dc(const Eigen::Matrix4d &T, WatchBuf &w)` | the guarded copy of the closed form that `solve()` runs |
+| `std::vector<Eigen::VectorXd> ikin_complex(const Eigen::Matrix4d &T, WatchBuf &w)` | the same in complex arithmetic, real parts returned: the seeds `closest()` starts from |
 | `const CheckedArm &checked_arm()`, `watches()` | this robot, as `ikbt_checked.h` needs it, and its table of watch values |
 | `JOINT_NAMES[]`, `N_JOINT_NAMES` | the order of a returned row: which joint sits at each position |
 | `AUX_NAMES[]`, `N_AUX_NAMES` | sum-of-angle intermediates: computed, **not returned** |

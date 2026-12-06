@@ -1275,3 +1275,96 @@ makes at most 20000 moves; it takes about 1 s per robot.
 (column-pivoting) one draws GCC's `-Wmaybe-uninitialized` from inside Eigen, which would have put
 a warning on every symbolic robot's build. Full pivoting is also the most accurate of the three,
 and agrees with numpy's SVD to at most 2.4e-10, relative, over the robot set.
+
+# The closest end-effector-pose, and L_reach (2026-12-05, stage S3c)
+
+Design: `IKdocs/manip_subspace.md` §3, `IKdocs/redundancy_design.md` §1.1, §4.5. The numbers
+and the decisions they did not already hold.
+
+## One length: L_reach
+
+Every length IKBT measures against is now `dh_analysis.L_reach()`, half the arm stretched out:
+the rotation weight (`W_ROT`, one L_reach per radian), the tolerances relative to the arm
+(`ACCEPT_TOL`, `POLISH_TOL`, the one-variable `ACCEPT_TOL`), the scale of a watch value, the
+range a prismatic joint is sampled over, and the simplification ranking. It replaced the median
+of the nonzero constant |a|, |d|. Over `ROBOT_LIST` the two differ by factors from 0.5 (Bartell,
+Srisuan11) to 5.8 (UR5, 0.102 -> 0.596); for Raven-II they are equal (0.2415), so the hybrid
+branch's chosen simplification could not move. The full test run against the checked-in record:
+**32 robots, all unchanged**, so this declared record change turned out to move nothing the
+record holds.
+
+## The metric is the norm of the residual, and DLS stops at a minimum
+
+The scalar metric was `||dp|| + w_rot*theta` and the step minimised `||e||^2`. At a target the
+arm cannot reach their minima are at different joint-poses, so it is now `||e||` itself. The
+full test run with this as well: still 32 unchanged.
+
+**`J'e` is the exact gradient** of `||e||^2 / 2` with the geometric Jacobian, rotation rows
+included, because the rotation vector phi satisfies `phi' dphi = phi' omega`. So "the gradient
+is zero" is a test of the real minimum. Relative, `||J'e|| / (||J||_F ||e||)`:
+
+| arm, off-subspace target | floor reached | old stop | new stop |
+|---|---|---|---|
+| ICP5p5_A21 (5 targets) | 4e-12 .. 3e-9 | `lam_max` after 51-63, or 19-21 | `stationary`, 12-20 |
+| Brad (5 targets) | 2e-11 .. 3e-9 | `lam_max` after 49-57 | `stationary`, 13-16 |
+| ArmRobo (3 not reachable) | 6e-9 .. 7e-9 | `lam_max`, `max_iter` (200) | `stationary`, 37-179 |
+
+The distance at the new stop agrees with the old to every printed digit. **Two levels**, because
+a step is accepted only when the metric drops, and a function-value test resolves a minimum only
+to about sqrt(eps) ~ 1.5e-8: Brad's `--dls` trial 3 bottomed out at 1.16e-8, so C++ stopped
+`stationary` and python `lam_max`. `STATIONARY_REL` = 1e-8 is checked every pass;
+`STATIONARY_FLOOR` = 1e-6 is checked once no step improves (lam at `lam_max`), where a gradient
+that small is a minimum and a larger one a real failure. The `--dls` pin now turns every other
+trial of an arm with fewer than six joints off its subspace, and requires the same stop reason
+and the same distance in both languages.
+
+## The real part of the closed form: a seed, not the answer
+
+Measured on eight symbolic arms with m < 6 (Brad, ICP5p5_A21, MiniDD, Mackler13, Frei13,
+Craig417, Axtman13, Bartell), 40 targets each turned 0.3 rad and moved 0.1 L_reach off a
+reachable end-effector-pose ("off"), and 40 with the position then scaled by 1.5 ("far"). The
+closed form was evaluated in complex arithmetic (`cmath`, and atan2 continued as
+`-i log((x + iy)/sqrt(x^2 + y^2))`), and DLS run from the real part of every branch:
+
+- **FK(Re q) is never close enough to skip DLS.** It is a median 1.2 to 5.5 times farther from
+  T than the minimum DLS reaches from it, and within 1e-3 L_reach of that minimum for 0-3% of
+  branches (Brad, at 25-33%, is the exception).
+- **Branches that do not exist at T matter.** On far targets the best answer came from the real
+  part of a branch the real closed form returns as NaN at 53-57% of targets (MiniDD, Mackler13,
+  Frei13), 28% (Craig417). An off-subspace target alone vanishes fewer branches (7-30%).
+- The branch seeds reach the best of 40 random starts at 90-100% of targets, so `closest_<R>`
+  keeps a 32-start multistart behind them.
+
+## closest_<R>: measured
+
+| | |
+|---|---|
+| python, per call (8 robots, reachable / off / far, median) | 12-76 / 17-104 / 17-171 ms |
+| C++, per call (MiniDD, 60 off / far targets) | 1.0 ms mean, 2.4 ms worst |
+| nearest returned vs. 40 independent random starts (480 targets) | never beaten |
+| C++ vs python, slot by slot (`--closest`, 8 robots) | distance <= 1e-14 L_reach, joints <= 2.1e-7 |
+
+**Levenberg-Marquardt converges only linearly at a large residual**: the term it leaves out of
+the Hessian is the residual times the curvature of FK. The distance settles to four digits in
+about 50 iterations while the joint-pose creeps on, reaching `stationary` after 240 to 810 (Puma
+off-subspace, Mackler13 far). With a budget of 200 per seed, 61 of the ~1,570 joint-solution-vectors returned for those 480
+targets carried a "stopped short of a minimum" warning; at `CLOSEST_ITER` = 1000, 8. Those 8 are far targets
+where every branch falls into the same valley, flat enough that the joint-pose is still moving
+at 1000; the distance agrees with the multistart. A multistart seed gets `MULTISTART_ITER` (100)
+and the long budget only if it is already nearer than everything found, which keeps a call's
+worst case bounded.
+
+## Decisions
+
+**`closest_<R>` is in `IK_checked<R>.py`, a function of its own**, not a file `IK_closest<R>.py`
+or a section of `IK_equations<R>.py` (BH, 2026-12-05). That module already had FK, the pinned DLS, the multistart and the dict; a new
+file would have been one more artifact for every symbolic robot. Not a mode of `solve_<R>`,
+because the vectors mean something different (nearest, not exact). It is written for every
+symbolic robot, not only m < 6: an out-of-reach target on a six-joint arm has a nearest
+end-effector-pose too.
+
+**The complex closed form is the guarded body, rebound.** `_ikin_complex_<R>` is the same text
+as `_ikin_dc_<R>`, with the guards and sin, cos, sqrt, atan2 rebound as locals to complex
+continuations. In C++ the guards are renamed (`acos_c`, ...), because the double overload would
+win for an argument that is still a double, and every integer is printed as a double: `2*x` and
+`1 + x` do not compile when x is a `std::complex<double>`.

@@ -80,6 +80,7 @@ python3 -m scripts.check_solution_sets Puma --poses 20 --strict # ... exit 1 unl
 python3 -m scripts.numerical_closed_loop_sol_check Puma       # is the GENERATED python IK correct?
 python3 -m scripts.numerical_closed_loop_sol_check Raven-II   # ... same command for a HYBRID robot
 python3 -m scripts.numerical_closed_loop_sol_check Puma --degenerate  # all three IK modes at degenerate targets
+python3 -m scripts.numerical_closed_loop_sol_check MiniDD --closest   # closest_<R>: sound, a local minimum, not beaten
 
 python3 -m scripts.cpp_expr_check                             # do the two expression printers agree?
 python3 -m scripts.cpp_closed_loop_check --keep               # is the GENERATED C++ correct, and does it match the python?  (all 3 paths)
@@ -89,6 +90,7 @@ python3 -m scripts.cpp_closed_loop_check --dls Puma           # pin ikbt_dls.h a
 python3 -m scripts.cpp_closed_loop_check --onevar C-Arm       # same root set as the python search?  (on purpose)
 python3 -m scripts.cpp_closed_loop_check --hybrid Raven-II    # same refined postures?
 python3 -m scripts.cpp_closed_loop_check --degenerate Puma    # C++ checked mode = python's, repaired mode sound?
+python3 -m scripts.cpp_closed_loop_check --closest MiniDD     # C++ closest() = python's, slot for slot?
 ```
 
 How to compile the report: `cd LaTex && pdflatex ik_solution_<RobotName>.tex`  
@@ -256,12 +258,19 @@ against the true arm's FK. **Standalone** — it takes an FK callable, a Jacobia
 target pose, and knows nothing about the tree, so it is validated on robots that already solve
 exactly (perturb a known-good pose, confirm it comes back) with no dependence on the hybrid branch.
 
-`dq = J'(JJ' + lam^2 I)^-1 e`, with the residual `[dp ; w_rot*theta*axis]` and BH's scalar metric
-`||dp|| + w_rot*theta` sharing one rotation parameterisation and one weight, so the step and the
-stopping test agree about "closer". The Jacobian's rotation rows are scaled by `w_rot` to match.
-It converges quadratically, and it converges at the wrist singularity `th_5 = 0` where an
-undamped Newton step does not exist — which is what the damping is for. Convergence data:
+`dq = J'(JJ' + lam^2 I)^-1 e`, with the residual `e = [dp ; w_rot*theta*axis]` and the scalar
+metric `||e||`, its 2-norm, so the step and the stopping test minimise the same thing. The
+Jacobian's rotation rows are scaled by `w_rot` to match. It converges quadratically, and it
+converges at the wrist singularity `th_5 = 0` where an undamped Newton step does not exist —
+which is what the damping is for. At a target the arm cannot reach it stops as **`stationary`**,
+where the relative gradient `||J'e|| / (||J|| ||e||)` falls below 1e-8 (or below 1e-6 once no
+step improves), and the metric is the distance left: an answer, not a failure. Convergence data:
 @IKdocs/DEV_NOTES.md.
+
+**ONE LENGTH, `L_reach`** (`dh_analysis.L_reach()`, `numeric_ik.L_reach(M)`): half the arm
+stretched out, the sum of |a| and |d| over the constant DH cells, all rows. It is `w_rot` (one
+L_reach per radian) in every generated module and both languages, and every tolerance, watch
+scale and sampling range that must scale with the arm. `w_rot` has no default in the numerics.
 
 Two non-obvious requirements, both learned the hard way:
 
@@ -441,6 +450,14 @@ A caller picks how much checking it wants:
 | **symbolic** | `ikin_<R>(T)` in `IK_equations<R>.py` | `ikin(T)` | the closed form's B rows, nothing else |
 | **checked** | `solve_<R>(T)` in `IK_checked<R>.py` | `solve(T)` | the same B rows, each a dict / `ikbt::IKSolution` saying how far to trust it |
 | **repaired** | `solve_<R>(T, repair=True)` | `solve(T, true)` | as checked, with wrong or undefined rows at a degenerate target replaced by perturb-and-polish on the true arm |
+| **closest** | `closest_<R>(T)` in `IK_checked<R>.py` | `closest(T)` | for a T the arm cannot reach (m < 6, or out of reach): the vectors whose FK comes nearest T, `fk_error` the distance left |
+
+**`closest` SEEDS FROM THE REAL PART OF THE CLOSED FORM IN COMPLEX ARITHMETIC**
+(`_ikin_complex_<R>` / `ikin_complex()`, the guarded body with the guards rebound to complex
+continuations), so a branch that does not exist at T still gives a start: B slots, branch order,
+DLS from each to a local minimum, then a minimum from `q_current` and any nearer one a 32-start
+multistart finds. The real part is a seed, never the answer (1.2-5x the distance it leads to;
+DEV_NOTES).
 
 **THE KEYS ARE ONE TABLE**, `ikbtfunctions/solution_keys.py`, **for all three paths**: checked
 mode's `solve_<R>`, the one-variable `solve_<R>`, and the hybrid `refine_seed_<R>` /
@@ -482,7 +499,7 @@ deterministic; the two languages draw different numbers, so their repaired modes
 they find, not bit for bit. On random targets repair never runs.
 
 `cond_<R>(q)` (python `FK_numeric<R>.py`, C++ `cond()`) is the Jacobian's condition number with the
-rotation rows scaled by `w_rot`, so it does not change with the length unit.
+rotation rows scaled by `w_rot` = L_reach, so it does not change with the arm's size.
 
 **The report gains two sections** from `degenerate_conditions.py`: *Calling the IK* (the three
 modes and the key table) and *Degenerate conditions* (every watch value, its condition written

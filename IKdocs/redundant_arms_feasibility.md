@@ -167,7 +167,7 @@ M > threshold.
 
 J's top rows are in length units and its bottom rows are dimensionless. So w and cond(J) change with
 the choice of meters or millimeters, and their scale depends on how big the arm is. The DLS code
-already deals with this through `w_rot` and `dh_analysis.length_scale()`. Manipulability, cond(J) and
+scales the rotation rows by `w_rot` = L_reach (`dh_analysis.L_reach()`). Manipulability, cond(J) and
 cond(J_s) should all use J scaled the same way (rotation rows × L_reach, `manip_subspace.md` §3), so a threshold means the same thing on every arm.
 
 ## 7. A symbolic pseudoinverse only in structured form

@@ -14,8 +14,8 @@ stages (S0 … S8) are defined in `IKBT4_status_and_roadmap.md`; §6 maps this d
 - n is the number of joint variables.
 - m is the generic Jacobian rank, i.e. the dimension of the manipulator subspace (subspace §1.1).
 - **kr = n − m** is the degree of redundancy.
-- **`L_reach`** is the length that weights rotation error, `||dp|| + L_reach*theta`
-  (subspace §3).
+- **`L_reach`** is the length that weights rotation error, `sqrt(||dp||^2 + (L_reach*theta)^2)`:
+  half the arm stretched out (subspace §3, `dh_analysis.L_reach()`).
 - **ψ = (ψ_1, …, ψ_kr)** holds the *free joints*, one joint variable per degree of redundancy.
   For example, ψ = (th_1, th_4) on an arm with kr = 2.
 - The other m joints are the *solved* joints q_s, the ones the closed form gives in terms of ψ.
@@ -81,12 +81,14 @@ limit how far that carries to m < 6:
   real part is the limit itself, as with an arm stretched straight toward the target. Whether it
   holds for whole multi-variable solutions is **unmeasured**.
 
-**Proposal: use the real part as a seed, not as the answer.** A DLS refinement from FK(Re q) to
-the true metric minimum (§4.5) costs a few iterations. It also closes the gap subspace §3 left
-open, where "a branch can vanish" off the subspace and leave no seeds. A vanished branch still has
-a real part. Today the generated python turns these values into NaN (`acos_dc`); seeding needs a
-complex-evaluating variant of `ikin_given`. Stage S3c measures FK(Re q) against the DLS minimum on
-a few robots, and the result settles whether the seed is ever good enough to skip DLS.
+**The real part is a seed, not the answer** (measured in stage S3c, `DEV_NOTES.md`). On eight
+arms with m < 6, FK(Re q) is a median 1.2 to 5.5 times farther from T than the DLS minimum it
+leads to, so DLS always runs. A vanished branch still has a real part, which closes the gap
+subspace §3 left open, where "a branch can vanish" off the subspace and leave no seeds: out of
+reach, the best answer came from a branch the real closed form returns as NaN at about half the
+targets. The closed form is evaluated in complex arithmetic by a second copy of the checked
+module's guarded body (`_ikin_complex_<R>`, C++ `ikin_complex()`), with the guards rebound to
+complex continuations.
 
 ### 1.2 No current robot changes
 
@@ -416,9 +418,12 @@ These need only `jacobian()`, so they are built and tested before any symbolic w
 
 ### 4.5 Closest solution, m < 6 (subspace §3)
 
-DLS whose step and stopping test minimize the same scalar, with a `stationary` stop. Seeds come
-from the symbolic branches, from **the real parts of vanished branches** (§1.1), and from a
-multistart fallback. T* = FK(q*) is then the target for the redundant search.
+`closest_<R>(T, q_current, multistart)` in `IK_checked<R>.py` (C++ `closest()`), written for
+every symbolic robot. DLS whose step and stopping test minimise the same scalar, `||e||`, with a
+`stationary` stop where the gradient `J'e` vanishes. Seeds: the real part of every branch of the
+closed form in complex arithmetic (§1.1), one slot per branch, a local minimum each; then
+`q_current`; then a 32-start multistart, kept only where it beats everything found. T* = FK(q*) is
+then the target for the redundant search.
 
 ### 4.6 Chart singularities: a catalog, and find-then-polish
 
@@ -525,10 +530,12 @@ Every leaf gets a `test_*` fabricator and a `TestSolverNNN` class, and goes into
 
 ### 5.4 Changed: `numeric_ik.py`, `dh_analysis.py`, `Cpp_src/ikbt_dls.h`, `ikbt_pose_error.h`
 
-- `L_reach()` replaces both `W_ROT_DEFAULT` and `length_scale()` for the rotation weight
-  (subspace §3). **This moves the onevar and hybrid robots' recorded error numbers**, though not their
-  answers. It goes in its own commit with its own `--full --diff`.
-- The metric becomes a weighted 2-norm, and DLS gets a `stationary` stop. The `--dls` pin follows.
+- `L_reach()` replaces both `W_ROT_DEFAULT` and `length_scale()`, for the rotation weight and
+  for every tolerance, watch scale and sampling range that scales with the arm (subspace §3).
+  `w_rot` has no default in the numerics. Against the checked-in record it moved nothing.
+- The metric is the 2-norm of the residual, and DLS has a `stationary` stop (two levels:
+  `STATIONARY_REL` = 1e-8 each pass, `STATIONARY_FLOOR` = 1e-6 once no step improves). The `--dls`
+  pin turns every other trial of an m < 6 arm off its subspace.
 
 ### 5.5 New: `ikbtfunctions/output_redundant_python.py`
 
@@ -684,5 +691,4 @@ report states m.
 
 1. `given_source` replacing `onevar_source`, and the file rename `onevar_ik.py` → `given_ik.py`:
    now, or keep the old names?
-2. `closest_<R>` for n = m < 6: its own `IK_closest<R>.py`, or a section of `IK_equations<R>.py`?
-3. A `--free th_1` override of `given_rank`: wait until a robot needs it?
+2. A `--free th_1` override of `given_rank`: wait until a robot needs it?

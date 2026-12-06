@@ -26,7 +26,7 @@ id, never by release.
 | S3a | … rank gate | `subspace.py`, `subspace_rank` and the banner, `is_square` / `is_redundant`, `load_kinematics` in the tree, `numeric_only` stub (done) | | §3, §5.1 |
 | S3b | … null space | `nullspace.py`: N, guards, merits (done) | | §4.4, §5.2 |
 | S3m | … lengths in metres | every `Robot_Models` file in metres (seven converted from mm, cm, inches), the stretched-out-length check with `length_note`, units in every report (done); **declared record change** | | — |
-| S3c | … closest | `L_reach`, DLS `stationary` stop, `closest_<R>`, the real-part seed measurement; **declared record change** | | §1.1, §4.5 |
+| S3c | … closest | `L_reach` for every length, the 2-norm metric and DLS `stationary` stop, `closest_<R>` in both languages, the real-part seed measurement, `--closest` in both checkers (done); **declared record change** | | §1.1, §4.5 |
 | **S4** | Chart singularities | watch values for `ikin_<R>_given`, locate-seed-polish in the one-variable search, symbolic special-case branches | 4.0 | `redundancy_design.md` §4.6 |
 | **S5** | Redundant solver | the given-variable branch with p free joints, `IK_redundant<R>.py` returning the family dict, `numeric_only` filled in, sums of angles of any length; every redundant arm with n ≤ 6 (Planar4R, Planar5R) solved end to end; kr ≤ 2 | 4.0 | `redundancy_design.md` §3.4, §4.3 |
 | **S6** | More than six joints | kinematics for any number of DH rows n; RR7, Panda7 and RailPanda8 solved end to end | 4.0 | `redundancy_design.md` §5.8 |
@@ -49,8 +49,9 @@ each in its own commit with its own diff:
   RR7 in cm and MiniDD in inches; all are now in metres. The only recorded entry that moved is
   Raven-II's simplification, now written in metres (`a_5: 0.013 -> 0`, was `13 -> 0`), with its
   seed error in metres; every answer is unchanged.
-- **S3c**: the rotation weight becomes `L_reach`, which changes recorded error numbers but not
-  answers.
+- **S3c** (done): every length becomes `L_reach` and the metric the 2-norm of the residual.
+  Declared as a change of recorded error numbers; the record holds none of them, and the full
+  test run came back with all 32 robots unchanged.
 - **S4**: the one-variable search gains find-then-polish, so it can find more roots, and a robot
   given a symbolic special-case branch gains branches.
 - **S5, S6**: each test arm moves from `REDUNDANT_ROBOTS` to `ROBOT_LIST` (the full test-robot-set) in
@@ -66,7 +67,7 @@ are the two run-time steps of a hybrid solve, unrelated to these stages.
 
 ## How far ahead of the code are we?
 
-**S0 is done (2026-12-03), S1 is released as v3.0.1 (2026-12-04), S2 is done, and S3a (the rank gate), S3b (null space, guards, merits) and S3m (every length in metres) are built (2026-12-05).** Every robot is a file in `Robot_Models/`, read
+**S0 is done (2026-12-03), S1 is released as v3.0.1 (2026-12-04), S2 is done, and S3a (the rank gate), S3b (null space, guards, merits), S3m (every length in metres) and S3c (L_reach, the closest end-effector-pose) are built (2026-12-05).** Every robot is a file in `Robot_Models/`, read
 by a validating loader, and the five test arms are in, in the test-robot-set `REDUNDANT_ROBOTS`. Beyond that there
 are about 2,600 lines of design and theory (1,700 in the Markdown notes, 900 in the paper),
 detailed enough to implement from: modules, BT nodes, stages and tests.
@@ -93,14 +94,18 @@ detailed enough to implement from: modules, BT nodes, stages and tests.
 - The free-joint ranking on C-Arm (it picks th_6, not Friedman's d_1).
 - The one-variable search misses joint-solution-vectors next to a pole of the closed form (13 of 25 targets
   within 1e-3).
+- **The real part of the closed form is a seed, not the answer** (S3c): on eight arms with
+  m < 6, FK(Re q) is 1.2 to 5.5 times farther from an unreachable T than the DLS minimum it
+  leads to, and out of reach the best answer comes from a branch that does not exist at T about
+  half the time. `closest_<R>` is never beaten by an independent 40-start multistart (480
+  targets), at 15-170 ms in python and about 1 ms in C++.
 - **The v3.0 symbolic IK returns wrong joint-solution-vectors at degenerate targets**: tool straight down, joints
   at multiples of π/2, axis-aligned orientations. Fixed in v3.0.1 (S1): repaired mode recovers
   every generating joint-pose on all 26 symbolic robots, in both languages (`DEV_NOTES.md`).
 
 All prototypes are throwaway scripts outside the repo.
 
-**What is still assumed:** the real-part seed for targets off the subspace (§1.1 of the design), the
-chart sampling and pieces for kr ≥ 2, kinematics for n > 6, and the performance of
+**What is still assumed:** the chart sampling and pieces for kr ≥ 2, kinematics for n > 6, and the performance of
 every piece.
 
 ## The stages in more detail
@@ -245,7 +250,8 @@ its robot's code returns, in a section written from the same key table. This ren
 today's callers read, which is why it waits for 4.0.
 
 **S3. Foundations, no symbolic work.** The rank gate and its banner from the DH table alone (S3a),
-the null-space and merit tools (S3b), and the closest end-effector-pose for m < 6 (S3c).
+the null-space and merit tools (S3b), and the closest end-effector-pose for m < 6 (S3c), written
+for every symbolic robot as `closest_<R>` beside checked and repaired modes.
 
 S3a is useful on its own. Suppose a user types a DH table with a mistake that makes the arm
 redundant, such as two consecutive joints on one axis. Before S3a, IKBT spent minutes computing the

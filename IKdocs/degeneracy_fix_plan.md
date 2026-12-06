@@ -185,9 +185,9 @@ the same on every path; path-specific keys are added beside them. The list's len
   'branch':     int                                # row of the closed form it came from, 0 .. B-1
   'exists':     bool                               # False: branch does not exist at T, q all NaN
   'undefined':  [joint names]                      # NaN because a formula is undefined (§3.1); [] if none
-  'source':     'symbolic' | 'repaired' | 'onevar' | 'hybrid'   # ... | 'redundant' (S5)
+  'source':     'symbolic' | 'repaired' | 'onevar' | 'hybrid' | 'closest'   # ... | 'redundant' (S5)
   'alternates': [dict, ...]                        # repaired mode: further valid vectors seeded from this branch
-  'fk_error':   float                              # ||dp|| + w_rot*theta of FK(q) against T; NaN if q has NaN
+  'fk_error':   float                              # sqrt(||dp||^2 + (w_rot*theta)^2) of FK(q) against T; NaN if q has NaN
   'cond_J':     float                              # §3.6
   'degenerate': bool                               # any watch value below threshold (§3.3)
   'watch':      [ {'variable', 'form', 'condition', 'value'}, ... ]   # which formula, and where
@@ -195,8 +195,8 @@ the same on every path; path-specific keys are added beside them. The list's len
 }
 ```
 
-The rotation weight here, written `w_rot` / `w_rot_for` throughout this plan, becomes `L_reach`
-from stage S3c, and the metric its weighted 2-norm (`redundancy_design.md` §5.4).
+The rotation weight `w_rot` is `L_reach`, half the arm stretched out (`dh_analysis.L_reach()`),
+and L in every tolerance below is the same length (`redundancy_design.md` §5.4).
 
 `exists` and `undefined` tell apart the two kinds of NaN of §3.1, which a caller handles
 differently: a branch that does not exist is the arm, and nothing will reach T on it; an undefined
@@ -309,7 +309,7 @@ condition the 1/0 of §1 is NaN in checked and repaired modes, and stays `inf` (
 ### 3.4 Repair (repaired mode)
 
 **Repair runs only where it is needed:** when some slot is `degenerate`, or when no slot passes
-the FK check (`fk_error` below `ACCEPT_TOL` = 1e-6 L, L the arm's length scale). A closed-form
+the FK check (`fk_error` below `ACCEPT_TOL` = 1e-6 L, L = L_reach). A closed-form
 row that misses T away from any degenerate condition is a spurious branch of the solve, not a
 degeneracy (DZhang, Mackler13, MiniDD, Panda, Parkman13 have them at every target); it is left
 alone, with its "FK check failed" warning. So on random targets repair never runs, and checked
@@ -360,8 +360,8 @@ without LaTeX.
 
 `cond_<R>(q)` beside `jacobian_<R>(q)` in `FK_numeric<R>.py`, and `cond()` beside `jacobian()` in
 C++. It is written on every path, because every path writes the FK module. The rotation rows are
-scaled by `w_rot_for`, the weight DLS uses, so the number does not change when the user switches
-from metres to millimetres. (From stage S3c the weight is `L_reach`; `redundancy_design.md` §5.4.)
+scaled by `w_rot` = L_reach, the weight DLS uses, so the number does not depend on the arm's
+size.
 It is σ_max/σ_min over the min(n, 6) singular values, which is right while m = n, as for every
 current robot. A redundant arm's dicts report cond(J_m) instead (`redundancy_design.md` §4.4),
 since on an arm with m < n the plain number is infinite everywhere.
