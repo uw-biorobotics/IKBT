@@ -1483,3 +1483,59 @@ root sets on all five robots.
 - **An atan2 swing on its own** (y and x → 0 together) needs no toy: its error stays unimodal
   around the root, and golden section finds it, as it finds a bare 1/cos. The pole with an error
   rising as 1/distance is the form the search missed, and the toy (`test_ovgI`) is that form.
+
+
+# Warning codes, and the warning at a degenerate condition of T alone (2026-12-06, stage S4c)
+
+The plan for degenerate conditions is fix or warn (roadmap S4). This stage builds the warning half.
+
+## Codes, not sentences
+
+`warnings` used to hold free text with numbers in it ("arm singular: cond_J 1e+16, ..."), different
+in each path and each language. Every one of those numbers already had a key of its own (`cond_J`,
+`fk_error`, `watch`, `undefined`, `n_samples`), so a warning is now a code from `WARNING_CODES`
+(`solution_keys.py`), and a caller can test for it with `in`. Four free-text details were dropped,
+not moved to keys: the branch a `duplicate` repeats (compare `q`), the DLS stop reason behind
+`dls_stopped_short` and `not_converged`, the iteration count of a repair, and the exception text
+behind the hybrid `bad_seed`. No caller read any of them. Neither the checked-in record nor any
+test read warning text; one checker did (`--closest` matched "short of"), and now matches
+`dls_stopped_short`.
+
+## Which watch values belong to T alone
+
+Classified at codegen from the guarded closed form's own definitions, in solve order
+(`psi_dependent()`): a version moves with ψ if its expression mentions ψ or a version that does.
+That is the solution graph, read from the same expressions the code is written from. A version
+referred to but not defined counts as moving, so a gap can only lose a warning, never raise a
+false one. On ArmRobo it picks exactly the two `r_23` denominators of d_6 out of twelve watch
+values; d_6's numerator moves with th_3, its denominator does not.
+
+## Reading them at run time
+
+A watch value of T alone is the same at every ψ, so `solve_<R>` evaluates `watch_<R>_given` at
+`TARGET_PROBES` (8) fixed values and keeps the smallest finite magnitude: eight closed-form
+evaluations, nothing beside the search's own cost, and no second guarded function to emit in two
+languages. Several values rather than one, because a branch undefined at one ψ (an arcsine out of
+range upstream) would leave the watch NaN there.
+
+## Measured on ArmRobo
+
+Targets ε from r_23 = 0 (th_4 at 0 or π plus ε, |sin th_3| > 0.3), six per ε, python:
+
+| ε | warned | generating joint-pose found |
+|---|---|---|
+| 1e-2, 1e-6 | 0 of 6 | 6 of 6 |
+| 1e-8 | 6 of 6 | 6 of 6 |
+| 1e-9 | 6 of 6 | 5 of 6 |
+| 1e-12, 0 | 6 of 6 (one dict, `exists` False) | 0 of 6 |
+
+The warning starts at |r_23| < 1e-8, one decade before postures go missing: no miss was unwarned.
+C++ gives the same dict count, existence and warnings as python at six targets from 0 to 1e-2.
+`--breaks` on ArmRobo, T-alone rows at ε = 1e-2, 1e-3, 1e-6, 1e-9: every regular target's generating
+joint-pose found except one at 1e-9, which was warned.
+
+`--breaks` measures only regular targets beside a break of T alone. ArmRobo's r_23 also vanishes
+with sin th_3, which is an arm singularity (cond(J) ~1e12 at 1e-6 from it) and a break that moves
+with th_3. There the search returns a near-continuum of points (59 at one target), two of them
+1.3e-7 off: inside the search's `ACCEPT_TOL` (3e-7 L-weighted), outside the checker's elementwise
+1e-7. The rows for breaks that move with ψ already cover that locus.

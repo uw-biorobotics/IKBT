@@ -81,7 +81,7 @@ python3 -m scripts.numerical_closed_loop_sol_check Puma       # is the GENERATED
 python3 -m scripts.numerical_closed_loop_sol_check Raven-II   # ... same command for a HYBRID robot
 python3 -m scripts.numerical_closed_loop_sol_check Puma --degenerate  # all three IK modes at degenerate targets
 python3 -m scripts.numerical_closed_loop_sol_check MiniDD --closest   # closest_<R>: sound, a local minimum, not beaten
-python3 -m scripts.numerical_closed_loop_sol_check C-Arm --breaks     # one-variable search beside the poles of its closed form
+python3 -m scripts.numerical_closed_loop_sol_check C-Arm --breaks     # one-variable search beside the poles of its closed form, and the T-alone warning
 
 python3 -m scripts.cpp_expr_check                             # do the two expression printers agree?
 python3 -m scripts.cpp_closed_loop_check --keep               # is the GENERATED C++ correct, and does it match the python?  (all 3 paths)
@@ -448,6 +448,18 @@ the other two paths; here completeness is what the search exists to get right.
 Joint ranges stay out of the search: they are one range test applied to the accepted joint vectors
 afterwards. Revolute joints are compared modulo 2π when de-duplicating, and returned in [-π, π).
 
+**A DEGENERATE CONDITION OF T ALONE IS WARNED ABOUT, NOT REPAIRED** (stage S4c). A watch value
+that does not move with the assumed variable (ArmRobo's d_6 divides by `r_23`) is the same at every
+value the search tries, so no grid locates it, and near it the closed form loses precision
+everywhere: postures go missing from |r_23| ≈ 1e-9, and from 1e-12 none is found (DEV_NOTES).
+`target_watches()` (`output_checked_python.py`) picks those watch values at codegen by following
+the closed form's own definitions in solve order (`psi_dependent()`): `sin(th_3v1)` is constant in
+ψ when th_3 was solved from T alone. They are emitted as `TARGET_WATCHES` / `watch_target()`;
+`solve_<R>` reads them at `TARGET_PROBES` values and, below `WATCH_TOL`, puts `degenerate_target`
+on every dict, the condition in `watch`, and where nothing was found returns one dict with `exists`
+False, so `[]` keeps meaning nothing found AND nothing near. The fix for such a condition, where
+it is clean, is a symbolic special-case branch (S4b).
+
 `IK_onevar<Robot>.py`'s `__main__` picks a **random** pose and **prints its seed**; pass the seed back
 (`python3 CodeGen/Python/IK_onevarC-Arm.py 12345`) to get that pose again. A fixed seed exercises one
 pose forever and what goes wrong here is pose-dependent. It re-measures each solution's error from the
@@ -480,7 +492,12 @@ mode's `solve_<R>`, the one-variable `solve_<R>`, and the hybrid `refine_seed_<R
 (`known_value`, `n_samples`; `q_seed`, `iterations`); C++ returns `ikbt::IKSolution`, with every
 member, unset (NaN, -1, empty) where its path does not fill it. The generated
 docstrings and every report's *Calling the IK* section are written from it, and `TestSolver036`
-holds `ikbt::IKSolution` in `Cpp_src/ikbt_types.h` to it member for member.
+holds `ikbt::IKSolution` in `Cpp_src/ikbt_types.h` to it member for member. **`warnings` holds
+CODES, from the table `WARNING_CODES` in the same file** (`fk_check_failed`, `arm_singular`,
+`degenerate_target`, ...), each at most once, and no numbers: those have keys of their own. A
+generated module writes one only through `_warn()` (C++ `ikbt::add_warning()`) and carries the
+table as `WARNING_MEANING` (C++ `ikbt::warning_codes()`); `TestSolver036` holds the C++ table and
+every code either language emits to the python one, and the USER_MANUAL prints it.
 
 **THE CHECKED MODULE CARRIES ITS OWN GUARDED COPY OF THE CLOSED FORM**, written from the same
 sympy expressions in the same run by `guarded_closed_form()`, which both languages share, so
@@ -791,13 +808,9 @@ Please keep commit messages to 5 lines or less.
 
 ## Still open
 
-Degenerate conditions are **fixed or warned about** (`IKdocs/IKBT4_status_and_roadmap.md`, S4),
-in this order, before S5:
+Degenerate conditions are **fixed or warned about** (`IKdocs/IKBT4_status_and_roadmap.md`, S4).
+The warning half is built (S4c: warning codes, `degenerate_target`); next, before S5:
 
-1. **Warn** (stage S4c). `warnings` becomes a list of fixed codes, defined in one table and in
-   USER_MANUAL, on every path. A one-variable solve near a degenerate condition of T alone says so,
-   an empty answer included: ArmRobo's d_6 divides by `r_23`, and the search loses postures from
-   |r_23| ≈ 1e-9 and returns nothing from 1e-12 (DEV_NOTES). Needs watch values classified by
-   ψ-dependence through the solution graph.
-2. **Fix** (stage S4b). Where a degenerate condition is clean (a joint value, or an equality in T
-   alone), re-solve under it and emit the branch, as IKFast does.
+1. **Fix** (stage S4b). Where a degenerate condition is clean (a joint value, or an equality in T
+   alone, such as ArmRobo's `r_23 = 0`), re-solve under it and emit the branch, as IKFast does.
+   It uses S4c's `psi_dependent()`.

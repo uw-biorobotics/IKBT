@@ -271,7 +271,7 @@ int main()
             printf("  branch %d  %-9s fk_error %.1e", sol.branch,
                    sol.source.c_str(), sol.fk_error);
             if (!sol.warnings.empty())
-                printf("  <- %.48s...", sol.warnings[0].c_str());
+                printf("  <- %s", sol.warnings[0].c_str());   // a code:  fk_check_failed, ...
             printf("\n");
         }
     }
@@ -303,7 +303,7 @@ repaired mode
 Away from a degenerate condition, checked mode costs one FK and one `cond()` per branch, and
 repaired mode does nothing more. Repair runs only at a degenerate target or where no branch is
 right, and costs about a millisecond. A branch the closed form gets wrong away from any degenerate
-condition (a spurious branch) is left alone, with its "FK check failed" warning.
+condition (a spurious branch) is left alone, with its `fk_check_failed` warning.
 
 ### 2e. The closest end-effector-pose (MiniDD, a target it cannot reach)
 
@@ -388,14 +388,16 @@ int main()
         return 1;
     }
     for (const ikbt::IKSolution &s : sols) {
+        for (const std::string &w : s.warnings)       // codes:  completeness_unproven, ...
+            printf("WARNING %s: %s\n", w.c_str(), ikbt::warning_meaning(w).c_str());
+        if (!s.exists)                  // degenerate_target, and nothing found
+            continue;
         printf("q =");
         for (int j = 0; j < s.q.size(); ++j)
             printf(" %8.4f", s.q(j));
         printf("   %s=%7.4f  fk_error=%.2e  branch=%d  n=%d\n",
                CArm::KNOWN_VARIABLE, s.known_value,
                s.fk_error, s.branch, s.n_samples);
-        for (const std::string &w : s.warnings)       // e.g. MAX_SAMPLES reached
-            printf("   WARNING: %s\n", w.c_str());
     }
     return 0;
 }
@@ -441,9 +443,9 @@ namespace Raven = ikbt::Raven_II;
 int main()
 {
     //  A pose we know the TRUE arm reaches: its own FK on a joint vector.
-    //  d_3 is the insertion depth, in mm.
+    //  d_3 is the insertion depth, in metres.
     Eigen::VectorXd q0(6);
-    q0 << 0.30, 1.20, 50.0, 0.40, 0.60, -0.25;
+    q0 << 0.30, 1.20, 0.050, 0.40, 0.60, -0.25;
     const Eigen::Matrix4d T = Raven::fk(q0);
 
     //  PHASE I -- seeds from the APPROXIMATE arm, B rows, NaN where a
@@ -466,7 +468,7 @@ int main()
     //  PHASE IIa -- correct it against the TRUE arm.
     const ikbt::IKSolution r = Raven::refine_seed(T, seeds[pick]);
     if (!r.warnings.empty()) {
-        printf("%s\n", r.warnings[0].c_str());     // e.g. did not converge
+        printf("%s\n", r.warnings[0].c_str());     // e.g. not_converged
         return 1;
     }
     for (int j = 0; j < r.q.size(); ++j)
@@ -546,13 +548,26 @@ paths fill it:
 | `alternates` | `std::vector<IKSolution>` | repaired mode: further valid joint-solution-vectors seeded from this branch | symbolic |
 | `fk_error` | `double` | `sqrt(‖dp‖² + (w_rot·θ)²)` between `fk(q)` and T; NaN if `q` has NaN. closest: the distance left, 0 where T is reachable | all |
 | `cond_J` | `double` | `cond()` at `q` | all |
-| `degenerate` | `bool` | a watch value of this branch is below `watch_tol`: the formula is at or near a degenerate condition (one-variable: the root was polished beside a break of the closed form) | symbolic, one-variable |
-| `watch` | `std::vector<Watch>` | the degenerate conditions that are near (one-variable: the break it was polished beside) | symbolic, one-variable |
-| `warnings` | `std::vector<std::string>` | empty when clean; one plain line per problem | all |
+| `degenerate` | `bool` | a watch value of this branch is below `watch_tol`: the formula is at or near a degenerate condition (one-variable: the root was polished beside a break of the closed form, or T is near a degenerate condition of T alone) | symbolic, one-variable |
+| `watch` | `std::vector<Watch>` | the degenerate conditions that are near (one-variable: the break it was polished beside, and any condition of T alone that T is near) | symbolic, one-variable |
+| `warnings` | `std::vector<std::string>` | empty when clean; otherwise warning codes, each at most once, from `warning_codes()` (below) | all |
 | `known_value` | `double` | the value of the assumed variable at this root | one-variable |
 | `n_samples` | `int` | the grid resolution the search settled at | one-variable |
 | `q_seed` | `Eigen::VectorXd` | the joint-pose damped least squares started from | hybrid, closest |
 | `iterations` | `int` | damped-least-squares steps taken | hybrid, closest |
+
+**Warning codes.** `IKSolution::warnings` holds only codes from one table, each at most once:
+`warning_codes()` lists them with their meanings, the same table as `WARNING_CODES` in
+`ikbtfunctions/solution_keys.py` (a unit test holds the two equal, and holds every code either
+language emits to it). The codes and meanings are also in the USER_MANUAL and in every report's
+*Calling the IK* section. A code carries no numbers: the members behind it (`cond_J`, `fk_error`,
+`watch`, `undefined`, `n_samples`) do.
+
+| function | what it does |
+|---|---|
+| `const std::vector<std::pair<std::string, std::string>> &warning_codes()` | every code and its meaning |
+| `std::string warning_meaning(const std::string &code)` | the meaning of one code; empty if it is not one |
+| `void add_warning(IKSolution &s, const std::string &code)` | adds a code once; the one way generated code writes one |
 
 | function | line | what it does |
 |---|---|---|
@@ -817,7 +832,7 @@ searches for the values that are right.
 
 | symbol | what it is |
 |---|---|
-| `std::vector<IKSolution> solve(const Eigen::Matrix4d &T, int n_samples = N_SAMPLES)` | **the entry point.** Every joint-solution-vector that reaches `T`, with `known_value` and `n_samples` set, revolute joints in [-π, π). A root polished beside a pole of the closed form has `degenerate` true and the break in `watch` |
+| `std::vector<IKSolution> solve(const Eigen::Matrix4d &T, int n_samples = N_SAMPLES)` | **the entry point.** Every joint-solution-vector that reaches `T`, with `known_value` and `n_samples` set, revolute joints in [-π, π). A root polished beside a pole of the closed form has `degenerate` true and the break in `watch`. Near a degenerate condition of T alone (`watch_target()`) every solution has `degenerate_target` in `warnings` and the condition in `watch`, and where none was found the vector holds one solution with `exists` false saying so |
 | `std::vector<Eigen::VectorXd> ikin_given(const Eigen::Matrix4d &T, double <known>)` | the conditional closed form. The assumed value is an **argument**, not a constant |
 | `int ikin_array_given(double T[4][4], double sol[][], double <known>)` | fixed-array interface |
 | `void error_curves(const Eigen::Matrix4d &T, int n, std::vector<double> &values, std::vector<std::vector<double>> &curves)` | the raw scan at ONE resolution — for plotting, and for understanding a pose that comes back empty |
@@ -825,10 +840,11 @@ searches for the values that are right.
 | `std::vector<double> errors(const Eigen::Matrix4d &T, double value)` | the `ErrorsFn`. `INF` where a branch is undefined |
 | `SearchConfig search_config(int n_samples = N_SAMPLES)` | the baked-in config |
 | `std::vector<std::vector<double>> watch_given(const Eigen::Matrix4d &T, double <known>)` | the closed form's watch values at one assumed value, one list per branch (`watch_slots()`), with their table: `watch_forms()`, `watch_variables()`, `watch_conditions()`, `watch_scale()` |
+| `const std::vector<int> &watch_target()` | the watch values that do not move with the assumed variable: degenerate conditions of T alone, which `solve()` reads at `TARGET_PROBES` values and warns about below `WATCH_TOL` |
 | `const PolishConfig &polish_config()` | what the search's fourth mechanism needs from this robot |
 | `ROBOT`, `KNOWN_VARIABLE`, `COND_KNOWN_VARIABLE` | the robot, and which variable was assumed known |
 | `ONEVAR_JOINT_NAMES[]`, `ONEVAR_NDOF` | the order of `IKSolution::q` |
-| `SEARCH_LO`, `SEARCH_HI`, `PERIODIC`, `N_SAMPLES`, `MAX_SAMPLES`, `ACCEPT_TOL`, `DEDUP_TOL`, `ONEVAR_W_ROT` | the search parameters |
+| `SEARCH_LO`, `SEARCH_HI`, `PERIODIC`, `N_SAMPLES`, `MAX_SAMPLES`, `ACCEPT_TOL`, `DEDUP_TOL`, `WATCH_TOL`, `TARGET_PROBES`, `ONEVAR_W_ROT` | the search parameters |
 
 Two things to know about `ikin_given()`:
 
@@ -906,7 +922,7 @@ application program without a stray `main()`.
 Parkman13. The defect is the solver's, not the generator's: branches `disambiguate` could not
 resolve stay in the solution, and they are spurious at every target. Python returns the same rows.
 `ikin()` cannot tell them apart; `solve(T)` can: a spurious row's `IKSolution` has a large
-`fk_error` and the warning "FK check failed". If you are working with one of these, call `solve()`.
+`fk_error` and the warning `fk_check_failed`. If you are working with one of these, call `solve()`.
 
 ---
 

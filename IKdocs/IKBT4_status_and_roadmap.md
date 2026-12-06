@@ -29,7 +29,7 @@ id, never by release.
 | S3c | … closest | `L_reach` for every length, the 2-norm metric and DLS `stationary` stop, `closest_<R>` in both languages, the real-part seed measurement, `--closest` in both checkers (done); **declared record change** | | §1.1, §4.5 |
 | **S4** | Degenerate conditions: fix or warn | | 4.0 | `redundancy_design.md` §4.6 |
 | S4a | … locate, seed, polish | `watch_<R>_given` in both languages, the one-variable search's fourth mechanism in `SEARCH_CORE` and `ikbt_search.h`, revolute joints de-duplicated modulo 2π, the pole toy, `--breaks`, near-break poses in `--onevar` (done); **declared record change** | | §4.6 |
-| S4c | … warn | warning codes: the `warnings` key holds codes from one table, on every path and in both languages, each defined in USER_MANUAL; the ψ-dependence classification; a one-variable solve near a degenerate condition of T alone says so, an empty answer included | | §4.6 |
+| S4c | … warn | warning codes: the `warnings` key holds codes from one table, on every path and in both languages, each defined in USER_MANUAL; the ψ-dependence classification; a one-variable solve near a degenerate condition of T alone says so, an empty answer included (done) | | §4.6 |
 | S4b | … fix: symbolic special-case branches | where a degenerate condition is clean (a joint value, or an equality in T alone such as `r_23 = 0`), re-solve under it and emit the branch (IKFast's approach), on the symbolic and one-variable paths, in both languages | | §4.6 |
 | **S5** | Redundant solver | the given-variable branch with p free joints, `IK_redundant<R>.py` returning the family dict, `numeric_only` filled in, sums of angles of any length; every redundant arm with n ≤ 6 (Planar4R, Planar5R) solved end to end; kr ≤ 2 | 4.0 | `redundancy_design.md` §3.4, §4.3 |
 | **S6** | More than six joints | kinematics for any number of DH rows n; RR7, Panda7 and RailPanda8 solved end to end | 4.0 | `redundancy_design.md` §5.8 |
@@ -60,8 +60,8 @@ each in its own commit with its own diff:
   modulo 2π, so it can find more roots. Declared as a change of recorded root counts; at the
   record's probe joint-poses nothing moved, and the full test run came back with all 32 robots
   unchanged. The roots it adds are beside poles, which the probe joint-poses do not reach.
-- **S4c**: none expected. Warnings become codes, and neither the record nor any test reads
-  warning text; the record's probe joint-poses are not degenerate, so no new warning appears there.
+- **S4c** (done): none. Warnings became codes, and neither the record nor any test reads warning
+  text; the full test run came back with all 32 robots unchanged.
 - **S4b**: a robot given a symbolic special-case branch gains branches.
 - **S5, S6**: each test arm moves from `REDUNDANT_ROBOTS` to `ROBOT_LIST` (the full test-robot-set) in
   the stage that solves it (Planar4R and Planar5R in S5; RR7, Panda7 and RailPanda8 in S6), adding entries to the
@@ -76,7 +76,7 @@ are the two run-time steps of a hybrid solve, unrelated to these stages.
 
 ## How far ahead of the code are we?
 
-**S0 is done (2026-12-03), S1 is released as v3.0.1 (2026-12-04), S2 is done, and S3a (the rank gate), S3b (null space, guards, merits), S3m (every length in metres), S3c (L_reach, the closest end-effector-pose) and S4a (locate, seed, polish) are built (2026-12-05).** Every robot is a file in `Robot_Models/`, read
+**S0 is done (2026-12-03), S1 is released as v3.0.1 (2026-12-04), S2 is done, and S3a (the rank gate), S3b (null space, guards, merits), S3m (every length in metres), S3c (L_reach, the closest end-effector-pose) and S4a (locate, seed, polish) are built (2026-12-05), and S4c (warning codes, the warning at a degenerate condition of T alone) (2026-12-06).** Every robot is a file in `Robot_Models/`, read
 by a validating loader, and the five test arms are in, in the test-robot-set `REDUNDANT_ROBOTS`. Beyond that there
 are about 2,600 lines of design and theory (1,700 in the Markdown notes, 900 in the paper),
 detailed enough to implement from: modules, BT nodes, stages and tests.
@@ -291,7 +291,7 @@ guarded closed form from S1 with the assumed variable an input. It closes the ne
 which missed the generating joint-pose at 12 of 25 targets 1e-3 from the pole, now misses none down
 to 1e-9.
 
-**S4c. Warn.** Three parts.
+**S4c. Warn** (done). Three parts.
 
 1. **Warning codes.** `warnings` today holds free-form lines with numbers in them ("arm singular:
    cond_J 1e+16, …"). The numbers already have keys of their own (`cond_J`, `fk_error`, `watch`,

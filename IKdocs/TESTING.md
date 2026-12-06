@@ -349,9 +349,17 @@ beside a pole of the conditional closed form, where random targets land about 6
 times in 10,000. `--breaks` builds targets there, generically:
 `near_break_targets()` takes a random joint-pose, scans one joint at a time for
 a sign change of a denominator watch value of that joint-pose's own branch --
-one that moves with the assumed variable; a denominator of T alone is a
-degenerate condition of the target, not a pole in it -- bisects to the zero and
-moves ε off it, for ε = 1e-2, 1e-3, 1e-6, 1e-9.
+one that moves with the assumed variable, by the generated classification
+(`TARGET_WATCHES` in `IK_conditional<R>.py` lists the ones that do not) --
+bisects to the zero and moves ε off it, for ε = 1e-2, 1e-3, 1e-6, 1e-9.
+
+It then does the same beside a denominator of **T alone** (ArmRobo's d_6:
+`r_23`), a degenerate condition of the target that no grid can locate. There
+the search must either find the generating joint-pose or say it may not have:
+every returned dict carries the warning `degenerate_target`, and an empty
+answer is one dict with `exists` False. Only regular targets are measured in
+these rows; where the arm is singular as well (ArmRobo's `r_23` also vanishes
+with sin th_3, a break that moves with th_3), the rows above cover it.
 
 ```bash
 python3 -m scripts.numerical_closed_loop_sol_check C-Arm --breaks --keep
@@ -359,9 +367,10 @@ python3 -m scripts.numerical_closed_loop_sol_check C-Arm --breaks --keep
 
 A breach fails the robot: a regular target whose generating joint-pose is
 missing, an arm-singular target (cond(J) > 1e8 at the generating joint-pose)
-with no valid joint-solution-vector, or any returned vector that misses T. A
-robot whose closed form has no denominator that changes sign with the assumed
-variable is reported, not failed. The search itself is unit-tested by
+with no valid joint-solution-vector, any returned vector that misses T, or,
+beside a break of T alone, a missed generating joint-pose without
+`degenerate_target` on every dict. A robot whose closed form has no such
+denominator is reported, not failed. The search itself is unit-tested by
 `test_ovgI` in `TestSolver029`: a toy root 1e-3 from a pole, which the search
 first misses without watch values and then finds with them.
 

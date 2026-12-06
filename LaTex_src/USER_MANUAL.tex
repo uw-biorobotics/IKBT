@@ -308,7 +308,8 @@ for s in ck.solve_Puma(T, repair=True):   # one dict per branch, branch order
   the same away from a degenerate condition (the repair does not run) and up to
   a few hundred ms in Python (a few ms in C++) at one.
 \item \textbf{\code{warnings}} is \code{[]} for a branch you can use;  otherwise
-  one plain sentence per problem.  Every key is listed in the report's
+  warning codes, such as \code{'fk_check_failed'} or \code{'degenerate'}
+  (Section~\ref{sec:warnings}).  Every key is listed in the report's
   \emph{Calling the IK} section.
 \item The report's \emph{Degenerate conditions} section lists, for your robot,
   every condition under which the formula degenerates, and says whether each one
@@ -331,7 +332,7 @@ distance left, 0 where $T$ is reachable:
 \begin{lstlisting}
 for s in ck.closest_MiniDD(T):       # one dict per branch, then any nearer ones
     s['q'], s['fk_error']            # a local minimum, and the distance left
-    s['warnings']                    # [] or e.g. 'the same ... as branch 0'
+    s['warnings']                    # [] or e.g. ['duplicate']
 near = ck.closest_MiniDD(T, q_current=q_now)  # also search from where the arm is
 \end{lstlisting}
 
@@ -351,7 +352,7 @@ for s in ov.solve_C_Arm(T):  # one dict per joint-pose found
     s['known_value']  # the value of KNOWN_VARIABLE it was found at
     s['branch']       # which branch of the closed form it came from
     s['n_samples']    # the search resolution it settled at
-    s['warnings']     # [] unless something is worth knowing
+    s['warnings']     # [] unless something is worth knowing:  codes
 \end{lstlisting}
 
 \begin{itemize}
@@ -368,8 +369,16 @@ for s in ov.solve_C_Arm(T):  # one dict per joint-pose found
   Every key is listed in the report's \emph{Calling the IK} section.
 \item \code{[]} means no solution was \textbf{found}, which is not quite the same
   as unreachable.
+\item \textbf{Near a degenerate condition of $T$ alone} --- a denominator of the
+  closed form that does not change with the assumed variable, such as ArmRobo's
+  \code{r_23} --- the search loses precision at every value it tries, and can
+  miss joint-poses or find none.  Every dict then holds
+  \code{'degenerate_target'}, with the condition in \code{watch};  where
+  nothing was found, the list holds one dict saying so, with \code{exists}
+  False.  Move $T$ off the condition if your task allows it.
 \item If the search reached \code{MAX_SAMPLES}, it was still finding new
-  solutions when it stopped, and each dict's \code{warnings} says so:  every
+  solutions when it stopped, and each dict's \code{warnings} holds
+  \code{'completeness_unproven'}:  every
   returned one is still correct, but some may be missing.  Raise \code{max_samples} for that end-effector-pose:
   \code{solve_C_Arm(T, max_samples=16384)}.
 \item \code{ikin_<R>_given(T, value)}, in \file{IK_conditional<R>.py}, is the
@@ -392,6 +401,7 @@ approx = hy.ikin_Raven_II_approx(T)  # one approximate joint-pose per posture,
 seed = next(q for q in approx if np.all(np.isfinite(q)))  # pick a posture
 r = hy.refine_seed_Raven_II(T, seed)  # numerical refinement on the true arm
 if not r['warnings']:                # converged:  r['fk_error'] <= 1e-9
+                                     # (else ['not_converged'])
     r['q']                           # puts the REAL arm at T
 
 for r in hy.refine_all_Raven_II(T):  # every posture, refined;  entry b from row b
@@ -418,6 +428,39 @@ Only a corrected joint-pose, solved by the numerical solver
 (\code{DH_CHANGES}) and its
   cost.
 \end{itemize}
+
+\subsection{Warning codes (every method)}\label{sec:warnings}
+
+Every dict's \code{warnings} is \code{[]} when there is nothing to report,
+and otherwise a list of \textbf{codes} from this one table, each at most once.
+A code names the problem;  the numbers behind it are in the dict's other keys
+(\code{fk_error}, \code{cond_J}, \code{watch}, \code{undefined}), so a code
+carries none.  The generated module has the same table as
+\code{WARNING_MEANING}, the C++ as \code{ikbt::warning_meaning(code)}, and the
+report's \emph{Calling the IK} section prints the rows for your robot's method.
+
+\begin{center}\small
+\begin{tabularx}{\textwidth}{@{}lp{0.17\textwidth}L@{}}
+\toprule
+code & method & meaning \\
+\midrule
+\code{degenerate} & checked, repaired & a watch value of this branch is below \code{WATCH_TOL}:  the formula is at or near a degenerate condition, and watch says which \\
+\code{undefined} & checked, repaired & a formula is undefined at T (a division by zero, atan2(0, 0)):  the joints named in undefined are NaN \\
+\code{fk_check_failed} & checked, repaired & q is finite, but its forward kinematics misses T by more than \code{ACCEPT_TOL}:  a branch that never reaches T, or one a degenerate condition made wrong (repaired mode replaces it there) \\
+\code{repaired_wrong} & checked, repaired & q was found by repair:  the closed form's own vector for this branch failed the forward kinematics check \\
+\code{repaired_undefined} & checked, repaired & q was found by repair:  the closed form's own vector for this branch was undefined \\
+\code{repaired_alternate} & checked, repaired & in alternates:  a further joint-solution-vector that repair found from a seed of this branch \\
+\code{arm_singular} & checked, repaired, one-variable, closest & \code{cond_J} is above \code{SINGULAR_COND}:  the arm is singular at q, which is one of a continuum of joint-solution-vectors \\
+\code{completeness_unproven} & one-variable & the search reached \code{MAX_SAMPLES} before two successive resolutions agreed:  every root returned reaches T, but one may be missing \\
+\code{degenerate_target} & one-variable & T is near a degenerate condition of the closed form that is the same at every value of the assumed variable (watch says which):  the search loses precision there and can miss postures, so the list may be incomplete;  when nothing was found, this is the one dict, with exists False \\
+\code{no_seed} & hybrid, closest & no finite seed for this branch at T (hybrid:  the simplified arm's branch does not exist there;  closest:  the closed form is undefined even in complex arithmetic):  exists is False and q is all NaN \\
+\code{bad_seed} & hybrid & the seed could not be refined (it has the wrong number of joints, or refinement raised an error):  q is all NaN \\
+\code{not_converged} & hybrid & damped least squares stopped with \code{fk_error} above tol:  the true arm may not reach T from this seed, or at all \\
+\code{dls_stopped_short} & closest & damped least squares stopped at its iteration or damping limit before reaching a minimum:  \code{fk_error} is where it stopped \\
+\code{duplicate} & closest & the same joint-solution-vector as an earlier dictionary in the list \\
+\bottomrule
+\end{tabularx}
+\end{center}
 
 \subsection{Forward kinematics and Jacobian (every method)}
 
@@ -624,12 +667,16 @@ g++ dies on ``\code{XXXXX}'' in the C++ compile
 no \file{FK_numeric<R>.py} after a symbolic solve
   & same cause:  FK needs every parameter to have a value.  The IK is still
     fine. \\\hline
-hybrid:  ``did not converge'' warning
+hybrid:  \code{'not_converged'} warning
   & the real arm does not reach $T$ from that starting joint-pose.  Try
     another, or the arm's current joint-pose;  if none converges, $T$ may be
     unreachable. \\\hline
-one-variable:  ``reached MAX\_SAMPLES'' warning
+one-variable:  \code{'completeness_unproven'} warning
   & the search has not settled;  raise \code{max_samples}. \\\hline
+one-variable:  \code{'degenerate_target'} warning
+  & $T$ is at or near a degenerate condition of $T$ alone (\code{watch} names it):
+    the list may be incomplete.  Move $T$ a little off the condition, if the
+    task allows. \\\hline
 one-variable:  \code{[]} for an end-effector-pose you believe reachable
   & raise \code{n_samples}/\code{max_samples}, and plot \code{error_curves_<R>(T)} to
     see the error curves. \\\hline
