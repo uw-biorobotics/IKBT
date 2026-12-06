@@ -60,13 +60,9 @@ def write_hybrid_top_cpp(M_true, true_name, derived_name, edits_text,
     jnames = [str(s) for s in nik.joint_symbols(M_true, ndof)]
 
     #  w_rot HAS NO CORRECT DEFAULT, so it is computed per robot and baked
-    #  into the generated file.  The metric is ||dp|| + w_rot*theta, which
-    #  needs a length per radian;  nothing records a model's units, and they
-    #  differ across the robot set -- Puma is in metres, KinovaLite in
-    #  millimetres.  w_rot_for() avoids the question by using one
-    #  characteristic arm length per radian, which behaves the same either
-    #  way.
-    w_rot = float(nik.w_rot_for(M_true, ndof))
+    #  into the generated file:  one L_reach (half the arm stretched out)
+    #  per radian, the same trade-off relative to size on any arm.
+    w_rot = nik.L_reach(M_true)
 
     print(section_banner('the two phases   -- THE ENTRY POINT   (%s)'
                          % true_name), file=f)
@@ -95,8 +91,8 @@ def write_hybrid_top_cpp(M_true, true_name, derived_name, edits_text,
     #  it, in this same namespace and from the same M_true.ndof.
     print('', file=f)
     print('//  The weight that puts position error and orientation error', file=f)
-    print('//  into comparable units:  one characteristic arm length per', file=f)
-    print('//  radian, in whatever length unit the DH table uses.', file=f)
+    print('//  into comparable units:  one L_reach (half the arm stretched', file=f)
+    print('//  out) per radian, in metres.', file=f)
     print('const double W_ROT = %.17g;' % w_rot, file=f)
     print('', file=f)
     print('//  Phase II has converged when the TRUE arm reaches the goal pose', file=f)

@@ -204,29 +204,41 @@ def joint_cell(dh, vv, r):
     return (r, TH if rotary else D), ('rot' if rotary else 'pris')
 
 
-def length_scale(dh, pvals, vv, ndof):
-    '''A characteristic length for the arm:  the median magnitude of its
-       non-zero constant a and d cells (1.0 if it has none).
+def stretched_length(dh, pvals):
+    '''The arm stretched out:  the sum of |a| and |d| over every DH cell that
+       is a constant once pvals are substituted.  Every row counts, fixed
+       rows included (a tool offset is part of the arm);  a cell holding a
+       joint variable, or a parameter with no value, is skipped.  In the
+       model's unit, metres (ik_robots.py).'''
 
-       Used for two things that need a length and have no other source, both
-       documented where they are used:  the prismatic sampling range, and the
-       default weight that converts a rotation error into a length.  M.jlims
-       exists but is a hardcoded +-pi placeholder that nothing sets per robot,
-       so it is no help.'''
-
-    mags = []
-    for r in range(ndof):
-        (jr, jc), _ = joint_cell(dh, vv, r)
+    num = numeric_pvals(pvals)
+    total = 0.0
+    for r in range(dh.shape[0]):
         for c in (A, D):
-            if (r, c) == (jr, jc):
-                continue                      # a joint variable, not a length
-            e = cell(dh, pvals, r, c)
-            if e.free_symbols:
-                continue                      # undecidable
-            v = abs(float(e))
-            if v > 0:
-                mags.append(v)
-    return float(np.median(mags)) if mags else 1.0
+            e = sp.sympify(dh[r, c]).subs(num)
+            if not e.free_symbols:
+                total += abs(float(e))
+    return total
+
+
+def L_reach(dh, pvals):
+    '''THE arm's length:  half its stretched-out length, roughly its mean
+       reach (IKdocs/manip_subspace.md section 3).  1.0 if the arm has no
+       constant length at all (a pure wrist).
+
+       It is the one length every unit-dependent number in IKBT is measured
+       against:  the rotation weight (one L_reach per radian, the lever arm
+       that turns a rotation error into a displacement), the tolerances
+       relative to the arm's size, the scale of a watch value, and the range
+       a prismatic joint is sampled over.  So a 0.2 m arm and a 2 m arm get
+       the same displacement-rotation trade-off relative to their size.
+
+       A prismatic joint's stroke is not counted (no joint limits yet), so a
+       prismatic-heavy arm gets an underestimate;  a caller can pass its own
+       w_rot.'''
+
+    L = 0.5 * stretched_length(dh, pvals)
+    return L if L > 0 else 1.0
 
 
 def compile_rows(dh, pvals, vv, ndof):
@@ -272,7 +284,7 @@ def sample_joints(kinds, rng, L):
 
        Sampling ranges are stated here rather than read from the robot, because
        there is nowhere to read them from:  +-pi for a revolute joint, and
-       +-length_scale for a prismatic one.  Both are declared, not discovered.'''
+       +-L_reach for a prismatic one.  Both are declared, not discovered.'''
 
     return [rng.uniform(-np.pi, np.pi) if k == 'rot' else rng.uniform(-L, L)
             for k in kinds]
@@ -299,12 +311,10 @@ def displacement_metric(dh, dh_simp, pvals, vv, ndof, n=200, seed=0,
        comparable units.  It is BH's angle/axis scalar -- position error plus
        the rotation angle scaled by a length.
 
-       w_rot defaults to length_scale(), i.e. one radian of orientation error
-       counts as much as one characteristic link length.  BH's stated convention
-       is 1 metre per radian, and every model's lengths are in metres, so
-       w_rot=1.0 gives exactly that.'''
+       w_rot defaults to L_reach(), i.e. one radian of orientation error
+       counts as much as the arm's mean reach.'''
 
-    L = length_scale(dh, pvals, vv, ndof)
+    L = L_reach(dh, pvals)
     if w_rot is None:
         w_rot = L
 

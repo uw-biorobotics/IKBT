@@ -669,10 +669,9 @@ def write_onevar_top(M, name, known, dirname=DIR_NAME, n_samples=128,
     max_samples = max(n_samples, 1 << max(1, int(max_samples) - 1).bit_length())
     ndof = M.ndof
     jnames = [str(s) for s in nik.joint_symbols(M, ndof)]
-    #  `or 1.0`:  w_rot scales the acceptance tolerance, and a degenerate DH
-    #  table (every length zero) would otherwise make it 0 -- a test no root
-    #  can pass, so a solve that worked would report nothing found.
-    w_rot = float(nik.w_rot_for(M, ndof)) or 1.0
+    #  L_reach, never 0 (a pure wrist gets 1.0):  w_rot scales the acceptance
+    #  tolerance, which at 0 would be a test no root can pass.
+    w_rot = nik.L_reach(M)
     lo, hi, periodic = search_domain(M, known, ndof)
 
     if not os.path.isdir(dirname):      #  generated dir, not in a fresh clone
@@ -745,10 +744,9 @@ def _sibling(filename, modname):
         print('JOINT_NAMES    = %r' % jnames, file=f)
         print('NDOF           = %d' % ndof, file=f)
         print('', file=f)
-        print('#  One characteristic arm length per radian:  the weight that puts', file=f)
-        print('#  position error and orientation error in comparable units.  Baked', file=f)
-        print("#  in because nothing records a model's units and they are not", file=f)
-        print('#  consistent across the robot set.  In the DH table\'s units.', file=f)
+        print('#  One L_reach (half the arm stretched out) per radian:  the weight', file=f)
+        print('#  that puts position error and orientation error in comparable', file=f)
+        print('#  units, the same for a small arm and a large one.  Metres.', file=f)
         print('W_ROT          = %r' % float(w_rot), file=f)
         print('', file=f)
         if periodic:
@@ -780,7 +778,7 @@ def _sibling(filename, modname):
         print('MAX_SAMPLES    = %d' % int(max_samples), file=f)
         print('', file=f)
         print('#  A refined minimum is a SOLUTION only if it gets this close --', file=f)
-        print('#  a millionth of an arm length.  Loose enough to survive float', file=f)
+        print('#  a millionth of L_reach.  Loose enough to survive float', file=f)
         print('#  noise in the closed form, tight enough that a local dip which', file=f)
         print('#  is not a root cannot pass.', file=f)
         print('ACCEPT_TOL     = %r' % (1e-6 * float(w_rot)), file=f)

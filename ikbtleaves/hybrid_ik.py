@@ -132,7 +132,7 @@ class simplified_arm(b3.Action):
         #  ticks at most once per solve and only for an arm that already failed.
         self.n_samples = 200
         self.seed = 0
-        self.w_rot = None          # None -> dh_analysis picks the length scale
+        self.w_rot = None          # None -> dh_analysis uses L_reach
 
     def tick(self, tick):
         bb = tick.blackboard

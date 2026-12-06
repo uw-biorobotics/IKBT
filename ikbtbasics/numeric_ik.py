@@ -38,12 +38,10 @@ import sympy as sp
 import ikbtbasics.dh_analysis as da
 
 
-#  Weight on the orientation error, in metres per radian (every robot model
-#  is in metres, ik_robots.py).  The convergence metric is
-#  ||dp|| + w_rot * theta;  1.0 is BH's 1 metre per radian.  w_rot is an
-#  explicit parameter everywhere, and w_rot_for() is the size-relative
-#  alternative:  one characteristic arm length per radian.
-W_ROT_DEFAULT = 1.0
+#  The weight on the orientation error, w_rot, is a length per radian, and it
+#  is an explicit argument everywhere:  the numerics cannot know the arm.
+#  L_reach(M) is the one value every generated module uses -- half the arm's
+#  stretched-out length, so a radian costs one mean reach (dh_analysis).
 
 
 ###############################################################################
@@ -233,7 +231,7 @@ def rotation_angle_axis(Rerr):
     return theta, axis / n
 
 
-def pose_error(T, T_d, w_rot=W_ROT_DEFAULT):
+def pose_error(T, T_d, w_rot):
     '''(residual, metric) between the current pose T and the target T_d.
 
        residual is the 6-vector  [dp ; w_rot * theta * axis]  used by the LM
@@ -256,15 +254,12 @@ def pose_error(T, T_d, w_rot=W_ROT_DEFAULT):
     return residual, metric
 
 
-def w_rot_for(M, ndof=6):
-    '''A unit-free w_rot:  one characteristic arm length per radian.
+def L_reach(M):
+    '''The arm's length, dh_analysis.L_reach():  half its stretched-out
+       length.  The rotation weight w_rot (one L_reach per radian), and every
+       tolerance and range that must scale with the arm, use it.'''
 
-       For a caller that does not know the model's units:  a radian of
-       orientation error costs about as much as being one arm-length away.
-       Scale-invariant, so it behaves the same on metre and millimetre models.
-       This is NOT the 1 m/rad metric.'''
-
-    return float(da.length_scale(M.DH, M.pvals, M.vv, ndof))
+    return float(da.L_reach(M.DH, M.pvals))
 
 
 ###############################################################################
@@ -272,7 +267,7 @@ def w_rot_for(M, ndof=6):
 #    The solver
 #
 
-def solve_numeric(fk, jac, q0, T_d, w_rot=W_ROT_DEFAULT, tol=1e-9,
+def solve_numeric(fk, jac, q0, T_d, w_rot, tol=1e-9,
                   max_iter=100, lam0=1e-3, lam_min=1e-12, lam_max=1e12):
     '''Refine the seed q0 so that fk(q) matches T_d.  Damped least squares.
 
@@ -458,14 +453,14 @@ class TestSolver022(unittest.TestCase):
         fk = fk_callable(M)
         q = [0.3, -0.4, 0.5, 0.6, -0.7, 0.8]
         T = fk(q)
-        e, m = pose_error(T, T)
+        e, m = pose_error(T, T, 1.0)
         self.assertLess(np.max(np.abs(e)), 1e-12, fs + ' (residual not zero)')
         self.assertLess(m, 1e-12, fs + ' (metric not zero)')
 
         #  a pure translation of 0.1 must read as exactly 0.1
         T2 = T.copy()
         T2[0, 3] += 0.1
-        e, m = pose_error(T, T2)
+        e, m = pose_error(T, T2, 1.0)
         self.assertAlmostEqual(m, 0.1, places=9,
                                msg=fs + ' (translation not measured in length units)')
 
@@ -516,14 +511,15 @@ class TestSolver022(unittest.TestCase):
         fs = ' numeric_ik convergence FAIL'
         rng = np.random.RandomState(7)
 
-        for name, w in (('Puma', 1.0), ('KinovaLite', 1000.0)):
+        for name in ('Puma', 'KinovaLite'):
             M, R, unks = _robot(name)
             fk = fk_callable(M)
             jac = jacobian_callable(M)
 
-            #  scale the tolerance to the model:  1e-9 m on a metre robot is
-            #  1e-6 mm on a millimetre one, which is not the same demand.
-            tol = 1e-8 * max(1.0, w)
+            #  w_rot and the tolerance both scale with the arm (L_reach), so
+            #  the same demand is made of a large arm and a small one.
+            w = L_reach(M)
+            tol = 1e-8 * w
 
             q_true = np.array([0.4, -0.6, 0.7, 0.9, -0.5, 0.3])
             T_d = fk(q_true)

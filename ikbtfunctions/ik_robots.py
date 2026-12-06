@@ -368,23 +368,13 @@ def robot_params(name):
     return [dh, vv, params, pvals, variables]
 
 
-def arm_length(dh, pvals, unknowns):
+def arm_length(dh, pvals, unknowns=None):
     '''The total arm length:  the sum of |a| and |d| over the DH cells
-       that are constants, pvals substituted -- the arm stretched out.
-       A cell holding a joint variable, or a parameter with no value, is
-       skipped.'''
-    joints = {getattr(u, 'symbol', u) for u in unknowns}
-    num = {k: v for k, v in pvals.items() if not isinstance(v, str)}
-    total = 0.0
-    for r in range(dh.shape[0]):
-        for c in (1, 2):
-            e = sp.sympify(dh[r, c])
-            if e.free_symbols & joints:
-                continue
-            e = e.subs(num)
-            if not e.free_symbols:
-                total += abs(float(e))
-    return total
+       that are constants, pvals substituted -- the arm stretched out
+       (dh_analysis.stretched_length;  L_reach is half of it).  A cell
+       holding a joint variable, or a parameter with no value, is skipped.'''
+    from ikbtbasics.dh_analysis import stretched_length
+    return stretched_length(dh, pvals)
 
 
 def length_check(name):

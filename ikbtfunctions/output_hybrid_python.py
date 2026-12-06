@@ -197,9 +197,9 @@ def write_hybrid_top(M_true, true_name, derived_name, edits_text, cost_text,
     jnames = [str(s) for s in nik.joint_symbols(M_true, ndof)]
 
     #  w_rot is baked in per robot rather than defaulted in the numerics:
-    #  w_rot_for(), one characteristic arm length per radian, so a radian of
-    #  orientation error costs the same on a small arm as on a large one.
-    w_rot = nik.w_rot_for(M_true, ndof)
+    #  one L_reach per radian, so a radian of orientation error costs the
+    #  same, relative to the arm's size, on a small arm as on a large one.
+    w_rot = nik.L_reach(M_true)
 
     if not os.path.isdir(dirname):      #  generated dir, not in a fresh clone
         os.makedirs(dirname)
@@ -265,11 +265,9 @@ def _sibling(filename, modname):
         print('NDOF            = %d' % ndof, file=f)
         print('', file=f)
         print('#  The weight that puts position error and orientation error', file=f)
-        print('#  into comparable units:  one characteristic arm length per', file=f)
-        print('#  radian.  It is written in here rather than defaulted because', file=f)
-        print('#  nothing records a model\'s units and they differ across the', file=f)
-        print('#  robot set -- some arms are in metres, some in millimetres.', file=f)
-        print('#  The value is in whatever length unit the DH table uses.', file=f)
+        print('#  into comparable units:  one L_reach (half the arm stretched', file=f)
+        print('#  out) per radian, in metres, so the trade-off is the same', file=f)
+        print('#  relative to the arm\'s size on a small arm as on a large one.', file=f)
         print('W_ROT           = %r' % float(w_rot), file=f)
         print('', file=f)
         print('#  Phase II has converged when the TRUE arm reaches the goal pose', file=f)

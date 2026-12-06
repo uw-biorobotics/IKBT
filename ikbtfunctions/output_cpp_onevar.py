@@ -64,10 +64,9 @@ def write_onevar_top_cpp(M, name, known, f, n_samples=128, max_samples=4096):
 
     ndof = M.ndof
     jnames = [str(s) for s in nik.joint_symbols(M, ndof)]
-    #  `or 1.0`:  w_rot scales the acceptance tolerance, and a degenerate DH
-    #  table with every length zero would make it 0 -- a test no root can
-    #  pass, so a working solve would report nothing found.
-    w_rot = float(nik.w_rot_for(M, ndof)) or 1.0
+    #  L_reach, never 0 (a pure wrist gets 1.0):  w_rot scales the acceptance
+    #  tolerance, which at 0 would be a test no root can pass.
+    w_rot = nik.L_reach(M)
     lo, hi, periodic = search_domain(M, known, ndof)
 
     print(section_banner('the 1-D search over %s   -- THE ENTRY POINT'
@@ -94,8 +93,8 @@ def write_onevar_top_cpp(M, name, known, f, n_samples=128, max_samples=4096):
     print('const int ONEVAR_NDOF = %d;' % ndof, file=f)
     print('', file=f)
     print('//  The weight that puts position error and orientation error', file=f)
-    print('//  into comparable units:  one characteristic arm length per', file=f)
-    print('//  radian, in whatever length unit the DH table uses.', file=f)
+    print('//  into comparable units:  one L_reach (half the arm stretched', file=f)
+    print('//  out) per radian, in metres.', file=f)
     print('const double ONEVAR_W_ROT = %.17g;' % w_rot, file=f)
     print('', file=f)
     if periodic:
@@ -121,7 +120,7 @@ def write_onevar_top_cpp(M, name, known, f, n_samples=128, max_samples=4096):
     print('const int MAX_SAMPLES = %d;' % int(max_samples), file=f)
     print('', file=f)
     print('//  A refined minimum counts as a SOLUTION only if it gets this', file=f)
-    print('//  close to the goal pose:  a millionth of an arm length.', file=f)
+    print('//  close to the goal pose:  a millionth of L_reach.', file=f)
     print('const double ACCEPT_TOL = %.17g;' % (1e-6 * float(w_rot)), file=f)
     print('//  Two solutions closer than this in every joint are one.', file=f)
     print('const double DEDUP_TOL  = 1e-6;', file=f)

@@ -502,7 +502,7 @@ def check_dls(name, n_trials=6, seed=13, verbose=False):
 
     ident = cpp_identifier(name)
     ndof = M.ndof
-    w_rot = float(nik.w_rot_for(M, ndof))
+    w_rot = nik.L_reach(M)
     py_fk = nik.fk_callable(M, ndof)
     py_jac = nik.jacobian_callable(M, ndof)
 

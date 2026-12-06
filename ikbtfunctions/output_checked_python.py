@@ -44,7 +44,6 @@ import re
 import sympy as sp
 
 import ikbtbasics.numeric_ik as nik
-import ikbtbasics.dh_analysis as da
 from ikbtfunctions.output_python import py_identifier
 from ikbtfunctions.output_numeric_common import (DIR_NAME, MODULE_HEADER,
                                                  POSE_ERROR_CORE)
@@ -494,7 +493,7 @@ def guarded_closed_form(Robot):
     jnames = [str(s) for s in nik.joint_symbols(M, ndof)]
     revolute = [bool(M.vv[i] == 1) for i in range(ndof)]
     pvals = {str(k): float(v) for k, v in nik.pvals_numeric(M).items()}
-    length = float(da.length_scale(M.DH, M.pvals, M.vv, ndof))
+    length = nik.L_reach(M)
     prismatic = {j for j, r in zip(jnames, revolute) if not r}
     cat = WatchCatalog(pvals, length, prismatic)
 
@@ -532,7 +531,7 @@ def guarded_closed_form(Robot):
                     for row in Robot.solListMatrix]
     return {'name': name, 'ident': py_identifier(name), 'ndof': ndof,
             'jnames': jnames, 'revolute': revolute, 'pvals': pvals,
-            'length': length, 'w_rot': nik.w_rot_for(M, ndof), 'cat': cat,
+            'length': length, 'w_rot': length, 'cat': cat,
             'body': body, 'slot_rows': slot_rows,
             'slot_watches': slot_watches}
 
@@ -587,8 +586,8 @@ def write_checked_module(Robot, dirname=DIR_NAME):
         p(f'NDOF = {ndof}')
         p(f'B = {len(rows)}             #  branches:  every call returns B dicts')
         p(f'REVOLUTE = np.array({revolute!r})')
-        p(f'LENGTH = {length!r}       #  the arm\'s length scale L')
-        p(f'W_ROT = {w_rot!r}        #  one L per radian')
+        p(f'LENGTH = {length!r}       #  L_reach:  half the arm stretched out, m')
+        p(f'W_ROT = {w_rot!r}        #  one L_reach per radian')
         p(f'ACCEPT_TOL = {ACCEPT_REL * length!r}   #  fk_error below this is right')
         p(f'WATCH_TOL = {WATCH_TOL!r}      #  a watch value below this is degenerate')
         p('SINGULAR_COND = 1e8      #  cond_J above this:  the arm is singular')

@@ -85,14 +85,13 @@ import time
 import numpy as np
 
 import ikbtbasics.numeric_ik as nik
-import ikbtbasics.dh_analysis as da
 
 FAMILIES = ('halfpi', 'axis', 'down', 'random')
 
 #  The acceptance tolerance:  max-abs difference between FK(q) and T, the
 #  same test numerical_closed_loop_sol_check applies to an evaluated closed
 #  form.  Each family's line also reports, in arm units (pose_error with
-#  w_rot_for), the largest error accepted and the smallest rejected:  the gap
+#  w_rot = L_reach), the largest error accepted and the smallest rejected:  the gap
 #  between them is what the tolerance has to fall in.
 TOL = 1e-7
 
@@ -103,7 +102,7 @@ PROBE_TOL = 1e-5
 #  Two valid vectors closer than this are one posture.
 DUP_TOL = 1e-6
 
-#  cond(J), rotation rows scaled by w_rot_for, above which q0 is arm-singular.
+#  cond(J), rotation rows scaled by L_reach, above which q0 is arm-singular.
 #  Measured at the pi/2 targets:  regular ones sit at 2..1e3, singular ones at
 #  1e15 and up, with nothing between.
 SINGULAR_COND = 1e8
@@ -149,8 +148,8 @@ class Arm:
         self.fk = nik.fk_callable(M)
         self.jac = nik.jacobian_callable(M)
         self.revolute = np.array([M.vv[r] == 1 for r in range(M.ndof)])
-        self.w_rot = nik.w_rot_for(M, M.ndof)
-        self.length = float(da.length_scale(M.DH, M.pvals, M.vv, M.ndof))
+        self.length = nik.L_reach(M)
+        self.w_rot = self.length
         jnames = [str(s) for s in nik.joint_symbols(M)]
         fn, cols = import_generated_ik(name)
         self._fn = fn

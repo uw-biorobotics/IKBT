@@ -185,7 +185,7 @@ def write_fk_module(M, name, jacobian=True, dirname=DIR_NAME, what=None):
             print('', file=f)
             print(JACOBIAN_BASE_PY, file=f)
             print(COND_PY.replace('**IDENT**', ident)
-                         .replace('**W_ROT**', repr(nik.w_rot_for(M, ndof))),
+                         .replace('**W_ROT**', repr(nik.L_reach(M))),
                   file=f)
 
     return path
@@ -193,10 +193,10 @@ def write_fk_module(M, name, jacobian=True, dirname=DIR_NAME, what=None):
 
 #  cond_<R>(q), written beside jacobian_<R>() (degeneracy_fix_plan.md §3.6).
 #  The rotation rows are scaled by W_ROT, the weight the DLS uses, so the
-#  number is the same whether the model is in metres or millimetres.
+#  number does not depend on the arm's size.
 COND_PY = """
-#  One characteristic arm length per radian, in the DH table's length unit:
-#  the weight that puts orientation and position error in the same units.
+#  One L_reach (half the arm stretched out) per radian, in metres:  the
+#  weight that puts orientation and position error in the same units.
 W_ROT = **W_ROT**
 
 
