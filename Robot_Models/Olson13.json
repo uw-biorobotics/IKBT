@@ -1,11 +1,7 @@
 {
   "name": "Olson13",
   "notes": [
-    "standardize on the order \"alpha N-1, a N-1, d N, theta N' for the DH table columns.",
-    "Olson 2013",
-    "DOF: 6",
-    "methods to test: m5, m3,",
-    "Yb = d_1, Xb = d_2, L1 = l3, L2 = l4, L3 = l5"
+    "Olson 2013"
   ],
   "dh": [
     ["-pi/2", "0.0", "d_1", "pi/2"],

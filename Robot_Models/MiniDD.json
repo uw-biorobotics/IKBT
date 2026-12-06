@@ -2,12 +2,7 @@
   "name": "MiniDD",
   "notes": [
     "Lengths in metres since 2026-12-05 (were inches): l_3 5 -> 0.127, l_4 2 -> 0.0508.",
-    "UW BRL Mini Direct Drive Robot, 5-DOF",
-    "SIX entries, like the DH table's six rows:  forward_kinematics()",
-    "reads self.vv[5] unconditionally when it builds the angular velocity",
-    "chain (kin_cl.py:409), so a 5-DOF arm whose vv was not padded died",
-    "with IndexError before the BT ever ticked.  The padding row is a",
-    "fixed joint, so 0 or 1 makes no difference -- but it must be there."
+    "UW BRL Mini Direct Drive Robot, 5-DOF", "Manuel Moreyra?? 1990"
   ],
   "dh": [
     ["0",     "0",   "d_1", "0"],

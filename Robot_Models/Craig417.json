@@ -2,7 +2,7 @@
   "name": "Craig417",
   "notes": [
     "meters",
-    "The famous Puma 560  (solved in Craig)"
+    "First 4 DOF of the Puma 560  (solved in Craig)"
   ],
   "dh": [
     ["0",     "0",   "0",   "th_1"],

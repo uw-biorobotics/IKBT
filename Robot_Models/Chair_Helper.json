@@ -1,9 +1,7 @@
 {
   "name": "Chair_Helper",
   "notes": [
-    "SIX entries, one per DH row (see MiniDD)",
-    "must fill remaining rows with zeros",
-    "can change to values"
+    "Melanie Shoemaker Plett"
   ],
   "dh": [
     ["0",     "0",   "d_1", "0"],

@@ -1,7 +1,6 @@
 {
   "name": "KR16",
   "notes": [
-    "can't solve with d_6 ~= 0!"
   ],
   "dh": [
     ["0",     "0",   "l_1", "th_1"],
