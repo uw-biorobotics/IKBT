@@ -509,6 +509,94 @@ every ε down to the precision limit.
 In the redundant search the same watch values cut pieces (§4.3, step 2), and steps 3–4 give a seed
 on each side of every cut. For kr = 2 a sign change across a grid edge marks the singular curve.
 
+### 4.7 Special cases: solving the arm again where the formula breaks (stage S4b)
+
+A degenerate condition is a place where the generated formula breaks while the arm itself is fine
+there (*formula only* in the report's *Degenerate conditions* section). Some of them can be fixed
+exactly: substitute the condition into the arm's equations and solve again. The result is a
+**special case**, a second closed form that holds on the condition, as IKFast does (Diankov 2010,
+§4.1). Everything else is warned about (§4.6, stage S4c).
+
+**Clean.** A condition is clean when a simple substitution describes it:
+
+1. **A joint at a fixed value.** The formula breaks whenever one joint is at one value, whatever
+   the other joints are doing: Stanford's th_2 divides by cos th_1, so it breaks at every
+   joint-pose with th_1 = ±π/2. Confirmed by trying random joint-poses with that joint held at
+   that value: the formula must break at every one of them. The values to try come from where the
+   catalog found the condition's zero (0, ±π/2, π for a revolute joint).
+2. **A simple fact about the target.** The condition mentions only T and the arm's dimensions,
+   never a joint, and can be solved for one entry of T: ArmRobo's `r_23 = 0`, Bartell's
+   `r_32 = 0`, DZhang's `Px = Py = 0` (two entries).
+
+Anything else is not clean. Whether a condition looks clean on paper does not decide it: Puma's
+th_6 condition is written in four joints and T, yet the catalog found its zero at th_4 = −π, so it
+is tested as a candidate joint value. A condition of the target can force a joint to fixed values
+(`r_23 = 0` forces ArmRobo's th_4 to 0 or π); each value is then a case of the first kind.
+
+**The tree.** After the symbolic or one-variable branch has succeeded, and before `report_gen`:
+
+```
+special_cases                Sequence
+  optional                   a Priority with a Succeeder after it:  whatever happens inside,
+                             the tree goes on, like disambiguate
+    Sequence
+      degenerate_catalog     the formula-only conditions of the solved closed form, evaluated
+                             from the Robot (guarded_closed_form()), not from generated files
+      clean_test             each one: a joint value, a fact about T, or not clean ->
+                             a queue of candidates;  FAIL if the queue is empty
+      RepeatUntilSuccess(bound)  repeats its child until the child succeeds
+        Sequence             one pass:  one candidate
+          install_condition  take the next candidate:  reload the robot, substitute, take a
+                             fixed joint out of the unknowns;  the main solution is set aside
+          attempt            a Priority with a Succeeder after it:  a failed solve or check
+                             just means no special case for this candidate
+            Sequence
+              solver (special)  a fourth solver instance, its own leaf set, like onevar and hybrid
+              validate_special  the check below
+              record_special    keep it;  a joint the solve pinned to constants (ArmRobo's th_4)
+                                pushes those values back onto the queue
+          queue_done         FAIL while candidates remain (the loop goes round again),
+                             SUCCESS when the queue is empty (the loop ends)
+  restore_main               ALWAYS runs:  the main solution back on the blackboard for
+                             report_gen (nothing to do if nothing was set aside)
+```
+
+The bound is a safety net, as on the one-variable loop: `queue_done` ends the loop, and the bound
+(the cap plus the pinned values it can add) stops it if a bug ever kept the queue from emptying.
+The **cap**: at most
+`MAX_SPECIAL` (6) special solves per robot, each one a full symbolic solve (20–50 s measured).
+
+**The check** (`validate_special`). The solver does not know what the condition implies, so it can
+solve a joint from an equation that says nothing on the condition. Measured on ArmRobo at
+`r_23 = 0`: d_6 came out 0/0, and with th_4 = 0 as well, th_3 came out as atan2(0, 0), which
+sympy evaluates to `nan`, from 0 = K sin th_3, 0 = K cos th_3 with K = 0 on the condition. A
+special case is kept only if no solution contains `nan` or an infinity, and its closed form
+reproduces random joint-poses that satisfy the condition, every returned row reaching T, as
+`check_solution_sets` checks an ordinary solve. One that fails is dropped, and the condition keeps
+its warning.
+
+**At run time: only when the caller asks for it.** Special cases are used by `repair=True` and
+nowhere else, on both paths, so a caller has to opt in to the new behaviour (BH, 2026-12-06):
+
+| call | at a target on or near a clean condition |
+|---|---|
+| `ikin_<R>(T)` | unchanged:  the general formula's rows |
+| `solve_<R>(T)` (symbolic, checked) | unchanged:  the same rows, `degenerate`, its warning |
+| `solve_<R>(T, repair=True)` (symbolic) | the special case's rows are the first seeds of repair, ahead of perturb-and-polish |
+| `solve_<R>(T)` (one-variable) | unchanged:  the search, `degenerate_target` where it applies |
+| `solve_<R>(T, repair=True)` (one-variable) | new:  the search, and the special case's rows added to its roots |
+
+The repair flag works the same on both paths. A special case's rows are exact on the condition,
+and within about the watch value of it near the condition, so each is polished on the true arm,
+a few damped-least-squares steps, and comes back with `source` `'special'` and the warning code
+`special_case`. On the symbolic path they enter repair's existing slot assignment; on the
+one-variable path they join the roots and are de-duplicated with them. The generated code chooses
+a special case by its watch value: below `WATCH_TOL` at T. Python and C++ alike, written from one
+function each, as every other path is.
+
+**The report** gains a *Special cases* section: each clean condition, the substitution, and the
+special closed form, or why there is none (failed the check, not solvable, over the cap).
+
 ## 5. New and changed modules
 
 ### 5.1 New: `ikbtbasics/subspace.py`, rank and admissibility
@@ -691,7 +779,7 @@ owns the numbering. This design is built in:
 | **S3c** closest | `L_reach`, DLS metric and `stationary`, `closest_<R>`, the real-part seed measurement; **declared record change** (§1.1, §4.5, §5.4) |
 | **S4a** locate, seed, polish | `watch_<R>_given`, locate-seed-polish in `SEARCH_CORE` and `ikbt_search.h`, the pole toy, `--breaks`, C-Arm near-pole measurements (§4.6); reuses S1's catalog, guards and polish |
 | **S4c** warn | warning codes on every path; the ψ-dependence classification; the one-variable warning at a degenerate condition of T alone (§4.6) |
-| **S4b** special-case branches | symbolic special-case branches where a degenerate condition is clean: a joint value, or an equality in T alone (§4.6) |
+| **S4b** special-case branches | symbolic special-case branches where a degenerate condition is clean: a joint value, or an equality in T alone (§4.7) |
 | **S5** redundant solver | `given_rank` / `install_given` with p and role, `IK_conditional` with p arguments, `IK_redundant<R>.py` and its family dict, report sections, closed-loop redundant mode; `numeric_only` filled in; sums of angles of any length (§3.4, §4.3, §5.5, §5.7, §5.8, §5.10) |
 | **S6** more than six joints | kinematics for any n, RR7, Panda7 and RailPanda8 end to end, with the measurements listed in the roadmap (§5.8) |
 | **S7** C++ | `ikbt_redundant.h`, `output_cpp_redundant.py`, `--redundant` (§5.9) |

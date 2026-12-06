@@ -30,7 +30,7 @@ id, never by release.
 | **S4** | Degenerate conditions: fix or warn | | 4.0 | `redundancy_design.md` §4.6 |
 | S4a | … locate, seed, polish | `watch_<R>_given` in both languages, the one-variable search's fourth mechanism in `SEARCH_CORE` and `ikbt_search.h`, revolute joints de-duplicated modulo 2π, the pole toy, `--breaks`, near-break poses in `--onevar` (done); **declared record change** | | §4.6 |
 | S4c | … warn | warning codes: the `warnings` key holds codes from one table, on every path and in both languages, each defined in USER_MANUAL; the ψ-dependence classification; a one-variable solve near a degenerate condition of T alone says so, an empty answer included (done) | | §4.6 |
-| S4b | … fix: symbolic special-case branches | where a degenerate condition is clean (a joint value, or an equality in T alone such as `r_23 = 0`), re-solve under it and emit the branch (IKFast's approach), on the symbolic and one-variable paths, in both languages | | §4.6 |
+| S4b | … fix: symbolic special-case branches | where a degenerate condition is clean (a joint value, or an equality in T alone such as `r_23 = 0`), re-solve under it and emit the branch (IKFast's approach), on the symbolic and one-variable paths, in both languages; used by `repair=True` only | | §4.7 |
 | **S5** | Redundant solver | the given-variable branch with p free joints, `IK_redundant<R>.py` returning the family dict, `numeric_only` filled in, sums of angles of any length; every redundant arm with n ≤ 6 (Planar4R, Planar5R) solved end to end; kr ≤ 2 | 4.0 | `redundancy_design.md` §3.4, §4.3 |
 | **S6** | More than six joints | kinematics for any number of DH rows n; RR7, Panda7 and RailPanda8 solved end to end | 4.0 | `redundancy_design.md` §5.8 |
 | **S7** | C++ for redundant arms | `ikbt_redundant.h`, `output_cpp_redundant.py`, `--redundant` | 4.0 | `redundancy_design.md` §5.9 |
@@ -322,15 +322,16 @@ nothing from 1e-12, including every axis-aligned target with `r_23` exactly 0. T
 belong to that formula. Another arm's will differ, which is why the warning reports the watch value
 and promises no accuracy.
 
-**S4b. Fix: symbolic special-case branches.** Where a degenerate condition is clean, substitute
-it, re-solve symbolically, and emit the branch, which the generated code takes when the watch value
-is below `WATCH_TOL` (IKFast's approach). On the symbolic path: Puma's th_6 with the tool straight
-down. On the one-variable path: ArmRobo at `r_23 = 0`, where the base-y row of the FK gives
-cos th_3 from T alone, so the special case needs no search at all (derived by hand, not yet
-checked). A band beside the condition remains where neither formula is accurate to machine
-precision, and there the S4c warning stays. On the symbolic path S1's repaired mode already returns
-correct answers at run time, so S4b buys an exact closed form; on the one-variable path, which has
-no repair, it buys the answer.
+**S4b. Fix: symbolic special-case branches** (design: `redundancy_design.md` §4.7). Where a
+degenerate condition is clean (a joint at a fixed value, or a simple fact about the target), a
+behavior-tree loop after the main solve substitutes it, solves the arm again, checks the result, and
+keeps it as a special case. The generated code uses a special case only under `repair=True`, on
+the symbolic and the one-variable path alike (BH, 2026-12-06): the special case's rows are polished
+on the true arm and returned with `source` `'special'`. Measured with a throwaway probe
+(DEV_NOTES): Stanford at th_1 = π/2 solves in 23 s, with th_2 free of the cos th_1 denominator;
+ArmRobo at `r_23 = 0` solves fully symbolically, no search, th_3 = ±acos(−(Py + l_2)/l_3) from T
+alone, but two of its joints came out wrong (0/0, and atan2(0, 0) = `nan`) until th_4 was
+substituted too, which is why every special case is checked before it is kept.
 
 **S5. The redundant solver.** The given-variable branch with p free joints, chosen by
 admissibility and solvability. `IK_conditional` takes p arguments. The search samples the chart
