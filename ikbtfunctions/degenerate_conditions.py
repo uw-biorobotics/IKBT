@@ -53,6 +53,13 @@ ZERO = 1e-9            # a watch value this small is a zero of it
 SINGULAR_COND = 1e8    # cond(J) above this:  arm singularity
 MAX_MOVES = 20000      # trial joint-poses per pattern search, at most
 
+#  The clean test (redundancy_design.md §4.7):  a condition is a JOINT AT A
+#  FIXED VALUE when its watch values vanish at every one of CLEAN_SAMPLES
+#  random joint-poses with that joint held at that value.
+CLEAN_SAMPLES = 12
+CLEAN_ZERO = 1e-10     # a watch value this small is zero but for rounding
+JOINT_VALUES = (0.0, np.pi / 2, np.pi, -np.pi / 2)
+
 #  Plain readings for the conditions that use only the elements of T.
 #  Rows of R = [r_ij]:  r_31 = r_32 = 0 means row 3 is (0, 0, +-1), so the
 #  tool z-axis is along the base z-axis;  r_13 = r_23 = 0 means column 3 is.
@@ -84,8 +91,8 @@ def reading(condition):
     return None
 
 
-def _load(name):
-    path = os.path.join('CodeGen', 'Python', f'IK_checked{name}.py')
+def _load(name, dirname=os.path.join('CodeGen', 'Python')):
+    path = os.path.join(dirname, f'IK_checked{name}.py')
     spec = importlib.util.spec_from_file_location(
         f'degen_{py_identifier(name)}', path)
     mod = importlib.util.module_from_spec(spec)
@@ -139,10 +146,39 @@ def _find_zero(mod, ident, ks, rng):
     return qb if best <= ZERO else None
 
 
-def analyze(name, seed=0):
+def clean_joint_values(mod, ident, ks, seed=0):
+    '''The (joint name, value) pairs at which the watch values ks vanish
+       whatever the other joints do:  a JOINT AT A FIXED VALUE, one kind of
+       clean condition (redundancy_design.md §4.7).  Each candidate value in
+       JOINT_VALUES of each revolute joint must give a watch value below
+       CLEAN_ZERO at every one of CLEAN_SAMPLES random joint-poses with that
+       joint held there.  The smallest over ks, which are one condition's
+       copies in every branch:  at a joint-pose with th_1 = pi/2 the copy
+       that vanishes is the branch whose th_1 is pi/2, which need not be
+       the first.'''
+    rng = np.random.default_rng(seed)
+    out = []
+    for i, joint in enumerate(mod.JOINT_NAMES):
+        if not mod.REVOLUTE[i]:
+            continue
+        for c in JOINT_VALUES:
+            for _ in range(CLEAN_SAMPLES):
+                q = mod._random_q(rng)
+                q[i] = c
+                if not _watch(mod, ident, q, ks) < CLEAN_ZERO:
+                    break
+            else:
+                out.append((joint, float(c)))
+    return out
+
+
+def analyze(name, seed=0, dirname=os.path.join('CodeGen', 'Python')):
     '''One entry per distinct degenerate condition of robot `name`'s closed
-       form:  {variable, form, condition, reading, kind, q, cond_J, agree}.'''
-    mod = _load(name)
+       form:  {variable, form, condition, reading, kind, q, cond_J, agree,
+       ks}, ks the indices of its watch values in WATCHES.  dirname is
+       where IK_checked<name>.py is (the special-cases catalog writes one to
+       a temporary directory).'''
+    mod = _load(name, dirname)
     ident = py_identifier(name)
     groups = {}
     for k, (var, form, cond, _) in enumerate(mod.WATCHES):
@@ -163,7 +199,7 @@ def analyze(name, seed=0):
         out.append({'variable': var, 'form': form, 'condition': cond,
                     'reading': reading(cond), 'kind': kind, 'q': q,
                     'cond_J': c, 'agree': kinds[0][0] == kinds[1][0],
-                    'second': kinds[1][0]})
+                    'second': kinds[1][0], 'ks': ks})
     return out, list(mod.JOINT_NAMES), mod.B
 
 

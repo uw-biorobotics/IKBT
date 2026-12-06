@@ -54,6 +54,10 @@ class clear_state(b3.Action):
             'hybrid_source',
             'onevar_candidates', 'onevar_cursor', 'onevar_source',
             'robot_name', 'subspace',
+            #  the special-cases loop runs a solver inside itself
+            #  (special_cases.KEYS)
+            'special_queue', 'special_main', 'special_current',
+            'special_cases', 'special_report', 'special_mod',
             'TotalCost')
 
     def __init__(self):

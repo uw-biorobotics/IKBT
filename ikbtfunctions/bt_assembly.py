@@ -67,6 +67,10 @@ from ikbtleaves.output_gen      import report_gen
 from ikbtleaves.hybrid_ik       import (pieper_geom_report,
                                         simplified_arm, install_simplified, scaled_arm)
 from ikbtleaves.onevar_ik       import onevar_rank, install_known
+from ikbtleaves.special_cases   import (degenerate_catalog, clean_test,
+                                        install_condition, validate_special,
+                                        record_special, queue_done,
+                                        restore_main, MAX_SPECIAL)
 from ikbtleaves.redundancy      import (subspace_rank, load_kinematics,
                                         is_square, is_redundant, numeric_only)
 from ikbtleaves.clear_state     import clear_state
@@ -365,8 +369,49 @@ def build_symbolic_branch(tag='', leaf_debug=False, solver_debug=False,
     return branch
 
 
+def build_special_cases(leaf_debug=False, solver_debug=False, quiet=False):
+    '''The special cases (redundancy_design.md §4.7, stage S4b):  after the
+       main solve, solve the arm again on each CLEAN degenerate condition.
+
+           Sequence[ Priority[ Sequence[ degenerate_catalog, clean_test,
+                                         RepeatUntilSuccess(
+                                             Sequence[ install_condition,
+                                                       Priority[ Sequence[ solver (special),
+                                                                           validate_special,
+                                                                           record_special ],
+                                                                 Succeeder ],
+                                                       queue_done ]) ],
+                               Succeeder ],
+                     restore_main ]
+
+       queue_done FAILs while candidates remain, so the loop goes round once
+       per candidate and ends when the queue is empty;  the inner Priority
+       makes a failed solve or check cost only that candidate.  The outer one
+       makes the whole thing optional, and restore_main sits outside it so
+       the main solution always comes back.  The loop's bound is a safety
+       net, as on the one-variable loop:  an install_condition that fails on
+       an empty queue would otherwise spin.'''
+    solver = build_symbolic_branch(tag=' (special)', leaf_debug=leaf_debug,
+                                   solver_debug=solver_debug, quiet=quiet)
+    attempt = b3.Priority([b3.Sequence([solver, validate_special(),
+                                        record_special()]),
+                           b3.Succeeder()])
+    attempt.Name = 'Special Case Attempt'
+    one = b3.Sequence([install_condition(), attempt, queue_done()])
+    one.Name = 'Special Case Pass'
+    loop = b3.RepeatUntilSuccess(one, MAX_SPECIAL + 1)
+    loop.Name = 'Special Case Loop'
+    optional = b3.Priority([b3.Sequence([degenerate_catalog(), clean_test(),
+                                         loop]),
+                            b3.Succeeder()])
+    optional.Name = 'Special Cases (optional)'
+    top = b3.Sequence([optional, restore_main()])
+    top.Name = 'Special Cases'
+    return top
+
+
 def build_default_bt(leaf_debug=False, solver_debug=False, codegen=False,
-                     quiet=False):
+                     quiet=False, special=False):
     '''Build the standard IKBT tree.  Returns the BehaviorTree.
 
            Sequence[ subspace_rank, load_kinematics, analysis, report_gen ]
@@ -400,6 +445,10 @@ def build_default_bt(leaf_debug=False, solver_debug=False, codegen=False,
        appends, so running it twice is not the same as running it once.
 
        quiet=True is for batch test runs:  no read_pause, no per-pass progress.
+
+       special=True adds the special cases after the analysis
+       (build_special_cases(), stage S4b).  Off until the generated code uses
+       them.
 
        To configure a leaf afterwards, reach it by Name:
 
@@ -557,7 +606,12 @@ def build_default_bt(leaf_debug=False, solver_debug=False, codegen=False,
     loadKinematics = load_kinematics()
     loadKinematics.BHdebug = leaf_debug
 
-    topnode = b3.Sequence([subspaceRank, loadKinematics, analysis, reportGen])
+    stages = [subspaceRank, loadKinematics, analysis]
+    if special:
+        stages.append(build_special_cases(leaf_debug=leaf_debug,
+                                          solver_debug=solver_debug,
+                                          quiet=quiet))
+    topnode = b3.Sequence(stages + [reportGen])
     topnode.Name = 'Top Node'
 
     ikbt = b3.BehaviorTree()

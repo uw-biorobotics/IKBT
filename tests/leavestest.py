@@ -69,6 +69,7 @@ from ikbtfunctions.subexpressions import TestSolver025
 from ikbtfunctions.texwidth import TestSolver026
 from ikbtleaves.assigner_leaf import TestSolver027
 from ikbtleaves.onevar_ik    import TestSolver028
+from ikbtleaves.special_cases import TestSolver040
 from ikbtfunctions.output_onevar_python import TestSolver029
 from ikbtfunctions.output_cpp_common import TestSolver031
 from ikbtleaves.disambiguate import TestSolver032
@@ -424,6 +425,7 @@ if __name__ == '__main__':
     suite3.addTest(TestSolver037())   # subspace.py       # generic rank from the DH table
     suite3.addTest(TestSolver038())   # redundancy.py     # the rank gate and its leaves
     suite3.addTest(TestSolver039())   # nullspace.py      # null space, guards, merits
+    suite3.addTest(TestSolver040())   # special_cases.py  # the special-cases leaves (S4b)
     suite1.addTest(TestSolver009())   # helperfunctions.py
 
     if(not HTML):
