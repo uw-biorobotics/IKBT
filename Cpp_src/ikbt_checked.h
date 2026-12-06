@@ -8,6 +8,8 @@
 //      checked_solve(arm, T, true)   repaired mode:  at a degenerate target,
 //                                    wrong or undefined branches replaced by
 //                                    perturb-and-polish on the true arm
+//      checked_closest(arm, T)       the nearest end-effector-pose the arm
+//                                    reaches, for a T it cannot
 //
 //  The C++ twin of SOLVE_CORE in ikbtfunctions/output_checked_python.py,
 //  function for function.  Everything robot-specific -- the guarded closed
@@ -37,6 +39,7 @@
 #define IKBT_CHECKED_H
 
 #include <algorithm>
+#include <complex>
 #include <cstdio>
 #include <functional>
 #include <random>
@@ -100,6 +103,32 @@ inline double sqrt_w(double u, WatchBuf &w, int k)
 }
 
 
+//  The guards continued to COMPLEX arguments, for ikin_complex(), the
+//  closed form closest() seeds from:  no watch value, and no NaN for an
+//  argument out of the real domain -- an arccosine past +-1 has a real part,
+//  and that is the seed.  A zero divisor is still NaN.
+using Cplx = std::complex<double>;
+
+//  atan2 continued to complex arguments:  -i log((x + iy) / sqrt(x^2 + y^2)),
+//  which IS atan2(y, x) for real ones.
+inline Cplx catan2(Cplx y, Cplx x)
+{
+    if (y.imag() == 0.0 && x.imag() == 0.0)
+        return (y.real() != 0.0 || x.real() != 0.0) ? Cplx(std::atan2(y.real(), x.real()), 0.0)
+                                                     : Cplx(NaN, 0.0);
+    const Cplx r = std::sqrt(x * x + y * y);
+    if (r == 0.0)
+        return Cplx(NaN, 0.0);
+    return Cplx(0.0, -1.0) * std::log((x + Cplx(0.0, 1.0) * y) / r);
+}
+
+inline Cplx den_c(Cplx D, WatchBuf &, int) { return D != 0.0 ? D : Cplx(NaN, 0.0); }
+inline Cplx atan2_c(Cplx y, Cplx x, WatchBuf &, int) { return catan2(y, x); }
+inline Cplx acos_c(Cplx a, WatchBuf &, int) { return std::acos(a); }
+inline Cplx asin_c(Cplx a, WatchBuf &, int) { return std::asin(a); }
+inline Cplx sqrt_c(Cplx u, WatchBuf &, int) { return std::sqrt(u); }
+
+
 /////////////////////////////////////////////////////////////
 //
 //   What a generated <Robot>.cpp hands in
@@ -121,8 +150,8 @@ struct CheckedArm {
     std::vector<std::string> joint_names;
     int B;                                   // branches:  every call returns B
     std::vector<bool> revolute;
-    double length;                           // the arm's length scale L
-    double w_rot;                            // one L per radian
+    double length;                           // L_reach:  half the arm stretched out
+    double w_rot;                            // one L_reach per radian
     double accept_tol;                       // fk_error below this is right
     double watch_tol;                        // a watch value below this is degenerate
     double singular_cond;                    // cond_J above this:  the arm is singular
@@ -131,10 +160,12 @@ struct CheckedArm {
     int polish_iter;
     int multistart;
     int multistart_iter;
+    int closest_iter;                        // DLS budget of a closest() seed
     std::vector<WatchInfo> watches;
     std::vector<double> scale;               // watches[k].scale, as WatchBuf wants it
     std::vector<std::vector<int>> slot_watches;   // which watch values each branch uses
     RowsFn rows;                             // the guarded closed form
+    RowsFn rows_re;                          // real parts of it in complex arithmetic
     FkFn fk;
     JacFn jac;
     CondFn cond;
@@ -490,6 +521,125 @@ inline std::vector<IKSolution> checked_solve(const CheckedArm &A, const Eigen::M
             place(A, T, slots, checked_detail::repair(A, T, slots));
     }
     return slots;
+}
+
+/////////////////////////////////////////////////////////////
+//
+//   The closest end-effector-pose the arm reaches
+//
+//   The twin of CLOSEST_CORE in ikbtfunctions/output_checked_python.py.
+//   For a target T the arm cannot reach -- off its subspace (fewer than six
+//   joints), or out of reach -- the joint-solution-vectors whose FK comes
+//   nearest T:  damped least squares from the real part of each branch of
+//   the closed form (ikin_complex), a local minimum each, then q_current
+//   and a multistart.  Where T is reachable, the closed form's own vectors
+//   at distance 0.
+//
+/////////////////////////////////////////////////////////////
+
+namespace checked_detail {
+
+inline IKSolution closest_solution(const CheckedArm &A, const Eigen::Matrix4d &T, int b,
+                                   const Eigen::VectorXd &q_seed, const SolveResult &r)
+{
+    IKSolution s;
+    s.q = wrap(A, r.q);                  // revolute joints into [-pi, pi)
+    s.branch = b;
+    s.source = "closest";
+    s.fk_error = fk_error(A, r.q, T);
+    s.cond_J = cond(A, r.q);
+    s.q_seed = q_seed;
+    s.iterations = r.iterations;
+    const std::string why = r.reason;
+    if (why != "converged" && why != "stationary")
+        s.warnings.push_back("damped least squares stopped (" + why + ") short of a "
+                             "minimum: fk_error " + fmt("%.1e", s.fk_error));
+    if (s.cond_J > A.singular_cond)
+        s.warnings.push_back("arm singular: cond_J " + fmt("%.0e", s.cond_J)
+                             + ", q is one of a continuum of joint-solution-vectors");
+    return s;
+}
+
+}   // namespace checked_detail
+
+
+//  Target T -> the joint-solution-vectors whose FK comes nearest T;
+//  fk_error is the distance that remains, 0 (below accept_tol) where T is
+//  reachable.  The first B, in branch order, are damped least squares from
+//  the real part of each branch;  two branches can lead to one minimum, and
+//  the second says so.  Then, nearest first, a minimum from q_current (if
+//  not empty) that no branch found, and any from `multistart` random
+//  joint-poses (-1:  the arm's default) nearer than everything before it.
+inline std::vector<IKSolution> checked_closest(const CheckedArm &A, const Eigen::Matrix4d &T,
+                                               const Eigen::VectorXd &q_current = Eigen::VectorXd(),
+                                               int multistart = -1)
+{
+    using namespace checked_detail;
+    const int n = (int) A.joint_names.size();
+    WatchBuf w(A.scale);
+    const std::vector<Eigen::VectorXd> seeds = A.rows_re(T, w);
+    std::vector<IKSolution> out;
+    for (int b = 0; b < (int) seeds.size(); ++b) {
+        if (!finite(seeds[b])) {
+            IKSolution s;
+            s.q = Eigen::VectorXd::Constant(n, NaN);
+            s.branch = b;
+            s.exists = false;
+            s.source = "closest";
+            s.q_seed = seeds[b];
+            s.iterations = 0;
+            s.warnings.push_back("no seed: the closed form is undefined here even in "
+                                 "complex arithmetic");
+            out.push_back(s);
+            continue;
+        }
+        const SolveResult r = solve_numeric(A.fk, A.jac, seeds[b], T, A.w_rot,
+                                            A.polish_tol, A.closest_iter);
+        IKSolution s = closest_solution(A, T, b, seeds[b], r);
+        for (const IKSolution &o : out)
+            if (o.exists && same(A, o.q, s.q)) {
+                s.warnings.push_back("the same joint-solution-vector as branch "
+                                     + std::to_string(o.branch));
+                break;
+            }
+        out.push_back(s);
+    }
+
+    double best = INF;
+    for (const IKSolution &s : out)
+        if (s.fk_error == s.fk_error)
+            best = std::min(best, s.fk_error);
+    std::mt19937 rng(0);
+    const int ms = multistart < 0 ? A.multistart : multistart;
+    std::vector<IKSolution> extra;
+    for (int i = (q_current.size() ? -1 : 0); i < ms; ++i) {
+        const bool mine = (i < 0);
+        const Eigen::VectorXd q0 = mine ? q_current : random_q(A, rng);
+        SolveResult r = solve_numeric(A.fk, A.jac, q0, T, A.w_rot, A.polish_tol,
+                                      mine ? A.closest_iter : A.multistart_iter);
+        if (!mine && !(r.metric < best - A.accept_tol))
+            continue;
+        const std::string why = r.reason;
+        if (why != "converged" && why != "stationary") {
+            const int it = r.iterations;
+            r = solve_numeric(A.fk, A.jac, r.q, T, A.w_rot, A.polish_tol, A.closest_iter);
+            r.iterations += it;
+        }
+        const double e = fk_error(A, r.q, T);
+        bool dup = !(e == e);
+        for (const IKSolution &s : out)
+            dup = dup || (s.exists && same(A, r.q, s.q));
+        for (const IKSolution &s : extra)
+            dup = dup || (s.exists && same(A, r.q, s.q));
+        if (dup || (!mine && !(e < best - A.accept_tol)))
+            continue;
+        extra.push_back(closest_solution(A, T, -1, q0, r));
+        best = std::min(best, e);
+    }
+    std::stable_sort(extra.begin(), extra.end(),
+                     [](const IKSolution &a, const IKSolution &b) { return a.fk_error < b.fk_error; });
+    out.insert(out.end(), extra.begin(), extra.end());
+    return out;
 }
 
 }   // namespace ikbt

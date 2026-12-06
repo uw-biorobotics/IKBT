@@ -2,14 +2,17 @@
 #
 #   solution_keys.py --  the ONE table of what an IK entry point returns
 #
-#   Every IK entry point returns a list of dicts, one per
+#   Every IK entry point returns a list of dictionaries, one per
 #   joint-solution-vector (IKdocs/degeneracy_fix_plan.md §3.2);  in C++ a
 #   std::vector<ikbt::IKSolution>, one member per key, of the same name.
+#
 #   This table defines the keys:  the generated docstrings and the report's
 #   "Calling the IK" section are written from it, and TestSolver036 below
 #   checks that Cpp_src/ikbt_types.h declares every member with this type,
-#   so none of them can disagree.  One table for all three solution paths:
-#   the 'paths' column says which give a key a value of its own.
+#   so none of them can disagree.  One table for all three solution paths,
+#   and for closest_<R> (the nearest end-effector-pose the arm reaches, in
+#   IK_checked<R>.py):  the 'paths' column says which give a key a value of
+#   its own.
 #
 #   Copyright 2026 University of Washington
 #
@@ -20,12 +23,14 @@ import os
 import re
 import unittest
 
-#  Which paths give a key a value of its own.  The COMMON keys (the first
-#  eleven) are in every python dict, holding [] or False on a path that does
-#  not fill them;  a path-specific key is in the dicts of its own path only.
-#  The C++ struct has every member, holding its unset value (NaN, -1, empty)
+#  In generated python, The COMMON keys (the first
+#  eleven) are returned in every python dict, holding [] or False on when a
+# solution method  does
+#  not fill them.  Some keys only appear in certain methods (paths through the BT)
+# and they are in dicts specific to the paths.
+#  In generated C++, the struct has every member, holding its unset value (NaN, -1, empty)
 #  where its path does not fill it.
-ALL = ('symbolic', 'onevar', 'hybrid')
+ALL = ('symbolic', 'onevar', 'hybrid', 'closest')
 SYM = ('symbolic',)
 #  (key, python type, C++ type, paths, meaning)
 SOLUTION_KEYS = [
@@ -34,7 +39,8 @@ SOLUTION_KEYS = [
     ('branch',     'int',          'int',                          ALL,
      'the row of the closed form it came from, 0 .. B-1 (one-variable:  of '
      "the conditional closed form, which several roots can share;  hybrid:  "
-     "of the simplified arm's, -1 from refine_seed())"),
+     "of the simplified arm's, -1 from refine_seed();  closest:  the branch "
+     "whose real part seeded it, -1 from q_current or the multistart)"),
     ('exists',     'bool',         'bool',                         ALL,
      'False:  this branch does not exist at T (an arccosine or arcsine out '
      'of range, a negative square root);  q is all NaN'),
@@ -43,12 +49,14 @@ SOLUTION_KEYS = [
      'division by zero, atan2(0, 0));  [] if none'),
     ('source',     'str',          'std::string',                  ALL,
      "'symbolic' (the closed form's own value), 'repaired' (polished by "
-     "damped least squares on the true arm), 'onevar' or 'hybrid'"),
+     "damped least squares on the true arm), 'onevar', 'hybrid' or "
+     "'closest'"),
     ('alternates', 'list of dict', 'std::vector<IKSolution>',      SYM,
      'repaired mode:  further valid joint-solution-vectors seeded from this '
      'branch, each a dict like this one'),
     ('fk_error',   'float',        'double',                       ALL,
-     'sqrt(||dp||^2 + (W_ROT*theta)^2) between FK(q) and T;  NaN if q has NaN'),
+     'sqrt(||dp||^2 + (W_ROT*theta)^2) between FK(q) and T;  NaN if q has '
+     'NaN.  closest:  the distance that remains, 0 when T is reachable'),
     ('cond_J',     'float',        'double',                       ALL,
      'condition number of the Jacobian at q, rotation rows scaled by W_ROT'),
     ('degenerate', 'bool',         'bool',                         SYM,
@@ -63,9 +71,9 @@ SOLUTION_KEYS = [
      'the value of the assumed variable at this root'),
     ('n_samples',  'int',          'int',                          ('onevar',),
      'the grid resolution the search settled at'),
-    ('q_seed',     'np.ndarray',   'Eigen::VectorXd',              ('hybrid',),
+    ('q_seed',     'np.ndarray',   'Eigen::VectorXd',              ('hybrid', 'closest'),
      'the joint-pose damped least squares started from'),
-    ('iterations', 'int',          'int',                          ('hybrid',),
+    ('iterations', 'int',          'int',                          ('hybrid', 'closest'),
      'damped-least-squares steps taken'),
 ]
 

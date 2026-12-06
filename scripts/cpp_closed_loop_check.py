@@ -1054,6 +1054,144 @@ def check_degenerate(name, seed=0, verbose=False):
     return rows, fails
 
 
+###############################################################################
+#
+#    closest():  the nearest end-effector-pose, against python's closest_<R>
+#
+#  Slot b of both languages is damped least squares from the same seed, the
+#  real part of branch b of the complex closed form, through the same pinned
+#  DLS (--dls), so the B slots are compared value for value:  existence,
+#  distance, and joints to STATIONARY_JOINT_TOL (a minimum is flat, so its
+#  location is the soft part).  The multistart draws different random
+#  numbers in each language, so beyond the B slots only the nearest distance
+#  found is compared.  Targets:  reachable (distance must be 0), off the
+#  arm's subspace (turned 0.3 rad, moved 0.1 L_reach), and also out of
+#  reach (that, with the position scaled by 1.5).
+#
+
+CLOSEST_DRIVER = """
+
+#ifdef IKBT_CHECK_DRIVER
+#include <cstdio>
+using namespace ikbt;
+using namespace ikbt::**IDENT**;
+
+int main(void)
+{
+    Eigen::Matrix4d T;
+    for (;;) {
+        for (int i = 0; i < 4; ++i)
+            for (int j = 0; j < 4; ++j)
+                if (std::scanf("%lf", &T(i, j)) != 1)
+                    return 0;
+        const std::vector<IKSolution> sl = closest(T);
+        std::printf("%d\\n", (int) sl.size());
+        for (const IKSolution &s : sl) {
+            std::printf("%d %d %d %.17g", (int) s.exists, s.branch,
+                        (int) s.warnings.size(), s.fk_error);
+            for (int j = 0; j < s.q.size(); ++j)
+                std::printf(" %.17g", s.q(j));
+            std::printf("\\n");
+        }
+    }
+}
+#endif
+"""
+
+
+def check_closest(name, n_targets=6, seed=23, verbose=False):
+    '''Returns (counts, failures):  how many targets and slots were compared,
+       the worst distance and joint disagreement, and the rule breaches as
+       plain lines.'''
+    import importlib.util
+
+    src = os.path.join(cpp_dir(name), '%s.cpp' % name)
+    if detect_path(name) != 'symbolic':
+        return None, ['not a symbolic solve']
+    if 'checked_closest' not in open(src).read():
+        return None, ['no closest() in %s' % src]
+    pyf = os.path.join('CodeGen', 'Python', 'IK_checked%s.py' % name)
+    if not os.path.exists(pyf):
+        return None, ['no python %s to compare with' % pyf]
+    spec = importlib.util.spec_from_file_location('closest_' + cpp_identifier(name), pyf)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    ident = cpp_identifier(name)
+    fk, py_closest = getattr(mod, 'fk_' + ident), getattr(mod, 'closest_' + ident)
+    L = mod.LENGTH
+
+    rng = np.random.default_rng(seed)
+    targets = []
+    for kind in ('reach', 'off', 'far'):
+        for _ in range(n_targets):
+            T = np.array(fk(mod._random_q(rng)), dtype=float)
+            if kind != 'reach':
+                T[:3, :3] = mod._perturb_T(np.eye(4), rng, 0.3)[:3, :3] @ T[:3, :3]
+                T[:3, 3] += 0.1 * L * rng.normal(size=3)
+            if kind == 'far':
+                T[:3, 3] *= 1.5
+            targets.append((kind, T))
+
+    tmp = tempfile.mkdtemp(prefix='ikbt_closest_')
+    try:
+        bpath, note = _build_appended(src, CLOSEST_DRIVER.replace('**IDENT**', ident),
+                                      tmp, 'closest_' + ident)
+        if bpath is None:
+            return None, [note]
+        stdin = '\n'.join(' '.join('%.17g' % v for v in T.ravel())
+                          for _, T in targets) + '\n'
+        r = subprocess.run([bpath], input=stdin, capture_output=True, text=True)
+        if r.returncode != 0:
+            return None, ['the compiled closest() exited %d' % r.returncode]
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)
+
+    lines = iter(r.stdout.split('\n'))
+    c = {'targets': len(targets), 'slots': 0, 'worst_d': 0.0, 'worst_q': 0.0}
+    fails = []
+    for kind, T in targets:
+        got = []
+        for _ in range(int(next(lines))):
+            f = next(lines).split()
+            got.append({'exists': f[0] == '1', 'branch': int(f[1]),
+                        'n_warnings': int(f[2]), 'fk_error': float(f[3]),
+                        'q': np.array([float(x) for x in f[4:]])})
+        want = py_closest(T)
+        cs = [s for s in got if s['branch'] >= 0]
+        ps = [s for s in want if s['branch'] >= 0]
+        if len(cs) != mod.B or len(ps) != mod.B:
+            fails.append(f'{kind}: {len(cs)} C++ / {len(ps)} python branch slots, want {mod.B}')
+            continue
+        for s, p in zip(cs, ps):
+            c['slots'] += 1
+            if s['exists'] != p['exists']:
+                fails.append(f'{kind}: slot {p["branch"]} exists in one language only')
+                continue
+            if not s['exists']:
+                continue
+            dd = abs(s['fk_error'] - p['fk_error']) / L
+            dq = float(np.max(np.abs(mod._wrap(s['q'] - p['q']))))
+            c['worst_d'] = max(c['worst_d'], dd)
+            c['worst_q'] = max(c['worst_q'], dq)
+            if dd > 1e-9 or dq > STATIONARY_JOINT_TOL:
+                fails.append(f'{kind}: slot {p["branch"]} differs: distance {dd:.1e} L,'
+                             f' joints {dq:.1e}')
+            #  sound:  the distance it reports is the distance it has
+            e = mod._fk_error(s['q'], T)
+            if not abs(e - s['fk_error']) <= 1e-9 * L:
+                fails.append(f'{kind}: slot {p["branch"]} reports {s["fk_error"]:.3e},'
+                             f' is {e:.3e}')
+        bc = min([s['fk_error'] for s in got if s['exists']], default=np.inf)
+        bp = min([s['fk_error'] for s in want if s['exists']], default=np.inf)
+        if abs(bc - bp) > 1e-6 * L:
+            fails.append(f'{kind}: nearest distance C++ {bc:.6e}, python {bp:.6e}')
+        if kind == 'reach' and not bc < mod.ACCEPT_TOL:
+            fails.append(f'reach: a reachable target left at distance {bc:.1e}')
+        if verbose:
+            print(f'      {kind:5s} nearest {bc:.6e} / {bp:.6e},  {len(got)} / {len(want)} dicts')
+    return c, fails
+
+
 def detect_path(name):
     """Which branch answered for this robot, from the artifact on disk.
 
@@ -1090,6 +1228,9 @@ def main():
                     help='one-variable path:  same root set as the python?')
     ap.add_argument('--hybrid', action='store_true',
                     help='hybrid path:  same refined postures as the python?')
+    ap.add_argument('--closest', action='store_true',
+                    help="closest() against python's closest_<R>, at reachable, "
+                         'off-subspace and out-of-reach targets (symbolic robots)')
     ap.add_argument('--degenerate', action='store_true',
                     help='checked and repaired modes at degenerate targets, '
                          'against the python IK_checked')
@@ -1109,6 +1250,22 @@ def main():
         names = list(ROBOT_LIST)
     else:
         names = DEFAULT_ROBOTS
+
+    if args.closest:
+        bad = []
+        for n in names:
+            if detect_path(n) != 'symbolic':
+                continue
+            c, fails = check_closest(n, verbose=args.verbose)
+            if c:
+                print(f"  {n:<18} {c['targets']:3d} targets, {c['slots']:3d} slots,"
+                      f"  worst distance {c['worst_d']:.1e} L,  joints {c['worst_q']:.1e}",
+                      flush=True)
+            for x in fails:
+                print(f'    <-- FAIL: {x}', flush=True)
+                bad.append(f'{n}: {x}')
+        print('\n%d problem(s)' % len(bad) if bad else '\nno problems')
+        return 1 if (bad and args.strict) else 0
 
     if args.degenerate:
         bad = []

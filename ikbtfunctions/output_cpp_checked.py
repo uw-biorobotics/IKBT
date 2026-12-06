@@ -23,7 +23,8 @@
 
 import sympy as sp
 
-from ikbtfunctions.output_checked_python import (ACCEPT_REL, WATCH_TOL,
+from ikbtfunctions.output_checked_python import (ACCEPT_REL, CLOSEST_ITER,
+                                                 WATCH_TOL, GUARD_CLASSES,
                                                  guarded_closed_form)
 from ikbtfunctions.output_cpp import section_banner
 from ikbtfunctions.output_cpp_common import ALLOWED_FUNCS, pose_unpack_cpp
@@ -44,6 +45,34 @@ def guarded_cpp(e):
         nm = type(f).__name__
         if nm not in ALLOWED_FUNCS and nm not in GUARD_NAMES:
             raise ValueError(f'generated C++ would need {nm}()')
+    return src
+
+
+COMPLEX_NAMES = {'den_w': 'den_c', 'atan2_w': 'atan2_c', 'acos_w': 'acos_c',
+                 'asin_w': 'asin_c', 'sqrt_w': 'sqrt_c'}
+
+
+def _floats(e):
+    '''e with every integer written as a double, the guards' watch index
+       excepted.  2*x, 1 + x and x - 1 do not compile when x is a
+       std::complex<double> (no int overloads);  2.0*x does.'''
+    if isinstance(e, GUARD_CLASSES):
+        return type(e)(*[_floats(a) for a in e.args[:-2]], *e.args[-2:])
+    if isinstance(e, sp.Integer):
+        return sp.Float(e)
+    if not e.args:
+        return e
+    return e.func(*[_floats(a) for a in e.args], evaluate=False)
+
+
+def complex_cpp(e):
+    '''C++ for one guarded right-hand side in COMPLEX arithmetic, for
+       ikin_complex():  the guards renamed to their complex continuations
+       (Cpp_src/ikbt_checked.h), integers written as doubles.'''
+
+    src = sp.cxxcode(_floats(e), standard='c++11', user_functions=COMPLEX_NAMES)
+    if 'Not supported' in src:
+        raise ValueError(f'cannot express in C++: {str(e)[:120]}')
     return src
 
 
@@ -113,6 +142,31 @@ def write_checked_cpp(Robot, f):
     p('}')
     p()
 
+    #  The same closed form in complex arithmetic, for closest().
+    p('//  The same closed form in COMPLEX arithmetic, real parts returned:  a')
+    p('//  branch that does not exist at T (an arccosine past +-1) still has a')
+    p('//  real part, the seed closest() starts from.')
+    p('inline std::vector<Eigen::VectorXd> ikin_complex(const Eigen::Matrix4d &T, WatchBuf &_w)')
+    p('{')
+    p(pose_unpack_cpp())
+    p('    (void) _w;')
+    for v in lhs_all:
+        p(f'    Cplx {v}(std::numeric_limits<double>::quiet_NaN(), 0.0);')
+    for var, eqs in G['body']:
+        p(f'    //  {var}')
+        for lhs, g in eqs:
+            p(f'    {lhs} = {complex_cpp(g)};')
+    if lhs_all:
+        p('    ' + '; '.join(f'(void) {v}' for v in lhs_all) + ';')
+    p('    std::vector<Eigen::VectorXd> rows;')
+    p(f'    rows.reserve({B});')
+    for row in G['slot_rows']:
+        p(f'    {{ Eigen::VectorXd s({ndof}); s << {", ".join(f"std::real({v})" for v in row)};'
+          ' rows.push_back(s); }')
+    p('    return rows;')
+    p('}')
+    p()
+
     #  The robot, for the generic code.
     p('//  This robot, for Cpp_src/ikbt_checked.h.')
     p('inline const CheckedArm &checked_arm()')
@@ -133,12 +187,14 @@ def write_checked_cpp(Robot, f):
     p('        a.polish_iter = 30;')
     p('        a.multistart = 32;')
     p('        a.multistart_iter = 100;')
+    p(f'        a.closest_iter = {CLOSEST_ITER};')
     p('        a.watches = watches();')
     p('        for (const WatchInfo &w : a.watches)')
     p('            a.scale.push_back(w.scale);')
     p('        a.slot_watches = {' + ', '.join(
         '{' + ', '.join(str(k) for k in ks) + '}' for ks in G['slot_watches']) + '};')
     p('        a.rows = ikin_dc;')
+    p('        a.rows_re = ikin_complex;')
     p('        a.fk = [](const Eigen::VectorXd &q) { return fk(q); };')
     p('        a.jac = [](const Eigen::VectorXd &q) { return jacobian(q); };')
     p('        a.cond = [](const Eigen::VectorXd &q) { return cond(q); };')
@@ -153,5 +209,16 @@ def write_checked_cpp(Robot, f):
     p('inline std::vector<IKSolution> solve(const Eigen::Matrix4d &T, bool repair = false)')
     p('{')
     p('    return checked_solve(checked_arm(), T, repair);')
+    p('}')
+    p()
+    p('//  Target T -> the joint-solution-vectors whose FK comes nearest T, for')
+    p('//  a T the arm cannot reach;  fk_error is the distance left.  q_current')
+    p('//  (if not empty) seeds one more search.  See checked_closest() in')
+    p('//  Cpp_src/ikbt_checked.h.')
+    p('inline std::vector<IKSolution> closest(const Eigen::Matrix4d &T,')
+    p('                                       const Eigen::VectorXd &q_current = Eigen::VectorXd(),')
+    p('                                       int multistart = -1)')
+    p('{')
+    p('    return checked_closest(checked_arm(), T, q_current, multistart);')
     p('}')
     return 'solve'

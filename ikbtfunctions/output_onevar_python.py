@@ -125,7 +125,8 @@ SEARCH_CORE = '''
 #   STOPS CHANGING.  Two solutions of a real arm can sit closer together in
 #   the assumed variable than one sample spacing -- measured on C-Arm, the
 #   arm this method comes from:  reachable poses whose roots are 0.045 rad
-#   apart, against a spacing of 0.049 at 128 samples -- and a scan that steps over such a pair sees one dip where
+#   apart, against a spacing of 0.049 at 128 samples -- and a scan that steps
+#   over such a pair sees one dip where
 #   there are two and returns one posture where there are two.  Silently.
 #   No fixed resolution can be ARGUED to be enough, so this does not argue
 #   one:  it solves at n samples, again at 2n, and again, until two

@@ -1,5 +1,19 @@
 #!/usr/bin/python
 #
+#   "degeneracy" refers to numerical problems with closed form solutions
+#   which are not due to arm kinematic singularities but rather depend on the
+#   pose itself.  An example would be:
+#
+#       If we had the equations
+#          c2s5 = l3 and c2c5 = l6
+#       and c2 is known, we would solve th_5 as
+#          th5 = atan2(l3/c2, l6/c2)
+#
+#      degeneracy refers to the case of c2=pi/2 where the arguments of atan2 blow up.
+#
+#      another famous degenerate case is the Puma with end effector pointing straight downwards in
+#         frame Z0(!)
+#
 #   degenerate_conditions.py --  where a closed form is degenerate, and two
 #                                report sections that say so
 #
@@ -241,6 +255,20 @@ def calling_section(name, B=None, path='symbolic', derived=None):
               r' by one polished by damped least squares on this arm, which passes the'
               r' forward kinematics check.',
               r'\end{description}', '',
+              r'For a target the arm cannot reach -- off the set of'
+              r' end-effector-poses it can reach (an arm with fewer than six'
+              r' joints), or out of reach -- \texttt{closest\_' + ident
+              + r'(T)} in the same file returns the joint-solution-vectors whose'
+              r' forward kinematics come \emph{nearest} $T$:  damped least squares'
+              r' from the real part of each branch of the closed form evaluated in'
+              r' complex arithmetic (so a branch that does not exist at $T$ still'
+              r' gives a start), one local minimum per branch, then any nearer one'
+              r' a random start finds.  Its \texttt{fk\_error} is the distance'
+              r' that remains, $\sqrt{\|dp\|^2 + (L\,\theta)^2}$ with'
+              r' $L = L_{\mathrm{reach}}$, half the arm stretched out, and 0'
+              r' where $T$ is reachable;'
+              r'  it also fills \texttt{q\_seed} and \texttt{iterations}.'
+              r'  The C++ has it as \texttt{closest(T)}.', '',
               r'The C++ in ' + cpp_file
               + r' has the same three modes in \texttt{namespace ikbt::' + cid + r'}:'
               r' \texttt{ikin(T)} returns the same ' + str(B) + r' rows as'

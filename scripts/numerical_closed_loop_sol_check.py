@@ -82,6 +82,12 @@ Q_PROBE = [0.4, -0.6, 0.7, 0.9, -0.5, 0.3]
 #  pose error of 1e-9 can be a joint error a few orders larger.
 PROBE_TOL = 1e-5
 
+#  --closest:  how far a joint is moved to test that a returned q is a local
+#  minimum (radians;  times L_reach for a prismatic joint), and how many
+#  independent random starts the nearest q returned must not lose to.
+CLOSEST_STEP = 1e-4
+CLOSEST_STARTS = 40
+
 
 ###############################################################################
 #
@@ -667,16 +673,23 @@ def main(argv=None):
                     help='measure the symbolic path at degenerate targets '
                          '(tool straight down, joints at multiples of pi/2, '
                          'axis-aligned), before and after a reference repair')
+    ap.add_argument('--closest', action='store_true',
+                    help='check closest_<R>(T) (symbolic path) at off-subspace, '
+                         'out-of-reach and reachable targets:  sound, a local '
+                         'minimum, and not beaten by an independent multistart')
     ap.add_argument('--targets', type=int, default=80,
                     help='--degenerate: pi/2 targets per robot (default 80); '
-                         'tool-down targets are half that')
+                         'tool-down targets are half that.  --closest: a '
+                         'quarter of it of each kind')
     ap.add_argument('--seed', type=int, default=0,
-                    help='--degenerate: random seed (default 0)')
+                    help='--degenerate, --closest: random seed (default 0)')
     a = ap.parse_args(argv)
 
     names = a.robots if a.robots else DEFAULT_ROBOTS
     if a.degenerate:
         return main_degenerate(names, a)
+    if a.closest:
+        return main_closest(names, a)
 
     print('')
     print('  Does the GENERATED code put the arm at the pose it was asked for?')
@@ -778,6 +791,120 @@ def main_degenerate(names, a):
         return 1
     print('  PASS: after repair, every generating joint-pose is recovered at every')
     print('        regular target, and every singular target has a valid vector.')
+    print('')
+    return 0
+
+
+def main_closest(names, a):
+    '''--closest:  the symbolic path's closest_<R>(T), in IK_checked<R>.py,
+       at targets the arm cannot reach -- off its subspace (the hand turned
+       0.3 rad and moved 0.1 L_reach from a reachable end-effector-pose), and
+       also out of reach (that, with the position scaled by 1.5) -- and at
+       reachable ones.  Against an oracle that shares nothing with the
+       generated code:  the FK from the pickle and numeric_ik's damped least
+       squares.  Exit 1 if
+
+         unsound     a returned distance is not the distance its q has
+         not minimum a q with no warning is not a local minimum:  moving one
+                     joint by CLOSEST_STEP either way gets nearer
+         not nearest the nearest q returned is farther than the best of
+                     CLOSEST_STARTS independent random starts, and does not
+                     say it stopped short of a minimum (a flagged shortfall
+                     is reported, not hidden:  the rule of repaired mode)
+         reachable   a reachable target is not reached (distance > 1e-6 L)'''
+
+    import ikbtbasics.numeric_ik as nik
+
+    print('')
+    print('  closest_<R>(T) at targets the arm cannot reach, and at ones it can')
+    print(f'  seed {a.seed},  {a.targets // 4} targets of each kind per robot')
+    print('')
+    failures, skipped = [], []
+    for name in names:
+        if not a.keep:
+            ok, why = solve_robot(name)
+            if not ok:
+                skipped.append(f'{name} ({why[:60]})')
+                continue
+        path, _ = detect_path(name)
+        pyf = os.path.join(GEN_DIR, f'IK_checked{name}.py')
+        if path != 'symbolic' or not os.path.exists(pyf):
+            skipped.append(f'{name} ({path or "not solved"})')
+            continue
+        spec = importlib.util.spec_from_file_location('closest_mod', pyf)
+        mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(mod)
+        closest = getattr(mod, 'closest_' + name.replace('-', '_'))
+        M = load_mechanism(name)
+        fk, jac = nik.fk_callable(M), nik.jacobian_callable(M)
+        L = nik.L_reach(M)
+        rev = np.array([M.vv[r] == 1 for r in range(M.ndof)])
+        rng = np.random.default_rng(a.seed)
+
+        def rand_q():
+            return np.where(rev, rng.uniform(-np.pi, np.pi, M.ndof),
+                            rng.uniform(-L, L, M.ndof))
+
+        def dist(q, T):
+            return nik.pose_error(np.asarray(fk(q), dtype=float), T, L)[1]
+
+        bad = dict.fromkeys(('unsound', 'not minimum', 'not nearest', 'reachable'), 0)
+        n_t, n_q, worst_gain = 0, 0, 0.0
+        for kind in ('reach', 'off', 'far'):
+            for _ in range(max(1, a.targets // 4)):
+                T = np.array(fk(rand_q()), dtype=float)
+                if kind != 'reach':
+                    ax = rng.normal(size=3)
+                    ax /= np.linalg.norm(ax)
+                    K = np.array([[0, -ax[2], ax[1]], [ax[2], 0, -ax[0]], [-ax[1], ax[0], 0]])
+                    T[:3, :3] = (np.eye(3) + np.sin(0.3) * K
+                                 + (1 - np.cos(0.3)) * K @ K) @ T[:3, :3]
+                    T[:3, 3] += 0.1 * L * rng.normal(size=3)
+                if kind == 'far':
+                    T[:3, 3] *= 1.5
+                n_t += 1
+                sols = [s for s in closest(T) if s['exists']]
+                for s in sols:
+                    n_q += 1
+                    d = dist(s['q'], T)
+                    if not abs(d - s['fk_error']) <= 1e-9 * L:
+                        bad['unsound'] += 1
+                    if any('short of' in w for w in s['warnings']):
+                        continue
+                    for i in range(M.ndof):
+                        for h in (CLOSEST_STEP, -CLOSEST_STEP):
+                            q = np.array(s['q'], dtype=float)
+                            q[i] += h if rev[i] else h * L
+                            gain = d - dist(q, T)
+                            worst_gain = max(worst_gain, gain / L)
+                            if gain > 1e-10 * L:
+                                bad['not minimum'] += 1
+                nearest = min(sols, key=lambda s: s['fk_error'], default=None)
+                best = nearest['fk_error'] if nearest else np.inf
+                ref = min(nik.solve_numeric(fk, jac, rand_q(), T, L, max_iter=1000)['metric']
+                          for _ in range(CLOSEST_STARTS))
+                short = nearest is not None and any('short of' in w
+                                                    for w in nearest['warnings'])
+                if best > ref + 1e-6 * L and not short:
+                    bad['not nearest'] += 1
+                if kind == 'reach' and not best <= 1e-6 * L:
+                    bad['reachable'] += 1
+        fails = [f'{v} {k}' for k, v in bad.items() if v]
+        print(f'  {name:<16} {n_t:3d} targets, {n_q:4d} joint-solution-vectors,'
+              f'  largest gain from a joint step {worst_gain:.1e} L'
+              + ('  <-- FAIL: ' + '; '.join(fails) if fails else ''))
+        if fails:
+            failures.append(name)
+
+    print('')
+    if skipped:
+        print('  Not measured (symbolic path only): ' + ', '.join(skipped))
+    if failures:
+        print('  FAIL: ' + ', '.join(failures))
+        print('')
+        return 1
+    print('  PASS: every distance returned is the distance its q has, every q')
+    print('        is a local minimum, and none is beaten by the multistart.')
     print('')
     return 0
 

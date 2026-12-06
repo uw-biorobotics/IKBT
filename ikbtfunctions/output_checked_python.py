@@ -13,6 +13,10 @@
 #       solve_<R>(T, repair=True)  repaired mode:  wrong or undefined
 #                                  branches at a degenerate target replaced
 #                                  by perturb-and-polish on the true arm
+#       closest_<R>(T)             the nearest end-effector-pose the arm
+#                                  reaches, for a T it cannot:  damped least
+#                                  squares from the real part of each branch
+#                                  (IKdocs/manip_subspace.md section 3)
 #
 #   ITS OWN COPY OF THE CLOSED FORM, from the same sympy expressions in the
 #   same run as IK_equations<Robot>.py, so the two cannot drift apart.  In it
@@ -56,6 +60,10 @@ from ikbtfunctions.solution_keys import docstring_lines
 #  errors at most 5.7e-8 L, rejected ones at least 6e-4 L.
 ACCEPT_REL = 1e-6
 
+#  The damped-least-squares budget of one closest() seed, in both languages.
+#  Why it is this large:  the comment above it in CLOSEST_CORE.
+CLOSEST_ITER = 1000
+
 #  A watch value below this marks a branch degenerate.  The digits lost are
 #  about 1e-16 / value, so at 1e-8 a branch is still good to about 1e-8,
 #  well inside ACCEPT_REL.
@@ -81,6 +89,8 @@ class asin_w(sp.Function):
 class sqrt_w(sp.Function):
     '''sqrt(u), recording u/scale.'''
 
+
+GUARD_CLASSES = (den_w, atan2_w, acos_w, asin_w, sqrt_w)
 
 W = sp.Symbol('_w')                # the watch array, inside the generated code
 
@@ -471,6 +481,168 @@ def solve_**IDENT**(T, repair=False):
 '''
 
 
+CLOSEST_CORE = '''
+#############################################################
+#
+#   The closest end-effector-pose the arm reaches
+#
+#   For a target T the arm cannot reach -- off its subspace (fewer than six
+#   joints), or out of reach -- the joint-solution-vectors whose FK comes
+#   NEAREST T, in the pose_error metric:  a local minimum of it per branch.
+#   Where T is reachable they are the closed form's own, at distance 0.
+#
+#   SEEDS FROM THE REAL PART OF THE CLOSED FORM, evaluated in complex
+#   arithmetic (_ikin_complex):  an arccosine past +-1 gives a complex angle
+#   whose real part is the reach limit, so a branch that does not exist at T
+#   still gives a seed -- and measured in stage S3c it is the seed of the
+#   best answer at about half of all out-of-reach targets.  The real part is
+#   a seed, not the answer:  it is typically 1.2 to 5 times farther from T
+#   than the minimum it leads to (IKdocs/DEV_NOTES.md).
+#
+#############################################################
+
+#  Levenberg-Marquardt converges only LINEARLY at a large residual (the
+#  second-order term it leaves out is the residual times the curvature of
+#  FK):  measured in stage S3c, the distance settles to four digits in about
+#  50 iterations while the joint-pose creeps on, reaching 'stationary' after
+#  240 to 810 (Puma, Mackler13).  So a branch seed gets a long budget;  a
+#  multistart seed gets MULTISTART_ITER, and the long budget only if it is
+#  already nearer than everything found.
+CLOSEST_ITER = **CLOSEST_ITER**
+
+
+def _catan2(y, x):
+    """atan2 continued to complex arguments:  -i log((x + iy) / sqrt(x^2 + y^2)),
+       which IS atan2(y, x) for real ones."""
+    y, x = complex(y), complex(x)
+    if y.imag == 0.0 and x.imag == 0.0:
+        return atan2(y.real, x.real) if (y.real != 0 or x.real != 0) else float('nan')
+    r = cmath.sqrt(x * x + y * y)
+    if r == 0:
+        return float('nan')
+    return -1j * cmath.log((x + 1j * y) / r)
+
+
+#  The guards, continued to complex arguments:  no watch value, and no NaN
+#  for an argument out of the real domain -- that is what the complex
+#  evaluation is for.  A zero divisor is still NaN.
+def _den_c(D, w, k):
+    return D if D != 0 else float('nan')
+
+
+def _atan2_c(y, x, w, k):
+    return _catan2(y, x)
+
+
+def _acos_c(a, w, k):
+    return cmath.acos(a)
+
+
+def _asin_c(a, w, k):
+    return cmath.asin(a)
+
+
+def _sqrt_c(u, w, k):
+    return cmath.sqrt(u)
+
+
+def _seeds(T):
+    """B seeds, branch order:  the real parts of the complex closed form,
+       or, if it cannot be evaluated in complex arithmetic, the real one."""
+    try:
+        with np.errstate(all='ignore'):
+            return [np.array(r, dtype=float) for r in _ikin_complex_**IDENT**(T)]
+    except (TypeError, ValueError, ZeroDivisionError, OverflowError):
+        return [np.asarray(q, dtype=float) for q in _rows(T)]
+
+
+def _closest_dict(T, b, q_seed, r):
+    q = _wrap(r['q'])                    # revolute joints into [-pi, pi)
+    s = {'q': q, 'branch': b, 'exists': True, 'undefined': [],
+         'source': 'closest', 'alternates': [],
+         'fk_error': _fk_error(q, T), 'cond_J': _cond(q),
+         'degenerate': False, 'watch': [], 'warnings': [],
+         'q_seed': np.asarray(q_seed, dtype=float),
+         'iterations': int(r['iterations'])}
+    if r['reason'] not in ('converged', 'stationary'):
+        s['warnings'].append('damped least squares stopped (%s) short of a '
+                             'minimum: fk_error %.1e' % (r['reason'], s['fk_error']))
+    if s['cond_J'] > SINGULAR_COND:
+        s['warnings'].append('arm singular: cond_J %.0e, q is one of a continuum '
+                             'of joint-solution-vectors' % s['cond_J'])
+    return s
+
+
+def closest_**IDENT**(T, q_current=None, multistart=MULTISTART):
+    """Target T (4x4) -> list of dicts:  the joint-solution-vectors whose FK
+       comes nearest T.  fk_error is the distance that remains, 0 (below
+       ACCEPT_TOL) where T is reachable.
+
+       The first B, in branch order, are damped least squares from the real
+       part of each branch of the closed form:  a local minimum each.  Two
+       branches can lead to one minimum;  the second says so in its
+       warnings.  Then, nearest first, a minimum from q_current (the
+       caller's present joint-pose, if given) that no branch found, and any
+       from `multistart` random joint-poses that is nearer than everything
+       before it.  Deterministic:  the random numbers restart every call.
+
+       Each dict:
+**KEYS**
+    """
+    T = np.asarray(T, dtype=float)
+    out = []
+    for b, q0 in enumerate(_seeds(T)):
+        if not _finite(q0):
+            out.append({'q': np.full(NDOF, np.nan), 'branch': b, 'exists': False,
+                        'undefined': [], 'source': 'closest', 'alternates': [],
+                        'fk_error': float('nan'), 'cond_J': float('nan'),
+                        'degenerate': False, 'watch': [], 'q_seed': q0,
+                        'iterations': 0,
+                        'warnings': ['no seed: the closed form is undefined '
+                                     'here even in complex arithmetic']})
+            continue
+        r = solve_numeric(fk_**IDENT**, jacobian_**IDENT**, q0, T,
+                          w_rot=W_ROT, tol=POLISH_TOL, max_iter=CLOSEST_ITER)
+        s = _closest_dict(T, b, q0, r)
+        for o in out:
+            if o['exists'] and _same(o['q'], s['q']):
+                s['warnings'].append('the same joint-solution-vector as '
+                                     'branch %d' % o['branch'])
+                break
+        out.append(s)
+
+    errs = [s['fk_error'] for s in out if s['fk_error'] == s['fk_error']]
+    best = min(errs) if errs else float('inf')
+    rng = np.random.default_rng(0)
+    seeds = [] if q_current is None else [(True, np.asarray(q_current, dtype=float))]
+    seeds += [(False, None)] * int(multistart)
+    extra = []
+    for mine, q0 in seeds:
+        if q0 is None:
+            q0 = _random_q(rng)
+        r = solve_numeric(fk_**IDENT**, jacobian_**IDENT**, q0, T, w_rot=W_ROT,
+                          tol=POLISH_TOL,
+                          max_iter=CLOSEST_ITER if mine else MULTISTART_ITER)
+        if not mine and not (r['metric'] < best - ACCEPT_TOL):
+            continue
+        if r['reason'] not in ('converged', 'stationary'):
+            more = solve_numeric(fk_**IDENT**, jacobian_**IDENT**, r['q'], T,
+                                 w_rot=W_ROT, tol=POLISH_TOL, max_iter=CLOSEST_ITER)
+            more['iterations'] += r['iterations']
+            r = more
+        e = _fk_error(r['q'], T)
+        if not (e == e) or any(s['exists'] and _same(r['q'], s['q'])
+                               for s in out + extra):
+            continue
+        if not mine and not (e < best - ACCEPT_TOL):
+            continue
+        extra.append(_closest_dict(T, -1, q0, r))
+        best = min(best, e)
+    extra.sort(key=lambda s: s['fk_error'])
+    return out + extra
+'''
+
+
 def guarded_closed_form(Robot):
     '''Everything both languages' checked modes are written from, computed
        once so the python and the C++ cannot disagree about it:  the arm's
@@ -562,11 +734,13 @@ def write_checked_module(Robot, dirname=DIR_NAME):
         p(MODULE_HEADER.replace('**WHAT**',
                                 f'CHECKED and REPAIRED inverse kinematics for {name}'))
         p('from math import hypot')
+        p('import cmath')
         p('import importlib.util')
         p('import os')
         p()
         p('#  solve_%s(T)               checked mode' % ident)
         p('#  solve_%s(T, repair=True)  repaired mode' % ident)
+        p('#  closest_%s(T)             the nearest end-effector-pose reached' % ident)
         p('#')
         p('#  The pure closed form is IK_equations%s.py (symbolic mode);' % name)
         p('#  this module carries its own GUARDED copy of it, written from the')
@@ -624,10 +798,33 @@ def write_checked_module(Robot, dirname=DIR_NAME):
             p(line)
         p('    return [' + ',\n            '.join(slot_rows) + '], _w')
         p()
+        p()
+        p(f'def _ikin_complex_{ident}(T):')
+        p('    """The same closed form in COMPLEX arithmetic:  B rows of the real')
+        p('    parts, branch order.  A branch that does not exist at T (an')
+        p('    arccosine past +-1) still has a real part, which is the seed')
+        p('    closest() starts from.  The guards are rebound, as locals, to')
+        p('    their complex continuations;  the body is the same text."""')
+        p('    sin, cos, sqrt, atan2 = cmath.sin, cmath.cos, cmath.sqrt, _catan2')
+        p('    den_w, atan2_w, acos_w, asin_w, sqrt_w = _den_c, _atan2_c, _acos_c, _asin_c, _sqrt_c')
+        for a in (1, 2, 3):
+            for b in (1, 2, 3):
+                p(f'    r_{a}{b} = float(T[{a-1}, {b-1}])')
+        p('    Px = float(T[0, 3])')
+        p('    Py = float(T[1, 3])')
+        p('    Pz = float(T[2, 3])')
+        p('    _w = [float("nan")] * len(WATCHES)')
+        for line in body:
+            p(line)
+        p('    return [[complex(v).real for v in r] for r in [' + ',\n            '.join(slot_rows) + ']]')
+        p()
         p(POSE_ERROR_CORE)
         p(DLS_CORE)
         p(SOLVE_CORE.replace('**IDENT**', ident)
                     .replace('**KEYS**', '\n'.join(docstring_lines())))
+        p(CLOSEST_CORE.replace('**IDENT**', ident)
+                      .replace('**CLOSEST_ITER**', str(CLOSEST_ITER))
+                      .replace('**KEYS**', '\n'.join(docstring_lines(path='closest'))))
         p(MAIN.replace('**IDENT**', ident).replace('**NAME**', name))
     return path
 
@@ -704,6 +901,7 @@ class TestSolver035(unittest.TestCase):
         self.test_ckA_atan2_zero_zero()
         self.test_ckB_division_by_zero()
         self.test_ckC_regular_target_is_untouched()
+        self.test_ckD_closest()
 
     FK_TOY = """
 import numpy as np
@@ -873,6 +1071,88 @@ def cond_**IDENT**(q):
                 self.assertEqual(S[0]['source'], 'symbolic', fs)
                 self.assertTrue(np.allclose(S[0]['q'], q, atol=1e-12), fs)
                 self.assertTrue(mod._same(S[0]['q'], q0), fs)
+        finally:
+            shutil.rmtree(d, ignore_errors=True)
+
+    def elbow_robot(self):
+        '''Planar 2R, the textbook closed form with an elbow arccosine:
+           two branches, th_2 = +-acos((Px^2 + Py^2 - 2)/2), and
+           th_1 = atan2(Py, Px) - atan2(sin th_2, 1 + cos th_2).  Out of
+           reach (|P| > 2) both branches go complex.'''
+        dh = sp.Matrix([[0, 0, 0, self.th_1], [0, 1, 0, self.th_2], [0, 1, 0, 0],
+                        [0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0]])
+        M = kc.mechanism(dh, [], [1, 1, 1, 1, 1, 1])
+        M.pvals = {}
+        M.ndof = 2
+        a = (self.Px**2 + self.Py**2 - 2) / 2
+        w1, w2 = sp.symbols('th_2v1 th_2v2')
+        u1, u2 = sp.symbols('th_1v1 th_1v2')
+        rows = [[(w1, sp.acos(a)),
+                 (u1, sp.atan2(self.Py, self.Px) - sp.atan2(sp.sin(w1), 1 + sp.cos(w1)))],
+                [(w2, -sp.acos(a)),
+                 (u2, sp.atan2(self.Py, self.Px) - sp.atan2(sp.sin(w2), 1 + sp.cos(w2)))]]
+        nodes = [SimpleNamespace(symbol=self.th_2, solvemethod='arccos',
+                                 unknown=SimpleNamespace(name='th_2', solveorder=1)),
+                 SimpleNamespace(symbol=self.th_1, solvemethod='atan2',
+                                 unknown=SimpleNamespace(name='th_1', solveorder=2))]
+        return SimpleNamespace(
+            name='ToyChecked', Mech=M, solution_nodes=nodes, nversions=2,
+            FinalEqnMatrix=[[SimpleNamespace(LHS=l, RHS=r) for l, r in row]
+                            for row in rows],
+            solListMatrix=[['th_2v1', 'th_1v1'], ['th_2v2', 'th_1v2']])
+
+    def test_ckD_closest(self):
+        '''closest():  at a reachable target, the closed form's own vectors
+           at distance 0;  at a target out of reach AND off the plane, where
+           both branches vanish, the arm stretched straight at it -- seeded
+           from the real parts -- at the right distance, stopped as a
+           minimum.'''
+        fs = ' closest FAIL'
+        d = tempfile.mkdtemp(prefix='ikbt_closest_')
+        try:
+            with open(os.path.join(d, 'FK_numericToyChecked.py'), 'w') as f:
+                f.write(self.FK_TOY.replace('**IDENT**', 'ToyChecked'))
+            path = write_checked_module(self.elbow_robot(), dirname=d)
+            spec = importlib.util.spec_from_file_location('toy_closest', path)
+            mod = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(mod)
+
+            #  reachable:  distance 0 at q0.  The tool frame fixes
+            #  th_1 + th_2, so only branch 0 reaches T;  branch 1's seed
+            #  polishes onto the same vector and says so.
+            q0 = np.array([0.4, 1.2])
+            T = mod.fk_ToyChecked(q0)
+            C = mod.closest_ToyChecked(T, multistart=0)
+            self.assertEqual(len(C), 2, fs + ' (reachable: not B dicts)')
+            for s in C:
+                self.assertLess(s['fk_error'], mod.ACCEPT_TOL, fs + ' (reachable: not 0)')
+                self.assertEqual(s['source'], 'closest', fs)
+            self.assertTrue(mod._same(C[0]['q'], q0), fs + ' (q0 missing)')
+            self.assertEqual(C[0]['warnings'], [], fs + ' %s' % C[0]['warnings'])
+            self.assertEqual(C[0]['iterations'], 0, fs + ' (an exact seed was moved)')
+
+            #  out of reach (|P| = 2.5) and off the plane (Pz = 0.3), the
+            #  hand turned to point at the target:  the answer is the arm
+            #  straight, th_2 = 0, at distance sqrt(0.5^2 + 0.3^2)
+            phi = 0.7
+            Tf = np.eye(4)
+            Tf[:2, :2] = [[np.cos(phi), -np.sin(phi)], [np.sin(phi), np.cos(phi)]]
+            Tf[:3, 3] = [2.5 * np.cos(phi), 2.5 * np.sin(phi), 0.3]
+            S = mod.solve_ToyChecked(Tf)
+            self.assertFalse(any(s['exists'] for s in S),
+                             fs + ' (test set-up: both branches should vanish)')
+            C = mod.closest_ToyChecked(Tf)
+            self.assertEqual(len(C), 2, fs + ' (out of reach: %d dicts, want 2)' % len(C))
+            want = np.sqrt(0.5**2 + 0.3**2)
+            for s in C:
+                self.assertTrue(s['exists'], fs + ' (a vanished branch gave no seed)')
+                self.assertAlmostEqual(s['fk_error'], want, places=9,
+                                       msg=fs + ' (distance %r, want %r)' % (s['fk_error'], want))
+                self.assertTrue(mod._same(s['q'], [phi, 0.0], 1e-6),
+                                fs + ' (q %s, want the arm straight)' % s['q'])
+            self.assertEqual(C[0]['warnings'], [], fs + ' %s' % C[0]['warnings'])
+            self.assertIn('the same joint-solution-vector as branch 0', C[1]['warnings'],
+                          fs + ' (the duplicate is not flagged)')
         finally:
             shutil.rmtree(d, ignore_errors=True)
 
