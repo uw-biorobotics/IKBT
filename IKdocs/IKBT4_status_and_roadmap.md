@@ -27,14 +27,17 @@ id, never by release.
 | S3b | … null space | `nullspace.py`: N, guards, merits (done) | | §4.4, §5.2 |
 | S3m | … lengths in metres | every `Robot_Models` file in metres (seven converted from mm, cm, inches), the stretched-out-length check with `length_note`, units in every report (done); **declared record change** | | — |
 | S3c | … closest | `L_reach` for every length, the 2-norm metric and DLS `stationary` stop, `closest_<R>` in both languages, the real-part seed measurement, `--closest` in both checkers (done); **declared record change** | | §1.1, §4.5 |
-| **S4** | Chart singularities | watch values for `ikin_<R>_given`, locate-seed-polish in the one-variable search, symbolic special-case branches | 4.0 | `redundancy_design.md` §4.6 |
+| **S4** | Chart singularities | | 4.0 | `redundancy_design.md` §4.6 |
+| S4a | … locate, seed, polish | `watch_<R>_given` in both languages, the one-variable search's fourth mechanism in `SEARCH_CORE` and `ikbt_search.h`, revolute joints de-duplicated modulo 2π, the pole toy, `--breaks`, near-break poses in `--onevar` (done); **declared record change** | | §4.6 |
+| S4b | … symbolic special-case branches | where a degenerate condition is a clean joint value, re-solve under it and emit the branch (IKFast's approach), in both languages | | §4.6 |
 | **S5** | Redundant solver | the given-variable branch with p free joints, `IK_redundant<R>.py` returning the family dict, `numeric_only` filled in, sums of angles of any length; every redundant arm with n ≤ 6 (Planar4R, Planar5R) solved end to end; kr ≤ 2 | 4.0 | `redundancy_design.md` §3.4, §4.3 |
 | **S6** | More than six joints | kinematics for any number of DH rows n; RR7, Panda7 and RailPanda8 solved end to end | 4.0 | `redundancy_design.md` §5.8 |
 | **S7** | C++ for redundant arms | `ikbt_redundant.h`, `output_cpp_redundant.py`, `--redundant` | 4.0 | `redundancy_design.md` §5.9 |
 | **S8** | Release | docs, a new checked-in record, `release-4.0`, tag v4.0 | **v4.0** | below |
 
 Dependencies: S0b needs S0a; S2 needs S1, which defines the solution dict; S3a and S3b need only the S0 arms;
-S3c is independent; S4 reuses S1's watch values and polish; S5 needs S2 and S3a–S3c; S6 and S7
+S3c is independent; S4a reuses S1's watch values and guards; S4b needs nothing after S1 and can
+wait until after 4.0 if S5 has priority; S5 needs S2 and S3a–S3c; S6 and S7
 need S5.
 
 Every stage ends with `robot_tests --full --diff` clean, except for these **declared record changes**,
@@ -52,8 +55,11 @@ each in its own commit with its own diff:
 - **S3c** (done): every length becomes `L_reach` and the metric the 2-norm of the residual.
   Declared as a change of recorded error numbers; the record holds none of them, and the full
   test run came back with all 32 robots unchanged.
-- **S4**: the one-variable search gains find-then-polish, so it can find more roots, and a robot
-  given a symbolic special-case branch gains branches.
+- **S4a** (done): the one-variable search gains locate-seed-polish and de-duplicates revolute joints
+  modulo 2π, so it can find more roots. Declared as a change of recorded root counts; at the
+  record's probe joint-poses nothing moved, and the full test run came back with all 32 robots
+  unchanged. The roots it adds are beside poles, which the probe joint-poses do not reach.
+- **S4b**: a robot given a symbolic special-case branch gains branches.
 - **S5, S6**: each test arm moves from `REDUNDANT_ROBOTS` to `ROBOT_LIST` (the full test-robot-set) in
   the stage that solves it (Planar4R and Planar5R in S5; RR7, Panda7 and RailPanda8 in S6), adding entries to the
   record without changing the existing ones.
@@ -67,7 +73,7 @@ are the two run-time steps of a hybrid solve, unrelated to these stages.
 
 ## How far ahead of the code are we?
 
-**S0 is done (2026-12-03), S1 is released as v3.0.1 (2026-12-04), S2 is done, and S3a (the rank gate), S3b (null space, guards, merits), S3m (every length in metres) and S3c (L_reach, the closest end-effector-pose) are built (2026-12-05).** Every robot is a file in `Robot_Models/`, read
+**S0 is done (2026-12-03), S1 is released as v3.0.1 (2026-12-04), S2 is done, and S3a (the rank gate), S3b (null space, guards, merits), S3m (every length in metres), S3c (L_reach, the closest end-effector-pose) and S4a (locate, seed, polish) are built (2026-12-05).** Every robot is a file in `Robot_Models/`, read
 by a validating loader, and the five test arms are in, in the test-robot-set `REDUNDANT_ROBOTS`. Beyond that there
 are about 2,600 lines of design and theory (1,700 in the Markdown notes, 900 in the paper),
 detailed enough to implement from: modules, BT nodes, stages and tests.
@@ -92,8 +98,10 @@ detailed enough to implement from: modules, BT nodes, stages and tests.
   Since S3a the gate stops such an arm before the FK (Planar5R: banner and exit in 0.65 s), and S5
   must generalize the scan to sums of any length.
 - The free-joint ranking on C-Arm (it picks th_6, not Friedman's d_1).
-- The one-variable search misses joint-solution-vectors next to a pole of the closed form (13 of 25 targets
-  within 1e-3).
+- **A root beside a pole of the closed form needs a seed, not a root-find** (S4a): it sits in a
+  basin about δ² wide, δ its distance from the pole. With locate-seed-polish the one-variable
+  search finds C-Arm's generating joint-pose at every target down to 1e-9 from the pole (before:
+  12 and 7 of 25 at 1e-3 and 1e-4), at 2.3× the cost in python and about 4× in C++.
 - **The real part of the closed form is a seed, not the answer** (S3c): on eight arms with
   m < 6, FK(Re q) is 1.2 to 5.5 times farther from an unreachable T than the DLS minimum it
   leads to, and out of reach the best answer comes from a branch that does not exist at T about
@@ -262,8 +270,12 @@ with four or more parallel axes did not even get that far: it crashed in the sum
 table in well under a second, before any FK, and prints the banner: this arm is redundant, and
 here is the likely cause.
 
-**S4. Chart singularities.** Find-then-polish in the one-variable search, using the watch values
-and polish from S1. This closes the near-pole gap (CLAUDE.md Still open 2).
+**S4. Chart singularities.** S4a: find-then-polish in the one-variable search, using the guarded
+closed form from S1 with the assumed variable an input. It closes the near-pole gap: C-Arm, which
+missed the generating joint-pose at 12 of 25 targets 1e-3 from the pole, now misses none down to
+1e-9. S4b: IKFast-style special-case branches for degenerate conditions that are clean joint values;
+S1's repaired mode already returns correct answers there at run time, so S4b buys an exact closed
+form rather than correctness.
 
 **S5. The redundant solver.** The given-variable branch with p free joints, chosen by
 admissibility and solvability. `IK_conditional` takes p arguments. The search samples the chart

@@ -429,10 +429,11 @@ then the target for the redundant search.
 
 A chart singularity is a feature of the closed form q(ψ), not of the arm. On C-Arm with `th_6`
 assumed, d_1 = Pz − Px·tan(th_2) has a pole where th_2 = ±π/2, yet the true arm's cond(J) there is
-18, against 15–23 elsewhere. The posture beside the pole is well-conditioned. What fails is
-finding it: the one-variable search misses it in 13 of 25 targets with th_2 within 1e-3 of ±π/2,
-and even an exact root there cannot pass `ACCEPT_TOL`, because the error grows as 1/ε² in ψ. So a
-chart singularity needs a seed, not a root. **Find roughly, then polish on the true arm.**
+18, against 15–23 elsewhere. The posture beside the pole is well-conditioned. What failed was
+finding it: without the mechanism below, the one-variable search missed it in 12 of 25 targets
+with th_2 1e-3 from ±π/2, and 18 of 25 at 1e-4, because a root δ from the pole sits in a basin
+about δ² wide in ψ. So a chart singularity needs a seed, not a root. **Find roughly, then polish
+on the true arm** (built in stage S4a; DEV_NOTES).
 
 **Names and prior work.** A chart singularity is an *algorithmic singularity* (Baillieul 1985;
 Klein, Chu-Jenq and Ahmed 1995): a singularity of the resolution scheme, here the constraint
@@ -445,8 +446,8 @@ only, and with the tool exactly straight down every returned posture is wrong (1
 Puma; all correct after a 1e-9 tilt; cond(J) about 12).
 
 **Two layers.** Where the condition is a clean joint value (cos th_2 = 0, r31 = r32 = 0), follow
-IKFast: substitute it and re-solve symbolically, and emit the branch. Everywhere else, and as the
-check on the branches, use the runtime find-then-polish below. The unconditional symbolic path
+IKFast: substitute it and re-solve symbolically, and emit the branch (stage S4b, not yet built).
+Everywhere else, and as the check on the branches, use the runtime find-then-polish below (S4a). The unconditional symbolic path
 gets the same check and polish in S1, as the opt-in wrapper `solve_<R>(T, repair=True)`, which
 leaves the pure closed form `ikin_<R>` untouched (`degeneracy_fix_plan.md` §3.1).
 
@@ -464,32 +465,38 @@ time too; whether it separates them from arm singularities is unchecked.
 
 The places where q(ψ) misbehaves come from a short list of forms in the generated expressions:
 
-| form in the closed form | what happens there | watch value | how the watch shows it | today |
-|---|---|---|---|---|
-| `x / D` (and tan, sec) | pole: a joint goes to ±∞, finite at every sample | D | sign change | missed |
-| D in either atan2 argument, or both | the angle jumps by π as D flips (C-Arm th_3) | D | sign change | missed |
-| `atan2(y, x)`, y and x → 0 together | angle undefined, swings through π | x² + y² | local minimum near 0 | missed |
-| `acos(a)`, `asin(a)`, a → ±1 | branch ends, two branches meet, infinite slope | 1 − a² | goes negative | edge probe |
-| `sqrt(u)`, u → 0 | as acos | u | goes negative | edge probe |
+| form in the closed form | what happens there | watch value | how the search uses it |
+|---|---|---|---|
+| `x / D` (and tan, sec) | pole: a joint goes to ±∞, finite at every sample | D, **signed** | sign change, bisected |
+| D dividing an atan2 argument | the angle jumps by π as D flips (C-Arm th_3) | the same D | the same |
+| D a factor of both atan2 arguments, or y and x → 0 together | angle undefined, swings through π | hypot(y, x) | local minimum near 0, golden-sectioned |
+| `acos(a)`, `asin(a)`, a → ±1 | branch ends, two branches meet, infinite slope | 1 − a² | the domain-edge probe |
+| `sqrt(u)`, u → 0 | as acos | u | the domain-edge probe |
 
-1. **Collect** (codegen). Walk each solution expression's sympy tree and record the watch value of
-   every catalog form, per branch. S1 already does this for the unconditional closed form
-   (`guarded_closed_form()`: guards that record each watch value as the guarded copy
-   `_ikin_dc_<R>(T)` evaluates), for every row of the catalog but the second, which S4 adds. The
-   conditional module gains `watch_<R>_given(T, ψ)`, written by the same function: the same
-   positions in its returned list as `ikin_<R>_given`, returning the watch values instead of the
-   joints.
-2. **Locate.** On the search's own grid, bisect each watch sign change to t*, or golden-section a
-   small local minimum of x² + y² to t*. A watch value is smooth and bounded, so its zero is an
-   ordinary crossing that any grid brackets.
-3. **Seed.** On each side of t*, evaluate the branch on the edge probe's halving ladder
-   t* ± h·2⁻ᵏ, and keep the sample of lowest pose error, with no acceptance test.
-4. **Polish.** Refine that joint vector with DLS against the true FK (`REFINE_CORE`, which the
-   hybrid path already emits). Accept it only if it reaches `ACCEPT_TOL`, then de-duplicate against
-   the search's roots. The polished q gives its own value of ψ.
-5. **Label.** Mark the solution as polished, with its catalog form and cond(J) at q. Where the arm
-   is singular as well (a wrist at th_5 = 0 gives `atan2(0, 0)`), the damped polish still
-   converges, but to one representative of a continuum, and the label says so.
+The second and third rows need no guard of their own: a D dividing an atan2 argument is already a
+denominator, and a common factor of both arguments drives the hypot to zero.
+
+1. **Collect** (codegen). `guarded_closed_form(Robot, known=ψ)`, which S1 built for the
+   unconditional closed form, guards the conditional one with ψ an input, and
+   `IK_conditional<R>.py` gains `watch_<R>_given(T, ψ)`: one list of watch values per branch, in
+   the positions `ikin_<R>_given` returns its rows (`SLOT_WATCHES`), a denominator's value signed.
+   C++: `watch_given()`, the same guarded text against overloads chosen by the `GivenWatch` buffer.
+2. **Locate.** On the search's own grid, bisect each denominator's sign change to t*, or
+   golden-section a local minimum of an atan2's hypot below `WATCH_NEAR` and keep it if it reaches
+   `WATCH_ZERO`. A watch value is smooth and bounded, so its zero is an ordinary crossing that any
+   grid brackets. Breaks are located once per target, on the first grid.
+3. **Seed.** On each side of t*, evaluate the branch on the halving ladder t* ± h·2⁻ᵏ, k = 0..39.
+   Every `SEED_STRIDE`-th sample is a seed, and so is every local minimum of the error along the
+   ladder: the error shows no dip near a root δ from the pole, but DLS reaches the root from a
+   window of 18–25 consecutive ladder samples (DEV_NOTES).
+4. **Polish.** Refine each seed with DLS against the true FK (`DLS_CORE` / `ikbt_dls.h`), finishing
+   from the wrapped joints. Keep it only if it converges to `POLISH_ACCEPT` = 1e-9 L_reach, then
+   de-duplicate against the search's roots, revolute joints modulo 2π. The polished q gives its own
+   value of ψ.
+5. **Label.** The root comes back with `degenerate` True and the break in `watch`. **Where the arm
+   is singular as well** (ArmRobo's sin(th_3) = 0, cond(J) 1e7–1e18 beside it), damped least
+   squares stops at points that are not solutions, each within `ACCEPT_TOL`; requiring
+   convergence keeps them out.
 
 **Why a watch value and not a signed error.** The signed error changes sign at the root and again
 at the pole. With both inside one grid step, the two samples have the same sign: on y = 1/cos t
@@ -658,11 +665,13 @@ gets `--redundant`.
   - Null space: J·N ≈ 0, N agrees with a finite difference of q(ψ), and N agrees with the SVD null
     space by angle.
   - Off-subspace (m < 6): the distance is a local minimum, not zero.
-- **Chart singularities (§4.6):** one toy per missed catalog form, beside `IK_TOY_EDGE`. Each
-  first asserts that today's search misses it, then that the polish finds it. A bare 1/cos is
-  not enough: today's search finds that one down to 1e-4, so the pole toy needs C-Arm's companion
-  atan2 jump. C-Arm completeness is measured with `th_6` on random targets *and* on targets built
-  near th_2 = ±π/2, since random ones land there about 6 times in 10,000.
+- **Chart singularities (§4.6, built in S4a):** the pole toy `test_ovgI`, beside `IK_TOY_EDGE`:
+  a root 1e-3 from a pole with an error rising as 1/distance toward it, which the search first
+  misses without watch values and then finds with them. A bare 1/cos, or an atan2 swing alone,
+  needs no toy: the error stays unimodal around the root and golden section finds it.
+  `numerical_closed_loop_sol_check --breaks` measures completeness on targets built beside every
+  break that moves with the assumed variable (random targets land there about 6 times in
+  10,000), and `cpp_closed_loop_check --onevar` compares the languages there.
 - **`robot_tests`:** the quick test-robot-set (`QUICK_ROBOTS`) gains Planar4R.
 - **`bt_diagram`:** redraw.
 - **Docs:** `TESTING.md`, `USER_MANUAL.tex`, `CPP_API.md`, and the CLAUDE.md architecture section.
@@ -678,7 +687,8 @@ owns the numbering. This design is built in:
 | **S3a** rank gate | `subspace.py`, `subspace_rank` and the banner, `is_square` / `is_redundant`, `load_kinematics` moved into the tree, `numeric_only` stub (§3, §5.1, §5.3). Until S5 the given slot holds today's `onevar_branch` behind `is_square`, so a redundant arm reaches the `numeric_only` stub and its message |
 | **S3b** null space | `nullspace.py`, validated on the planar arms (§4.4, §5.2) |
 | **S3c** closest | `L_reach`, DLS metric and `stationary`, `closest_<R>`, the real-part seed measurement; **declared record change** (§1.1, §4.5, §5.4) |
-| **S4** chart singularities | symbolic special-case branches, `watch_<R>_given`, locate-seed-polish in `SEARCH_CORE` and `ikbt_search.h`, pole toys, C-Arm near-pole measurements (§4.6); reuses S1's catalog, classifier, guards and polish |
+| **S4a** locate, seed, polish | `watch_<R>_given`, locate-seed-polish in `SEARCH_CORE` and `ikbt_search.h`, the pole toy, `--breaks`, C-Arm near-pole measurements (§4.6); reuses S1's catalog, guards and polish |
+| **S4b** special-case branches | symbolic special-case branches where a degenerate condition is a clean joint value (§4.6) |
 | **S5** redundant solver | `given_rank` / `install_given` with p and role, `IK_conditional` with p arguments, `IK_redundant<R>.py` and its family dict, report sections, closed-loop redundant mode; `numeric_only` filled in; sums of angles of any length (§3.4, §4.3, §5.5, §5.7, §5.8, §5.10) |
 | **S6** more than six joints | kinematics for any n, RR7, Panda7 and RailPanda8 end to end, with the measurements listed in the roadmap (§5.8) |
 | **S7** C++ | `ikbt_redundant.h`, `output_cpp_redundant.py`, `--redundant` (§5.9) |

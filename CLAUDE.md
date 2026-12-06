@@ -81,13 +81,14 @@ python3 -m scripts.numerical_closed_loop_sol_check Puma       # is the GENERATED
 python3 -m scripts.numerical_closed_loop_sol_check Raven-II   # ... same command for a HYBRID robot
 python3 -m scripts.numerical_closed_loop_sol_check Puma --degenerate  # all three IK modes at degenerate targets
 python3 -m scripts.numerical_closed_loop_sol_check MiniDD --closest   # closest_<R>: sound, a local minimum, not beaten
+python3 -m scripts.numerical_closed_loop_sol_check C-Arm --breaks     # one-variable search beside the poles of its closed form
 
 python3 -m scripts.cpp_expr_check                             # do the two expression printers agree?
 python3 -m scripts.cpp_closed_loop_check --keep               # is the GENERATED C++ correct, and does it match the python?  (all 3 paths)
 python3 -m scripts.cpp_closed_loop_check --all --compile-only # the compile check
 python3 -m scripts.cpp_closed_loop_check --fk Puma            # FK/Jacobian, elementwise vs python
 python3 -m scripts.cpp_closed_loop_check --dls Puma           # pin ikbt_dls.h against numeric_ik
-python3 -m scripts.cpp_closed_loop_check --onevar C-Arm       # same root set as the python search?  (on purpose)
+python3 -m scripts.cpp_closed_loop_check --onevar C-Arm       # same root set as the python search?  (random and near-break poses)
 python3 -m scripts.cpp_closed_loop_check --hybrid Raven-II    # same refined postures?
 python3 -m scripts.cpp_closed_loop_check --degenerate Puma    # C++ checked mode = python's, repaired mode sound?
 python3 -m scripts.cpp_closed_loop_check --closest MiniDD     # C++ closest() = python's, slot for slot?
@@ -379,7 +380,7 @@ never be written out as `IK_equations<Robot>.py`, which means an unconditional I
 |---|---|---|
 | `LaTex/ik_solution_C-Arm.tex` | the equations **and the assumption** | `output_latex_solution(..., onevar=)` |
 | `CodeGen/Python/IK_onevarC-Arm.py` | the 1-D search — **the entry point** | `output_onevar_python.write_onevar_top()` |
-| `CodeGen/Python/IK_conditionalC-Arm.py` | the closed form, `th_6` an argument | `output_python.output_python_code(..., known=)` |
+| `CodeGen/Python/IK_conditionalC-Arm.py` | the closed form, `th_6` an argument, and its watch values | `output_python.output_python_code(..., known=)` |
 | `CodeGen/Python/FK_numericC-Arm.py` | this arm's FK **and Jacobian** | `output_numeric_common.write_fk_module()` |
 
 `IK_conditional`, never `IK_equations`: that name means an unconditional inverse kinematics for the
@@ -395,8 +396,8 @@ mixing them would bracket minima no single branch has. Each bracketed minimum is
 section**, and **a minimum is accepted only if it reaches zero**.
 
 **THE RESOLUTION IS REACHED, NOT ASSUMED.** A root the grid steps over is a posture missing from the
-answer with nothing to say it is missing, and **roots hide in three different ways**, so there are
-three mechanisms — one general and two targeted at *where* narrow features actually are:
+answer with nothing to say it is missing, and **roots hide in four different ways**, so there are
+four mechanisms — one general and three targeted at *where* narrow features actually are:
 
 - a **doubling ladder**: scan at `N_SAMPLES`, then 2N, 4N, … up to `MAX_SAMPLES`, stopping when two
   successive resolutions agree about the whole set of postures. Doubling a uniform grid re-uses every
@@ -418,20 +419,34 @@ three mechanisms — one general and two targeted at *where* narrow features act
   would need ~6000 points), and the twin hunt cannot see it. So: bisect every finite/infinite transition down to the
   edge, then walk back inward in **halving steps**. A geometric ladder resolves a feature at any scale
   for the price of its logarithm — 40 samples reach 1e-12 of the edge.
+- **locate, seed, polish** (`_polish_breaks_<Robot>()`, stage S4a, `redundancy_design.md` §4.6), for
+  a root beside a **pole** of the closed form, finite at every sample, so the edge probe never fires:
+  a root δ from the pole sits in a basin about δ² wide and the error rises monotonically toward the
+  pole. The pole is located on the closed form's own **watch values** (`watch_<Robot>_given()` in
+  `IK_conditional<Robot>.py`, the guarded body of checked mode with `known` an input and a
+  denominator's value **signed**): a denominator's sign change, bisected, or an atan2's hypot
+  dipping to zero. Then every `SEED_STRIDE`-th sample of a halving ladder either side, and the
+  ladder's error minima, seed damped least squares on the **true** arm. **A polished root must
+  converge** (`POLISH_ACCEPT` = 1e-9 L_reach): one that stops short is at an arm singularity, where
+  DLS stops at points that are not solutions. It comes back with `degenerate` True and the break in
+  `watch`. Breaks are located once per target and polished once.
 
 A returned solution carries the resolution it settled at in its `n_samples` key; reaching
 `MAX_SAMPLES` means the answer was still changing, and its `warnings` say so.
 
-Measured on C-Arm with `th_2` assumed (not yet with `th_6`: Still open, 2), over 160 random reachable poses (three seeds), against an independent multistart
+Measured on C-Arm with `th_2` assumed, over 160 random reachable poses (three seeds), against an independent multistart
 least-squares enumeration of the true arm's FK: **888 of 888 true solutions found, none spurious**,
-worst round-trip pose error 2.4e-12, at 0.14 s per pose.
+worst round-trip pose error 2.4e-12, at 0.14 s per pose. With `th_6` assumed (what the tree picks),
+the generating joint-pose is found at every target, random and with th_2 at 1e-3 … 1e-9 from the pole
+±π/2 (25 of 25 each; before S4a, 12 and 7 of 25 at 1e-3 and 1e-4), at 0.24 s per pose in python and
+5 ms in C++ (`numerical_closed_loop_sol_check --breaks`, DEV_NOTES).
 The count per pose is legitimately 4 **or** 8 — real branches go complex as the pose moves, and that
 is the arm, not the search. `python3 -m scripts.numerical_closed_loop_sol_check C-Arm` detects this
 third path from `IK_onevar<name>.py` and checks **completeness** as well as soundness, as it does on
 the other two paths; here completeness is what the search exists to get right.
 
-Joint ranges and 2*pi wraps stay out of the search: they are one range test applied to the accepted
-joint vectors afterwards.
+Joint ranges stay out of the search: they are one range test applied to the accepted joint vectors
+afterwards. Revolute joints are compared modulo 2π when de-duplicating, and returned in [-π, π).
 
 `IK_onevar<Robot>.py`'s `__main__` picks a **random** pose and **prints its seed**; pass the seed back
 (`python3 CodeGen/Python/IK_onevarC-Arm.py 12345`) to get that pose again. A fixed seed exercises one
@@ -605,9 +620,12 @@ robot *does* have values for are baked in, exactly as python does.
 **The one-variable search is GENERIC C++** (`Cpp_src/ikbt_search.h`), where python emits ~470
 lines per robot. Python has no choice — a generated module there has no library to call — but
 here `Cpp_src/` is that library, so the algorithm is written once and takes "what does the
-closed form give at this value" and "how wrong is it" as callbacks. All three root-finding
+closed form give at this value" and "how wrong is it" as callbacks. All four root-finding
 mechanisms port across unchanged, because each finds cases the others cannot: the doubling
-ladder, the local twin hunt, and the domain-edge probe.
+ladder, the local twin hunt, the domain-edge probe, and locate-seed-polish, which takes the
+generated `watch_given()` and the true arm's `fk()` / `jacobian()` through a `PolishConfig`
+(`polish_config()`). Its guards are overloads of checked mode's, chosen by the `GivenWatch`
+buffer, so the generator prints the same guarded text for both.
 
 **EVERY DOMAIN-RESTRICTED FUNCTION IS CHECKED AT THE POINT OF USE, AND RETURNS NaN.**
 There are three of them -- `acos`, `asin` and `sqrt` -- and they make the same statement when
@@ -773,8 +791,10 @@ Please keep commit messages to 5 lines or less.
 
 ## Still open
 
-1. **A pole is not a domain edge.** With `th_6` assumed, C-Arm's `1/cos(th_2)` is a pole in `th_6`, finite
-   at every sample, so `_hunt_edges` never fires: the search misses q in 13 of 25 poses with `th_2` within
-   1e-3 of ±π/2 (1 of 25 within 0.1; closed form exact; 2026-11-21). The arm is not singular there
-   (cond(J) 18). Planned fix: find-then-polish, `IKdocs/redundancy_design.md` §4.6, stage S4
-   (stages: `IKdocs/IKBT4_status_and_roadmap.md`).
+1. **A break of T alone, on the one-variable path.** A denominator that depends only on the target
+   (ArmRobo's d_6: `r_23`) is the same at every value of the assumed variable, so the search's watch
+   values cannot locate it, and near it the closed form's roots lose precision and a posture can go
+   missing (r_23 ≈ 1e-9: fk_error 4e-9 and 6e-8, the generating joint-pose missing). It is S1's
+   degenerate case, and the one-variable path has no repaired mode (2026-12-05, DEV_NOTES).
+2. **Symbolic special-case branches** (stage S4b, `IKdocs/IKBT4_status_and_roadmap.md`): where a
+   degenerate condition is a clean joint value, re-solve under it and emit the branch, as IKFast does.

@@ -1368,3 +1368,101 @@ as `_ikin_dc_<R>`, with the guards and sin, cos, sqrt, atan2 rebound as locals t
 continuations. In C++ the guards are renamed (`acos_c`, ...), because the double overload would
 win for an argument that is still a double, and every integer is printed as a double: `2*x` and
 `1 + x` do not compile when x is a `std::complex<double>`.
+
+# Chart singularities: locate, seed, polish (2026-12-05, stage S4a)
+
+Design: `IKdocs/redundancy_design.md` §4.6. The one-variable search's fourth mechanism, the
+numbers that shaped it, and what it does not cover.
+
+## The gap, and what closed it
+
+C-Arm with `th_6` assumed, 25 targets built with th_2 at ε from ±π/2 (and 25 random): is the
+generating joint-pose among the roots returned?
+
+| | random | ε 1e-1 | 1e-2 | 1e-3 | 1e-4 | 1e-6 | 1e-9 | python s/target |
+|---|---|---|---|---|---|---|---|---|
+| before S4 | 24 | 24 | 24 | **12** | **7** | | | 0.11 |
+| seed = lowest ladder sample | 25 | 25 | 25 | 19 | 16 | | | 0.24 |
+| seeds = ladder minima | 25 | 25 | 25 | 21 | 22 | | | 0.26 |
+| seeds = every 3rd ladder sample | 25 | 25 | 25 | 25 | 25 | 25 | 25 | 0.42 |
+| as built (stride 6, breaks located once) | 25 | | | 25 | | 25 | 25 | 0.24 |
+
+The first three rows use one set of targets (seed 0), the fourth two further sets (seeds 1 and
+2, the same at both), the last seed 1. Counts per target stay 4, 8 or 12 (the arm's), with no
+pair of returned joint-solution-vectors closer than 2.3e-3 and nothing unsound.
+
+**Why the seeds are ladder samples, not dips of the error.** Two roots can sit on the same side
+of the pole (C-Arm: 1e-3 and 2e-3 from it), and the lowest sample leads only to the wider basin.
+And a root δ from the pole sits in a basin about δ² wide in ψ: along the halving ladder the error
+rises monotonically toward the pole and shows no dip at all. But every joint other than the one
+with the pole is already right at those samples. DLS on the true arm from each ladder sample
+m = 0..39 (offset step·2⁻ᵐ), five missed targets:
+
+```
+offset 1.0e-03   ooooooQQQQQQQQQQQQQQQQQQQQQQQQQooooo...o
+offset 2.1e-03   ooooQQQQQQQQQQQQQQQQQQQQQooooooooooooooo
+offset 8.3e-04   ooooooQQQQQQQQQQQQQQQQQQQQoooooooooooooo      Q  reaches the generating joint-pose
+offset 4.5e-03   oooQQQQQQQQQQQQQQQQQQoooooooooooQooooooo      o  reaches another root
+offset 9.1e-04   ooooooQQQQQQQQQQQQQQQQQQQQQooooooQQooooo      .  reaches nothing
+```
+
+A window of 18-25 consecutive samples, so every 6th sample (`SEED_STRIDE`) puts at least three
+seeds in it; the local minima of the error along the ladder are seeds as well.
+
+**Finish from the wrapped joints.** A seed beside a pole starts with that joint near 1/δ, and the
+first damped steps threw C-Arm's revolute joints out to 6e4 rad, where sin and cos are good to
+~1e-11: the polish stalled at 7e-12, passing `ACCEPT_TOL` but 3e-6 in the joints from the same
+root polished from another seed, so the dedup kept both (two near-duplicates at ε = 1e-9). An
+accepted polish short of `POLISH_TOL` is finished from its wrapped joints, in a step or two.
+
+**A polished root must converge** (`POLISH_ACCEPT` = 1e-9 L_reach, 1000× tighter than
+`ACCEPT_TOL`). ArmRobo's break `sin(th_3) = 0` is also an arm singularity (cond(J) 1e7-1e18
+beside it), where damped least squares slides toward the singular set and stops at points that
+are not solutions, fk_error ~4e-8 each, passing `ACCEPT_TOL`: 40 such "roots" over 10 targets
+before the rule, none after. A genuine root beside a pole polishes to ~1e-15.
+
+**Revolute joints compared modulo 2π.** The closed form can return an angle outside [-π, π)
+(ArmRobo: th_2 = 3.8116, th_4 = 3.1426) and a polished root is wrapped, so one posture came back
+twice; and C++ and python kept different representatives of the pair (KinovaLite). The search
+now de-duplicates modulo 2π and returns revolute joints in [-π, π), in both languages.
+
+**Breaks are located once per target.** Re-locating them at every rung of the doubling ladder
+called `watch_given` 77,000 times for 8 C-Arm targets; a sign change of a smooth denominator and
+the V of an atan2's hypot both show on the first grid.
+
+## Cost
+
+| C-Arm, per target | before S4 | as built |
+|---|---|---|
+| python | 0.11 s | 0.24 s |
+| C++ | 1.3 ms | 5 ms |
+
+What remains is the polish itself: about half its first-stage DLS runs start from seeds that
+never converge. A cheaper test of a seed before polishing it is the place to look.
+
+## Where else it was measured
+
+`numerical_closed_loop_sol_check --breaks` builds targets beside each break that moves with the
+assumed variable, generically (`near_break_targets()`: one joint scanned for a sign change of a
+denominator of the generating joint-pose's own branch):
+
+- **C-Arm**: 10 of 10 at ε = 1e-2, 1e-3, 1e-6, 1e-9.
+- **ArmRobo**: every regular target found; from ε = 1e-6 in, every target is arm-singular, and
+  each gets a valid joint-solution-vector.
+- **KawasakiRS05L, KinovaLite**: their denominators are sin(th_4) with th_4 from an arccosine,
+  never negative, so no sign change: the zero is a domain edge, which the edge probe covers.
+  **Arm_3**: no denominator.
+
+C++ against python at random and near-break poses (`cpp_closed_loop_check --onevar`): the same
+root sets on all five robots.
+
+## Not covered
+
+- **A break of T alone.** ArmRobo's d_6 has `r_23` in a denominator: a degenerate condition of
+  the target, the same at every value of the assumed variable, so no grid locates it. At
+  r_23 ≈ 1e-9 the closed form's roots lose precision (fk_error 4e-9, 6e-8) and the generating
+  joint-pose was missing. That is S1's degenerate case on the one-variable path, which has no
+  repaired mode.
+- **An atan2 swing on its own** (y and x → 0 together) needs no toy: its error stays unimodal
+  around the root, and golden section finds it, as it finds a bare 1/cos. The pole with an error
+  rising as 1/distance is the form the search missed, and the toy (`test_ovgI`) is that form.

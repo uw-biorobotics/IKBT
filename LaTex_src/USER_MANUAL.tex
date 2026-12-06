@@ -356,7 +356,13 @@ for s in ov.solve_C_Arm(T):  # one dict per joint-pose found
 
 \begin{itemize}
 \item The answers are \textbf{exact} --- the equations are your real arm's.
-  Typical cost:  about 0.1\,s per call.
+  Typical cost:  about 0.25\,s per call in Python, a few ms in C++.
+\item Revolute joints come back in $[-\pi, \pi)$.  A joint-pose found beside
+  a \emph{break} of the closed form --- where one of its denominators vanishes
+  for some value of the assumed variable, and the joint-pose there is a spike
+  too narrow for the search's grid --- was polished numerically on your arm:
+  its \code{degenerate} is True and \code{watch} names the break.  It is as
+  exact as the others.
 \item Each dict has the keys of checked mode (Section~\ref{sec:modes}) plus
   \code{known_value} and \code{n_samples};  \code{source} is \code{'onevar'}.
   Every key is listed in the report's \emph{Calling the IK} section.
@@ -530,7 +536,10 @@ Symbolic solutions:  the same test at \emph{degenerate} end-effector-poses
 \code{python3 -m scripts.cpp_closed_loop_check <R> --closest}\\[0.1in]
 Symbolic solutions:  \code{closest} at end-effector-poses the arm cannot reach
 --- each distance is real, each joint-pose a local minimum, none beaten by an
-independent search;  and the C++ gives the same as the Python.\\
+independent search;  and the C++ gives the same as the Python.\\[0.4in]
+\code{python3 -m scripts.numerical_closed_loop_sol_check <R> --keep --breaks}\\[0.1in]
+One-variable solutions:  the search at end-effector-poses built beside the
+breaks of its closed form, where random ones almost never land.\\
 \end{tabular}
 \end{center}
 

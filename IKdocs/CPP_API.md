@@ -546,8 +546,8 @@ paths fill it:
 | `alternates` | `std::vector<IKSolution>` | repaired mode: further valid joint-solution-vectors seeded from this branch | symbolic |
 | `fk_error` | `double` | `sqrt(‖dp‖² + (w_rot·θ)²)` between `fk(q)` and T; NaN if `q` has NaN. closest: the distance left, 0 where T is reachable | all |
 | `cond_J` | `double` | `cond()` at `q` | all |
-| `degenerate` | `bool` | a watch value of this branch is below `watch_tol`: the formula is at or near a degenerate condition | symbolic |
-| `watch` | `std::vector<Watch>` | the degenerate conditions that are near | symbolic |
+| `degenerate` | `bool` | a watch value of this branch is below `watch_tol`: the formula is at or near a degenerate condition (one-variable: the root was polished beside a break of the closed form) | symbolic, one-variable |
+| `watch` | `std::vector<Watch>` | the degenerate conditions that are near (one-variable: the break it was polished beside) | symbolic, one-variable |
 | `warnings` | `std::vector<std::string>` | empty when clean; one plain line per problem | all |
 | `known_value` | `double` | the value of the assumed variable at this root | one-variable |
 | `n_samples` | `int` | the grid resolution the search settled at | one-variable |
@@ -654,25 +654,29 @@ J06 in any robot's file.
 
 Generic, and written once for all robots. The generated `solve()` hands it two callbacks — "what
 does the closed form give at this value of the assumed variable" and "how wrong is each of those
-answers" — and it returns every value that reaches the goal pose. **You call `solve()`, not this.**
-`SearchRoot` is what it hands `solve()`, which turns each into an `IKSolution` (3.1), and
+answers" — and a `PolishConfig` (the closed form's watch values and the true arm's `fk()` and
+`jacobian()`), and it returns every value that reaches the goal pose. **You call `solve()`, not
+this.** `SearchRoot` is what it hands `solve()`, which turns each into an `IKSolution` (3.1), and
 `SearchConfig` configures it; the rest is here for diagnosis.
 
 **Types**
 
 | symbol | line | meaning |
 |---|---|---|
-| `struct SearchRoot` | 78 | `Eigen::VectorXd q`, `double known_value`, `int branch`, `double error`, `int n_samples`, `bool settled` |
-| `struct SearchConfig` | 88 | `lo`, `hi`, `periodic`, `n_samples`, `max_samples`, `accept_tol`, `dedup_tol`, `refine_iters` — defaults `[-pi, pi]`, periodic, 128, 4096, 1e-6, 1e-6, 80 |
-| `BranchesFn` | 106 | `std::function<std::vector<Eigen::VectorXd>(const Eigen::Matrix4d &, double)>` — "what does the closed form give at this value" |
-| `ErrorsFn` | 107 | `std::function<std::vector<double>(const Eigen::Matrix4d &, double)>` — "how wrong is each branch there" |
-| `ErrorCache` | 109 | `std::map<double, std::vector<double>>` — memo keyed on the sample value |
+| `struct SearchRoot` | 88 | `Eigen::VectorXd q`, `double known_value`, `int branch`, `double error`, `int n_samples`, `bool settled`, `int polished` (the watch value whose break it was polished beside, or -1) |
+| `struct SearchConfig` | 99 | `lo`, `hi`, `periodic`, `n_samples`, `max_samples`, `accept_tol`, `dedup_tol`, `refine_iters`, `revolute` — defaults `[-pi, pi]`, periodic, 128, 4096, 1e-6, 1e-6, 80, none. Joints marked `revolute` are compared modulo 2π when de-duplicating |
+| `BranchesFn` | 118 | `std::function<std::vector<Eigen::VectorXd>(const Eigen::Matrix4d &, double)>` — "what does the closed form give at this value" |
+| `ErrorsFn` | 119 | `std::function<std::vector<double>(const Eigen::Matrix4d &, double)>` — "how wrong is each branch there" |
+| `ErrorCache` | 121 | `std::map<double, std::vector<double>>` — memo keyed on the sample value |
+| `struct GivenWatch` | 527 | the buffer the generated `watch_given()` writes into; the guards `den_w`, `atan2_w`, … are overloaded on it, with a denominator's value **signed** |
+| `WatchFn` | 570 | `std::function<std::vector<std::vector<double>>(const Eigen::Matrix4d &, double)>` — the watch values of each branch at one value |
+| `struct PolishConfig` | 574 | what locate-seed-polish needs: `watch`, `forms`, `slots`, `fk`, `jac`, `w_rot`, the polish tolerances and budgets, `revolute`, `known_index`. Without a `watch` the mechanism is off |
 
 **The entry point**
 
 | function | line |
 |---|---|
-| `std::vector<SearchRoot> onevar_solve(const Eigen::Matrix4d &T, const BranchesFn &, const ErrorsFn &, const SearchConfig &)` | 533 |
+| `std::vector<SearchRoot> onevar_solve(const Eigen::Matrix4d &T, const BranchesFn &, const ErrorsFn &, const SearchConfig &, const PolishConfig *pc = nullptr)` | 874 |
 
 Climbs a **doubling ladder** — scan at `n_samples`, then 2n, 4n — and returns as soon as two
 successive resolutions agree about the whole set of postures, or when doubling would pass
@@ -689,29 +693,37 @@ An empty result means no solution was found, which is not quite "unreachable".
 
 | function | line | what it does |
 |---|---|---|
-| `sample_values(cfg, n)` | 121 | n ascending values. `lo + span*(k/n)`, not an accumulated step, so a doubling re-uses the coarse grid's cached values *exactly* |
-| `wrap_value(t, cfg)` | 134 | back into `[lo, hi)` on a periodic domain |
-| `cached_errors(T, v, cache, errors)` | 150 | `errors()`, with the result cached against the value |
-| `error_of(T, t, b, cache, errors, cfg)` | 161 | one branch's error at one value; `INF` past the end of the branch list |
-| `scan_curves(T, n, cache, errors, cfg, values, curves)` | 180 | `curves[branch][i]`. **Gives every real sample two neighbours** — a wrap on a periodic domain, one extra step past each end on a finite one — without which a root at either end is never bracketed |
-| `golden(f, a, b, iters, fx, xtol)` | 235 | golden section. Not a derivative method: near a solution the error is a V, not a parabola |
-| `local_minima(curve)` | 275 | indices where the curve dips. A neighbour of `INF` is allowed and is often exactly where a solution is |
-| `max_abs_diff(a, b)` | 288 | `INF` on a size mismatch |
-| `dedup(found, tol)` | 303 | one entry per posture, keeping the most accurate |
-| `roots_in(...)` | 324 | bracket every dip in one branch's curve and refine it. **Accepted only if it reaches `accept_tol`** — a minimum that stops above it is a feature of the curve, not a solution |
-| `hunt_near(...)` | 361 | the **twin hunt**: re-scan one grid step around each root at 16x, three rounds |
-| `domain_edges(curve)` | 412 | adjacent finite/infinite pairs |
-| `hunt_edges(...)` | 424 | the **domain-edge probe**: bisect to the edge, then walk inward in halving steps |
-| `solve_at(T, n, ...)` | 482 | every root at ONE resolution — grid, then edges, then twins |
-| `same_postures(a, b, tol)` | 505 | the ladder's stopping test |
+| `sample_values(cfg, n)` | 133 | n ascending values. `lo + span*(k/n)`, not an accumulated step, so a doubling re-uses the coarse grid's cached values *exactly* |
+| `wrap_value(t, cfg)` | 146 | back into `[lo, hi)` on a periodic domain |
+| `cached_errors(T, v, cache, errors)` | 162 | `errors()`, with the result cached against the value |
+| `error_of(T, t, b, cache, errors, cfg)` | 173 | one branch's error at one value; `INF` past the end of the branch list |
+| `scan_curves(T, n, cache, errors, cfg, values, curves)` | 192 | `curves[branch][i]`. **Gives every real sample two neighbours** — a wrap on a periodic domain, one extra step past each end on a finite one — without which a root at either end is never bracketed |
+| `golden(f, a, b, iters, fx, xtol)` | 247 | golden section. Not a derivative method: near a solution the error is a V, not a parabola |
+| `local_minima(curve)` | 287 | indices where the curve dips. A neighbour of `INF` is allowed and is often exactly where a solution is |
+| `max_abs_diff(a, b)` | 300 | `INF` on a size mismatch |
+| `posture_diff(a, b, cfg)` | 313 | the same, revolute joints modulo 2π |
+| `dedup(found, cfg)` | 333 | one entry per posture, keeping the most accurate |
+| `roots_in(...)` | 355 | bracket every dip in one branch's curve and refine it. **Accepted only if it reaches `accept_tol`** — a minimum that stops above it is a feature of the curve, not a solution |
+| `hunt_near(...)` | 392 | the **twin hunt**: re-scan one grid step around each root at 16x, three rounds |
+| `domain_edges(curve)` | 443 | adjacent finite/infinite pairs |
+| `hunt_edges(...)` | 455 | the **domain-edge probe**: bisect to the edge, then walk inward in halving steps |
+| `watch_breaks(...)` | 618 | **locate**: a denominator's sign change on the grid, bisected; an atan2's hypot dipping to zero, golden-sectioned |
+| `polish_one(...)` | 692 | **polish** one seed with `solve_numeric()` on the true arm; finished from the wrapped joints; kept only if it converges to `polish_accept` |
+| `polish_near(...)` | 729 | **seed**: every `seed_stride`-th sample of a halving ladder either side of a break, and the ladder's error minima |
+| `polish_breaks(...)` | 774 | the roots beside every break of one branch; breaks located once per target and polished once |
+| `solve_at(T, n, ...)` | 814 | every root at ONE resolution — grid, edges, breaks, then twins |
+| `same_postures(a, b, cfg)` | 845 | the ladder's stopping test |
 
-**Why three algorithms and not one.** Roots hide in three ways and each algorithm finds cases the
+**Why four algorithms and not one.** Roots hide in four ways and each algorithm finds cases the
 others cannot. The ladder is the general one and is *not* proof — two successive grids can step over
 the same pair. The twin hunt catches close pairs (e.g. C-Arm has roots 0.045 rad apart against a 0.049
 sample spacing). The edge probe catches spikes narrower than any affordable grid: approaching from
 inside, the curve *rises* first, so the nearest sample is a local maximum and the ordinary scan
 never brackets it at any resolution. C-Arm with `th_2` assumed has roots within 1e-3 of `th_2 = ±pi/2`,
-in a spike of slope 1000 (a pole, which stays finite, is not probed: CLAUDE.md, Still open 2).
+in a spike of slope 1000. And locate-seed-polish catches a root beside a **pole**, which stays finite
+at every sample so the edge probe never fires: C-Arm with `th_6` assumed has 1/cos(th_2) in its
+closed form, and before this mechanism the search missed the generating joint-pose at 12 of 25
+targets with th_2 1e-3 from ±π/2; now at none, down to 1e-9 (CLAUDE.md, DEV_NOTES).
 
 ---
 
@@ -805,13 +817,15 @@ searches for the values that are right.
 
 | symbol | what it is |
 |---|---|
-| `std::vector<IKSolution> solve(const Eigen::Matrix4d &T, int n_samples = N_SAMPLES)` | **the entry point.** Every joint-solution-vector that reaches `T`, with `known_value` and `n_samples` set |
+| `std::vector<IKSolution> solve(const Eigen::Matrix4d &T, int n_samples = N_SAMPLES)` | **the entry point.** Every joint-solution-vector that reaches `T`, with `known_value` and `n_samples` set, revolute joints in [-π, π). A root polished beside a pole of the closed form has `degenerate` true and the break in `watch` |
 | `std::vector<Eigen::VectorXd> ikin_given(const Eigen::Matrix4d &T, double <known>)` | the conditional closed form. The assumed value is an **argument**, not a constant |
 | `int ikin_array_given(double T[4][4], double sol[][], double <known>)` | fixed-array interface |
 | `void error_curves(const Eigen::Matrix4d &T, int n, std::vector<double> &values, std::vector<std::vector<double>> &curves)` | the raw scan at ONE resolution — for plotting, and for understanding a pose that comes back empty |
 | `std::vector<Eigen::VectorXd> branches_at(const Eigen::Matrix4d &T, double value)` | the `BranchesFn`. Every branch at one assumed value |
 | `std::vector<double> errors(const Eigen::Matrix4d &T, double value)` | the `ErrorsFn`. `INF` where a branch is undefined |
 | `SearchConfig search_config(int n_samples = N_SAMPLES)` | the baked-in config |
+| `std::vector<std::vector<double>> watch_given(const Eigen::Matrix4d &T, double <known>)` | the closed form's watch values at one assumed value, one list per branch (`watch_slots()`), with their table: `watch_forms()`, `watch_variables()`, `watch_conditions()`, `watch_scale()` |
+| `const PolishConfig &polish_config()` | what the search's fourth mechanism needs from this robot |
 | `ROBOT`, `KNOWN_VARIABLE`, `COND_KNOWN_VARIABLE` | the robot, and which variable was assumed known |
 | `ONEVAR_JOINT_NAMES[]`, `ONEVAR_NDOF` | the order of `IKSolution::q` |
 | `SEARCH_LO`, `SEARCH_HI`, `PERIODIC`, `N_SAMPLES`, `MAX_SAMPLES`, `ACCEPT_TOL`, `DEDUP_TOL`, `ONEVAR_W_ROT` | the search parameters |

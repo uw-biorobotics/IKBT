@@ -342,6 +342,29 @@ both is damped least squares from the same seed through the pinned DLS, so exist
 must agree. Beyond the B slots the multistart draws different random numbers in each language,
 so only the nearest distance found is compared.
 
+## Beside the poles of a one-variable closed form — `--breaks`
+
+The one-variable search's fourth mechanism (locate, seed, polish) finds a root
+beside a pole of the conditional closed form, where random targets land about 6
+times in 10,000. `--breaks` builds targets there, generically:
+`near_break_targets()` takes a random joint-pose, scans one joint at a time for
+a sign change of a denominator watch value of that joint-pose's own branch --
+one that moves with the assumed variable; a denominator of T alone is a
+degenerate condition of the target, not a pole in it -- bisects to the zero and
+moves ε off it, for ε = 1e-2, 1e-3, 1e-6, 1e-9.
+
+```bash
+python3 -m scripts.numerical_closed_loop_sol_check C-Arm --breaks --keep
+```
+
+A breach fails the robot: a regular target whose generating joint-pose is
+missing, an arm-singular target (cond(J) > 1e8 at the generating joint-pose)
+with no valid joint-solution-vector, or any returned vector that misses T. A
+robot whose closed form has no denominator that changes sign with the assumed
+variable is reported, not failed. The search itself is unit-tested by
+`test_ovgI` in `TestSolver029`: a toy root 1e-3 from a pole, which the search
+first misses without watch values and then finds with them.
+
 ## The C++ checkers — `scripts/cpp_closed_loop_check.py`
 
 The C++ generator is **derived from** the Python generator, and these checks
@@ -353,7 +376,7 @@ python3 -m scripts.cpp_closed_loop_check --keep          # ALL THREE PATHS, one 
 python3 -m scripts.cpp_closed_loop_check --all --compile-only   # the compile check
 python3 -m scripts.cpp_closed_loop_check --fk  Puma      # FK/Jacobian, elementwise
 python3 -m scripts.cpp_closed_loop_check --dls Puma      # ikbt_dls.h vs numeric_ik
-python3 -m scripts.cpp_closed_loop_check --onevar C-Arm  # that check on purpose
+python3 -m scripts.cpp_closed_loop_check --onevar C-Arm  # that check on purpose, near-break poses too
 python3 -m scripts.cpp_closed_loop_check --hybrid Raven-II  # ... and this one
 python3 -m scripts.cpp_closed_loop_check --degenerate Puma  # checked / repaired modes
 python3 -m scripts.cpp_closed_loop_check --closest MiniDD   # closest(), slot for slot
@@ -376,7 +399,11 @@ across the robot set, the two languages usually agree **bit for bit**.
 
 On the one-variable path the distinction matters most: completeness is the
 question that path exists to answer, and a search that quietly finds six of
-eight roots round-trips perfectly. `--onevar` compares the whole root set.
+eight roots round-trips perfectly. `--onevar` compares the whole root set, at
+random poses and at regular poses built beside a break of the closed form
+(`near_break_targets()`, below), where the generating joint-pose must be among
+the C++ roots as well. An arm-singular break pose is left out: both languages
+return points of a near-continuum there.
 
 **Three kinds of compile failure, and they mean different things.** `XXXXX` is
 the deliberate compile stop for a parameter the robot has no `pvals` entry for.
