@@ -641,10 +641,12 @@ int main(void)
     for (int i = 0; i < 4; ++i)
         for (int j = 0; j < 4; ++j)
             if (std::scanf("%lf", &T(i, j)) != 1) return 2;
+    int repair = 0;                        //  an optional 17th number
+    if (std::scanf("%d", &repair) != 1) repair = 0;
     //  A solution with exists false only says T is near a degenerate
     //  condition of T alone (degenerate_target):  it is no joint vector.
     std::vector<IKSolution> sols;
-    for (const IKSolution &s : solve(T))
+    for (const IKSolution &s : solve(T, repair != 0))
         if (s.exists)
             sols.push_back(s);
     std::printf("%d %d\\n", (int) sols.size(), ONEVAR_NDOF);
@@ -720,9 +722,9 @@ def _build_appended(src_path, driver, tmp, tag):
     return bpath, ''
 
 
-def _feed(bpath, T):
+def _feed(bpath, T, repair=False):
     stdin = '\n'.join(' '.join('%.17g' % T[i][j] for j in range(4))
-                       for i in range(4))
+                       for i in range(4)) + ('\n1' if repair else '')
     r = subprocess.run([bpath], input=stdin, capture_output=True, text=True)
     if r.returncode != 0:
         raise RuntimeError('the compiled module exited %d' % r.returncode)
@@ -795,21 +797,27 @@ def check_onevar(name, n_poses=4, seed=17, verbose=False, n_breaks=2):
         poses = []
         for _ in range(n_poses):
             q = [rng.uniform(-1.0, 1.0) for _ in range(ndof)]
-            poses.append((np.asarray(py_fk(q), dtype=float), None))
+            poses.append((np.asarray(py_fk(q), dtype=float), None, False))
         brng = np.random.default_rng(seed)
         cond = getattr(mod.true_fk, 'cond_' + ident, None)
         for eps in (1e-3, 1e-6):
-            poses += [(T, q) for T, q in near_break_targets(mod, n_breaks, eps, brng)
+            poses += [(T, q, False) for T, q in near_break_targets(mod, n_breaks, eps, brng)
+                      if cond is None or cond(q) < BREAK_SINGULAR]
+        #  And ON a degenerate condition of T alone (ArmRobo's r_23 = 0),
+        #  in repaired mode, which is what recovers the postures there.
+        for eps in (1e-12, 0.0):
+            poses += [(T, q, True) for T, q in
+                      near_break_targets(mod, n_breaks, eps, brng, of_target=True)
                       if cond is None or cond(q) < BREAK_SINGULAR]
         rev = revolute_joints(name)
 
         matched = missing = extra = lost = 0
         worst = 0.0
-        for T, q_break in poses:
-            crows, _ = _feed(bpath, T)
+        for T, q_break, repair in poses:
+            crows, _ = _feed(bpath, T, repair)
             cqs = [r[3:] for r in crows]
             with contextlib.redirect_stdout(io.StringIO()):
-                pqs = [list(s['q']) for s in py_solve(T) if s['exists']]
+                pqs = [list(s['q']) for s in py_solve(T, repair=repair) if s['exists']]
             m, only_c, only_p = _match_sets(cqs, pqs)
             matched += m
             missing += len(only_p)          # python found it, C++ did not
@@ -822,7 +830,8 @@ def check_onevar(name, n_poses=4, seed=17, verbose=False, n_breaks=2):
                     np.asarray(py_fk(qq), dtype=float) - T))))
             if verbose:
                 print('      pose%s: C++ %d, python %d, matched %d'
-                      % (' (beside a break)' if q_break is not None else '',
+                      % (' (on a condition of T, repaired)' if repair else
+                         ' (beside a break)' if q_break is not None else '',
                          len(cqs), len(pqs), m))
         note = ('%d generating joint-pose(s) beside a break missing from the C++'
                 % lost) if lost else ''

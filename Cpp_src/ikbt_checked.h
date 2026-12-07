@@ -290,26 +290,6 @@ struct Seed {
     int branch;
 };
 
-inline Eigen::Vector3d unit_normal3(std::mt19937 &rng)
-{
-    std::normal_distribution<double> n(0.0, 1.0);
-    Eigen::Vector3d a(n(rng), n(rng), n(rng));
-    return a / a.norm();
-}
-
-inline Eigen::Matrix4d perturb_T(const Eigen::Matrix4d &T, std::mt19937 &rng, double eps)
-{
-    const Eigen::Vector3d a = unit_normal3(rng);
-    Eigen::Matrix3d K;
-    K << 0, -a(2), a(1), a(2), 0, -a(0), -a(1), a(0), 0;
-    const Eigen::Matrix3d Rp = Eigen::Matrix3d::Identity() + std::sin(eps) * K
-                               + (1 - std::cos(eps)) * K * K;
-    Eigen::Matrix4d Tp = T;
-    Tp.topLeftCorner<3, 3>() = Rp * T.topLeftCorner<3, 3>();
-    Tp.block<3, 1>(0, 3) += eps * unit_normal3(rng);
-    return Tp;
-}
-
 inline std::vector<Eigen::VectorXd> rows_at(const CheckedArm &A, const Eigen::Matrix4d &T)
 {
     WatchBuf w(A.scale);

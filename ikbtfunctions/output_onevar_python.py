@@ -77,6 +77,7 @@ POLISH_ACCEPT_REL = 1e-9  # a polished root is kept only below this, times L_rea
 POLISH_ITER = 30        # its budget ...
 POLISH_FINISH = 50      # ... and the finish from the wrapped joints
 TARGET_PROBES = 8       # values of the assumed variable a watch of T alone is read at
+PERTURB = 1e-7          # repaired mode:  how far the target is moved off the condition
 
 
 def search_domain(M, known, ndof=None):
@@ -812,6 +813,56 @@ def _target_breaks_**IDENT**(T):
             for k in sorted(best) if best[k] < WATCH_TOL]
 
 
+def _perturb_T(T, rng, eps):
+    """T rotated by eps radians about a random axis and moved eps in a
+       random direction, as the symbolic path's repaired mode does."""
+    a = rng.normal(size=3)
+    a /= np.linalg.norm(a)
+    K = np.array([[0, -a[2], a[1]], [a[2], 0, -a[0]], [-a[1], a[0], 0]])
+    Rp = np.eye(3) + np.sin(eps) * K + (1 - np.cos(eps)) * K @ K
+    Tp = np.array(T, dtype=float)
+    Tp[:3, :3] = Rp @ Tp[:3, :3]
+    d = rng.normal(size=3)
+    Tp[:3, 3] += eps * d / np.linalg.norm(d)
+    return Tp
+
+
+def _repair_target_**IDENT**(T, out, n, n_samples, tol, refine_iters, max_samples):
+    """Repaired mode, near a degenerate condition of T alone:  search again
+       at a target moved PERTURB off T, where the closed form is regular,
+       and polish each root found there on the true arm against T;  the
+       search's own roots at T are polished too, since the closed form is
+       imprecise there.  Roots not already found are added, source
+       'repaired'.  The same perturb-and-polish as the symbolic path's
+       repaired mode (degeneracy_fix_plan.md §2.2).  The move is drawn
+       again (up to 8 times) while the moved target is still near the
+       condition:  a move along it does not help.  Deterministic:  the
+       random numbers restart on every call."""
+    rng = np.random.default_rng(0)
+    for _ in range(8):
+        Tp = _perturb_T(T, rng, PERTURB)
+        if not _target_breaks_**IDENT**(Tp):
+            break
+    seeds = [(s['q'], s['branch']) for s in out]
+    seeds += [(s['q'], s['branch']) for s in
+              _search_**IDENT**(Tp, n_samples, tol, refine_iters, max_samples)[0]]
+    found = []
+    for q0, b in seeds:
+        for r in _polish_one_**IDENT**(T, q0, b, None, tol):
+            q = np.array(r['q'])
+            if any(np.max(np.abs(_wrap_q(q - f['q']))) < DEDUP_TOL for f in found):
+                continue
+            del r['polished']
+            d = _as_solution_**IDENT**(r, T, n, True)
+            d['source'] = 'repaired'
+            found.append(d)
+    #  a root of the search at T that did not polish stays as it was
+    for s in out:
+        if not any(np.max(np.abs(_wrap_q(s['q'] - f['q']))) < 1e-4 for f in found):
+            found.append(s)
+    return found
+
+
 def _warn_target_**IDENT**(T, out, n):
     """Mark every solution degenerate_target where T is near a degenerate
        condition of T alone.  An empty answer says so too:  one dict with
@@ -832,8 +883,22 @@ def _warn_target_**IDENT**(T, out, n):
     return out
 
 
+def _search_**IDENT**(T, n_samples, tol, refine_iters, max_samples):
+    """The doubling ladder:  (roots, resolution reached, settled)."""
+    cache = {}
+    n = max(2, int(n_samples))
+    prev = None
+    while True:
+        sols = _solve_at_**IDENT**(T, n, cache, tol, refine_iters)
+        settled = prev is not None and _same_postures(prev, sols)
+        if settled or 2 * n > int(max_samples):
+            return sols, n, settled
+        prev = sols
+        n *= 2
+
+
 def solve_**IDENT**(T, n_samples=N_SAMPLES, tol=None, refine_iters=80,
-               max_samples=MAX_SAMPLES):
+               max_samples=MAX_SAMPLES, repair=False):
     """Goal pose T (4x4) -> every joint-solution-vector that reaches it.
 
        A list of dicts, one per root found (ikbtfunctions/solution_keys.py):
@@ -860,20 +925,22 @@ def solve_**IDENT**(T, n_samples=N_SAMPLES, tol=None, refine_iters=80,
        [] means no solution was FOUND, which is not quite "unreachable".
        Near a degenerate condition of T alone every dict carries the warning
        degenerate_target and the condition in watch, and where nothing was
-       found the list holds one dict with exists False saying so."""
+       found the list holds one dict with exists False saying so.
+
+       repair=True:  there, the search is run again at a target moved
+       PERTURB off T and its roots polished back onto T, which recovers
+       the postures the closed form loses precision on (source
+       'repaired').  Away from such a condition repair changes nothing."""
 
     tol = ACCEPT_TOL if tol is None else tol
-    cache = {}
-    n = max(2, int(n_samples))
-    prev = None
-    while True:
-        sols = _solve_at_**IDENT**(T, n, cache, tol, refine_iters)
-        settled = prev is not None and _same_postures(prev, sols)
-        if settled or 2 * n > int(max_samples):
-            return _warn_target_**IDENT**(
-                T, [_as_solution_**IDENT**(s, T, n, settled) for s in sols], n)
-        prev = sols
-        n *= 2
+    T = np.asarray(T, dtype=float)
+    sols, n, settled = _search_**IDENT**(T, n_samples, tol, refine_iters,
+                                    max_samples)
+    out = [_as_solution_**IDENT**(s, T, n, settled) for s in sols]
+    if repair and _target_breaks_**IDENT**(T):
+        out = _repair_target_**IDENT**(T, out, n, n_samples, tol, refine_iters,
+                                    max_samples)
+    return _warn_target_**IDENT**(T, out, n)
 
 
 def solve_**IDENT**_labeled(T, n_samples=N_SAMPLES, tol=None):
@@ -1104,6 +1171,8 @@ def _sibling(filename, modname):
         print('#  the same at every value, so it is read at TARGET_PROBES of them.', file=f)
         print('WATCH_TOL      = %r' % WATCH_TOL, file=f)
         print('TARGET_PROBES  = %d' % TARGET_PROBES, file=f)
+        print('#  Repaired mode:  how far the target is moved off such a condition.', file=f)
+        print(f'PERTURB        = {PERTURB!r}', file=f)
         print('KNOWN_INDEX    = %d' % jnames.index(known), file=f)
         print('REVOLUTE       = np.array(%r)' % [bool(M.vv[i] == 1) for i in range(ndof)], file=f)
 

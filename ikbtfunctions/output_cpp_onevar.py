@@ -42,7 +42,7 @@ from ikbtfunctions.output_onevar_python import (search_domain, LOCATE_ITER,
                                                 SEED_DEPTH, SEED_STRIDE,
                                                 POLISH_REL, POLISH_ACCEPT_REL,
                                                 POLISH_ITER,
-                                                POLISH_FINISH, TARGET_PROBES,
+                                                POLISH_FINISH, TARGET_PROBES, PERTURB,
                                                 WATCH_TOL)
 
 
@@ -274,6 +274,8 @@ def write_onevar_top_cpp(M, name, known, f, n_samples=128, max_samples=4096,
     print('//  degenerate condition no grid can locate;  read at TARGET_PROBES values.', file=f)
     print('const double WATCH_TOL  = %r;' % WATCH_TOL, file=f)
     print('const int TARGET_PROBES = %d;' % TARGET_PROBES, file=f)
+    print('//  Repaired mode:  how far the target is moved off such a condition.', file=f)
+    print(f'const double PERTURB    = {PERTURB!r};', file=f)
     print('', file=f)
 
     write_watch_given_cpp(R, known, M, f)
@@ -357,52 +359,47 @@ inline SearchConfig search_config(int n_samples = N_SAMPLES)
 //  the grid resolution the search settled at.  fk_error is RE-MEASURED from
 //  the q returned.  A root found when the ladder reached MAX_SAMPLES
 //  carries a warning:  the answer was still changing, so completeness is
-//  unproven.
-inline std::vector<IKSolution> solve(const Eigen::Matrix4d &T,
-                                     int n_samples = N_SAMPLES)
+//  unproven.  as_solution() makes one root into one IKSolution.
+inline IKSolution as_solution(const Eigen::Matrix4d &T, const SearchRoot &r)
 {
-    const std::vector<SearchRoot> roots =
-        onevar_solve(T, branches_at, errors, search_config(n_samples), &polish_config());
-    std::vector<IKSolution> out;
-    for (const SearchRoot &r : roots) {
-        IKSolution s;
-        s.q = wrap_q(r.q, polish_config());      // revolute joints in [-pi, pi)
-        s.branch = r.branch;
-        s.source = "onevar";
-        s.fk_error = pose_error(fk(s.q), T, ONEVAR_W_ROT).metric;
-        s.cond_J = cond(s.q);
-        s.known_value = r.known_value;
-        s.n_samples = r.n_samples;
-        if (!r.settled)
-            add_warning(s, "completeness_unproven");
-        //  A root polished beside a break of the closed form says which
-        //  break, and is marked degenerate:  it sits near a condition where
-        //  the formula, not necessarily the arm, fails.
-        if (r.polished >= 0) {
-            const int k = r.polished;
-            Watch w;
-            w.variable = watch_variables()[k];
-            w.form = watch_forms()[k];
-            w.condition = watch_conditions()[k];
-            const std::vector<std::vector<double> > wv = watch_given(T, r.known_value);
-            const std::vector<int> &ks = watch_slots()[r.branch];
-            for (size_t j = 0; j < ks.size(); ++j)
-                if (ks[j] == k && r.branch < (int) wv.size() && j < wv[r.branch].size())
-                    w.value = wv[r.branch][j];
-            s.watch.push_back(w);
-            s.degenerate = true;
-            if (s.cond_J > 1e8)
-                add_warning(s, "arm_singular");
-        }
-        out.push_back(s);
+    IKSolution s;
+    s.q = wrap_q(r.q, polish_config());      // revolute joints in [-pi, pi)
+    s.branch = r.branch;
+    s.source = r.repaired ? "repaired" : "onevar";
+    s.fk_error = pose_error(fk(s.q), T, ONEVAR_W_ROT).metric;
+    s.cond_J = cond(s.q);
+    s.known_value = r.known_value;
+    s.n_samples = r.n_samples;
+    if (!r.settled)
+        add_warning(s, "completeness_unproven");
+    //  A root polished beside a break of the closed form says which
+    //  break, and is marked degenerate:  it sits near a condition where
+    //  the formula, not necessarily the arm, fails.
+    if (r.polished >= 0) {
+        const int k = r.polished;
+        Watch w;
+        w.variable = watch_variables()[k];
+        w.form = watch_forms()[k];
+        w.condition = watch_conditions()[k];
+        const std::vector<std::vector<double> > wv = watch_given(T, r.known_value);
+        const std::vector<int> &ks = watch_slots()[r.branch];
+        for (size_t j = 0; j < ks.size(); ++j)
+            if (ks[j] == k && r.branch < (int) wv.size() && j < wv[r.branch].size())
+                w.value = wv[r.branch][j];
+        s.watch.push_back(w);
+        s.degenerate = true;
+        if (s.cond_J > 1e8)
+            add_warning(s, "arm_singular");
     }
+    return s;
+}
 
-    //  NEAR A DEGENERATE CONDITION OF T ALONE (watch_target()):  the same at
-    //  every value of the assumed variable, so no grid locates it, and the
-    //  closed form loses precision at every value tried.  Read at
-    //  TARGET_PROBES values, the smallest finite magnitude kept.  Every
-    //  solution says so, and an empty answer becomes one with exists false,
-    //  so an empty vector keeps meaning nothing found AND nothing near.
+//  The degenerate conditions of T ALONE (watch_target()) that T is near:
+//  the same at every value of the assumed variable, so no grid locates
+//  them, and the closed form loses precision at every value tried.  Read
+//  at TARGET_PROBES values, the smallest finite magnitude kept.
+inline std::vector<Watch> target_near(const Eigen::Matrix4d &T)
+{
     std::vector<double> best(watch_scale().size(),
                              std::numeric_limits<double>::infinity());
     std::vector<bool> is_target(watch_scale().size(), false);
@@ -430,8 +427,35 @@ inline std::vector<IKSolution> solve(const Eigen::Matrix4d &T,
             w.value = best[k];
             near.push_back(w);
         }
+    return near;
+}
+
+
+//  The entry point.
+//
+//  repair = true:  near a degenerate condition of T alone, the search is run
+//  again at a target moved PERTURB off T and its roots polished back onto T
+//  (onevar_repair(), ikbt_search.h), which recovers the postures the closed
+//  form loses precision on;  they come back with source "repaired".  Away
+//  from such a condition repair changes nothing.
+inline std::vector<IKSolution> solve(const Eigen::Matrix4d &T, bool repair = false,
+                                     int n_samples = N_SAMPLES)
+{
+    std::vector<SearchRoot> roots =
+        onevar_solve(T, branches_at, errors, search_config(n_samples), &polish_config());
+    const std::vector<Watch> near = target_near(T);
+    if (repair && !near.empty())
+        roots = onevar_repair(T, roots, branches_at, errors, search_config(n_samples),
+                              polish_config(), PERTURB,
+                              [](const Eigen::Matrix4d &Tp) { return !target_near(Tp).empty(); });
+    std::vector<IKSolution> out;
+    for (const SearchRoot &r : roots)
+        out.push_back(as_solution(T, r));
     if (near.empty())
         return out;
+    //  Every solution says T is near the condition, and an empty answer
+    //  becomes one with exists false, so an empty vector keeps meaning
+    //  nothing found AND nothing near.
     if (out.empty()) {
         IKSolution s;
         s.q = Eigen::VectorXd::Constant(ONEVAR_NDOF, std::numeric_limits<double>::quiet_NaN());

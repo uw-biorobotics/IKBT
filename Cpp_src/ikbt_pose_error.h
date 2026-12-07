@@ -23,6 +23,9 @@
 #ifndef IKBT_POSE_ERROR_H
 #define IKBT_POSE_ERROR_H
 
+#include <cmath>
+#include <random>
+
 #include "ikbt_types.h"
 
 namespace ikbt {
@@ -88,6 +91,30 @@ inline PoseError pose_error(const Eigen::Matrix4d &T, const Eigen::Matrix4d &T_d
     out.residual << dp, w_rot * theta * axis;
     out.metric = out.residual.norm();
     return out;
+}
+
+//  A random unit 3-vector.
+inline Eigen::Vector3d unit_normal3(std::mt19937 &rng)
+{
+    std::normal_distribution<double> n(0.0, 1.0);
+    Eigen::Vector3d a(n(rng), n(rng), n(rng));
+    return a / a.norm();
+}
+
+//  T rotated by eps radians about a random axis and moved eps in a random
+//  direction:  where repaired mode moves a target off a degenerate
+//  condition (ikbt_checked.h, and the one-variable search's repair).
+inline Eigen::Matrix4d perturb_T(const Eigen::Matrix4d &T, std::mt19937 &rng, double eps)
+{
+    const Eigen::Vector3d a = unit_normal3(rng);
+    Eigen::Matrix3d K;
+    K << 0, -a(2), a(1), a(2), 0, -a(0), -a(1), a(0), 0;
+    const Eigen::Matrix3d Rp = Eigen::Matrix3d::Identity() + std::sin(eps) * K
+                               + (1 - std::cos(eps)) * K * K;
+    Eigen::Matrix4d Tp = T;
+    Tp.topLeftCorner<3, 3>() = Rp * T.topLeftCorner<3, 3>();
+    Tp.block<3, 1>(0, 3) += eps * unit_normal3(rng);
+    return Tp;
 }
 
 }   // namespace ikbt

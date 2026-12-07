@@ -93,6 +93,7 @@ struct SearchRoot {
     int n_samples;          // the resolution the answer settled at
     bool settled;           // false:  n_samples reached max_samples first
     int polished = -1;      // the watch value whose break it was polished beside, or -1
+    bool repaired = false;  // found by onevar_repair()
 };
 
 
@@ -895,6 +896,58 @@ onevar_solve(const Eigen::Matrix4d &T, const BranchesFn &branches, const ErrorsF
         have_prev = true;
         n *= 2;
     }
+}
+
+
+//  Repaired mode, near a degenerate condition of T alone:  search again at
+//  a target moved `perturb` off T, where the closed form is regular, and
+//  polish each root found there on the true arm against T;  the search's
+//  own roots at T (`own`) are polished too, since the closed form is
+//  imprecise there.  -> the polished roots, de-duplicated, and every root
+//  of `own` that did not polish, as it was.  The same perturb-and-polish as
+//  the symbolic path's repaired mode (ikbt_checked.h).  The move is drawn
+//  again (up to 8 times) while `near(Tp)` says the moved target is still
+//  near the condition.  Deterministic:  the random numbers restart each call.
+inline std::vector<SearchRoot>
+onevar_repair(const Eigen::Matrix4d &T, const std::vector<SearchRoot> &own,
+              const BranchesFn &branches, const ErrorsFn &errors,
+              const SearchConfig &cfg, const PolishConfig &pc, double perturb,
+              const std::function<bool(const Eigen::Matrix4d &)> &near)
+{
+    std::mt19937 rng(0);
+    Eigen::Matrix4d Tp = T;
+    for (int i = 0; i < 8; ++i) {
+        Tp = perturb_T(T, rng, perturb);
+        if (!near(Tp))
+            break;
+    }
+    std::vector<SearchRoot> seeds = own;
+    for (const SearchRoot &s : onevar_solve(Tp, branches, errors, cfg, &pc))
+        seeds.push_back(s);
+    std::vector<SearchRoot> out;
+    for (const SearchRoot &s : seeds) {
+        SearchRoot r;
+        if (!polish_one(T, s.q, s.branch, -1, pc, cfg, r))
+            continue;
+        bool seen = false;
+        for (size_t i = 0; i < out.size() && !seen; ++i)
+            seen = (posture_diff(r.q, out[i].q, cfg) < cfg.dedup_tol);
+        if (seen)
+            continue;
+        r.n_samples = own.empty() ? cfg.n_samples : own[0].n_samples;
+        r.settled = true;
+        r.repaired = true;
+        out.push_back(r);
+    }
+    const size_t n_polished = out.size();
+    for (const SearchRoot &s : own) {
+        bool seen = false;
+        for (size_t i = 0; i < n_polished && !seen; ++i)
+            seen = (posture_diff(s.q, out[i].q, cfg) < 1e-4);
+        if (!seen)
+            out.push_back(s);
+    }
+    return out;
 }
 
 }   // namespace ikbt

@@ -217,8 +217,8 @@ inline const std::vector<std::pair<std::string, std::string> > &warning_codes()
          "T is near a degenerate condition of the closed form that is the "
          "same at every value of the assumed variable (watch says which):  "
          "the search loses precision there and can miss postures, so the "
-         "list may be incomplete;  when nothing was found, this is the one "
-         "dict, with exists False"},
+         "list may be incomplete (repair=True searches again just off T);  "
+         "when nothing was found, this is the one dict, with exists False"},
         {"no_seed",
          "no finite seed for this branch at T (hybrid:  the simplified arm's"
          " branch does not exist there;  closest:  the closed form is "

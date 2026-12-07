@@ -809,6 +809,9 @@ def main_degenerate(names, a):
 
 #  How close to a break the targets are built, and how many per distance.
 BREAK_EPS = (1e-2, 1e-3, 1e-6, 1e-9)
+#  Beside a break of T alone, closer still:  where the closed form loses
+#  precision (ArmRobo's d_6 = .../r_23) and repaired mode must recover.
+TARGET_EPS = (1e-3, 1e-6, 1e-9, 1e-12, 0.0)
 BREAK_TARGETS = 10
 BREAK_SINGULAR = 1e8      # cond(J) at the generating joint-pose above this:  arm-singular
 
@@ -904,7 +907,10 @@ def near_break_targets(mod, n, eps, rng, tries=40, of_target=False):
                 qq = q.copy()
                 qq[i] = 0.5 * (lo + hi) + eps * rng.choice([-1.0, 1.0])
                 T2, b2 = branch_of(qq)
-                if b2 is not None:
+                #  beside a break of T alone the closed form itself loses
+                #  q from about 1e-9 (that is the point), so it cannot be
+                #  asked to confirm the branch:  the target is FK(q)
+                if b2 is not None or of_target:
                     out.append((T2, qq))
                 break
     return out
@@ -982,32 +988,37 @@ def main_breaks(names, a):
         #  only:  where the arm is singular too (ArmRobo's r_23 also vanishes
         #  with sin(th_3), a break that moves with th_3) the rows above
         #  measure it, and the search returns points of a near-continuum.
-        for eps in BREAK_EPS:
+        for eps in TARGET_EPS:
             targets = near_break_targets(mod, BREAK_TARGETS, eps, rng, of_target=True)
             if not targets:
-                print(f'  {name:<16} no denominator of T alone:  no degenerate_target targets')
-                break
-            found = warned = unsound = silent = singular = 0
+                print(f'  {name:<16} eps {eps:<6g} T alone:  no targets built')
+                continue
+            found = warned = unsound = silent = singular = repaired = 0
             cond = getattr(mod.true_fk, 'cond_' + py_ident(name))
             for T, q in targets:
                 if cond(q) > BREAK_SINGULAR:
                     singular += 1
                     continue
-                with contextlib.redirect_stdout(io.StringIO()):
-                    sols = solve(T)
-                live = [s for s in sols if s['exists']]
-                ok = [s for s in live if float(np.max(np.abs(
-                    np.asarray(fk_true(s['q']), dtype=float) - T))) < TOL]
-                unsound += len(live) - len(ok)
-                w = bool(sols) and all('degenerate_target' in s['warnings'] for s in sols)
-                warned += w
-                hit = probe_recovered([s['q'] for s in live], list(q), rev)
-                found += hit
-                silent += not hit and not w
-            line = (f'  {name:<16} eps {eps:<6g} T alone:  q found {found}/{len(targets) - singular}'
-                    f' regular ({singular} singular, not measured here),  warned {warned},'
-                    f'  missed and not warned {silent},  unsound {unsound}')
-            if silent or unsound:
+                for rep in (False, True):
+                    with contextlib.redirect_stdout(io.StringIO()):
+                        sols = solve(T, repair=rep)
+                    live = [s for s in sols if s['exists']]
+                    ok = [s for s in live if float(np.max(np.abs(
+                        np.asarray(fk_true(s['q']), dtype=float) - T))) < TOL]
+                    unsound += len(live) - len(ok)
+                    hit = probe_recovered([s['q'] for s in live], list(q), rev)
+                    if rep:
+                        repaired += hit
+                        continue
+                    w = bool(sols) and all('degenerate_target' in s['warnings'] for s in sols)
+                    warned += w
+                    found += hit
+                    silent += not hit and not w
+            regular = len(targets) - singular
+            line = (f'  {name:<16} eps {eps:<6g} T alone:  q found {found}/{regular},'
+                    f' repaired {repaired}/{regular} regular ({singular} singular),'
+                    f'  warned {warned},  missed and not warned {silent},  unsound {unsound}')
+            if silent or unsound or repaired < regular:
                 line += '  <-- FAIL'
                 bad.append(eps)
             print(line, flush=True)
@@ -1024,7 +1035,8 @@ def main_breaks(names, a):
     print('  PASS: every regular target\'s generating joint-pose found beside every')
     print('        break, every singular one given a valid vector, and every')
     print('        joint-solution-vector returned reaches T;  beside a break of T')
-    print('        alone, every miss carries degenerate_target.')
+    print('        alone, every miss carries degenerate_target and repair=True')
+    print('        finds the generating joint-pose.')
     print('')
     return 0
 

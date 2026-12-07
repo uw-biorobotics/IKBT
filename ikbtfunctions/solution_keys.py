@@ -50,9 +50,9 @@ SOLUTION_KEYS = [
      'joints that are NaN because their formula is undefined at T (a '
      'division by zero, atan2(0, 0));  [] if none'),
     ('source',     'str',          'std::string',                  ALL,
-     "'symbolic' (the closed form's own value), 'repaired' (polished by "
-     "damped least squares on the true arm), 'onevar', 'hybrid' or "
-     "'closest'"),
+     "'symbolic' (the closed form's own value), 'repaired' (repaired mode: "
+     "polished by damped least squares on the true arm), 'onevar', "
+     "'hybrid' or 'closest'"),
     ('alternates', 'list of dict', 'std::vector<IKSolution>',      SYM,
      'repaired mode:  further valid joint-solution-vectors seeded from this '
      'branch, each a dict like this one'),
@@ -126,8 +126,8 @@ WARNING_CODES = [
      'T is near a degenerate condition of the closed form that is the same '
      'at every value of the assumed variable (watch says which):  the '
      'search loses precision there and can miss postures, so the list may '
-     'be incomplete;  when nothing was found, this is the one dict, with '
-     'exists False'),
+     'be incomplete (repair=True searches again just off T);  when nothing '
+     'was found, this is the one dict, with exists False'),
     ('no_seed',               ('hybrid', 'closest'),
      'no finite seed for this branch at T (hybrid:  the simplified arm\'s '
      'branch does not exist there;  closest:  the closed form is undefined '
