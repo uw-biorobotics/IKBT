@@ -55,7 +55,7 @@ from ikbtleaves.invariant_gen  import TestSolver012
 from tests.bt_assembly_test    import TestSolver013
 from ikbtleaves.comp_detect    import TestSolver014
 from ikbtfunctions.output_latex import TestSolver015
-from ikbtbasics.ik_classes   import TestSolver030, TestSolver033
+from ikbtbasics.ik_classes   import TestSolver030, TestSolver033, TestSolver041
 from ikbtleaves.symbolic_loop   import TestSolver016
 from ikbtleaves.output_gen      import TestSolver017
 from ikbtleaves.hybrid_ik       import TestSolver018
@@ -423,6 +423,7 @@ if __name__ == '__main__':
     suite3.addTest(TestSolver036())   # solution_keys.py  # the key table vs. ikbt_types.h
     suite3.addTest(TestSolver037())   # subspace.py       # generic rank from the DH table
     suite3.addTest(TestSolver038())   # redundancy.py     # the rank gate and its leaves
+    suite3.addTest(TestSolver041())   # ik_classes.py     # sums of angles of any length
     suite3.addTest(TestSolver039())   # nullspace.py      # null space, guards, merits
     suite1.addTest(TestSolver009())   # helperfunctions.py
 

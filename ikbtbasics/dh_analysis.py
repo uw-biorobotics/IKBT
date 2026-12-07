@@ -191,6 +191,77 @@ def has_pieper_triple(dh, pvals, ndof):
 
 ###############################################################################
 #
+#    Where the FK has sums of joint angles
+#
+
+def parallel_runs(dh, pvals, vv, ndof):
+    '''The stretches of consecutive joints whose axes are all parallel, as
+       lists of the REVOLUTE joints in them (1-based), keeping only those
+       with two or more:  [{'joints': [2, 3, 4], 'flipped': False}, ...].
+
+       Inside such a stretch the rotations are all about one axis direction,
+       so the joint angles add:  the FK holds sin(th_2 + th_3 + th_4) and the
+       shorter sums.  A prismatic joint inside the stretch does not break it
+       (its axis is parallel too).  Where the arm's axes are not parallel,
+       no sum appears.  An alpha of pi rather than 0 reverses the axis
+       direction;  'flipped' is True when that happens BETWEEN two revolute
+       joints of the stretch, whose angles then subtract instead of adding.
+       (Parkman13's flip is between revolute joint 3 and prismatic joint 4,
+       so th_2 + th_3 is an ordinary sum.)'''
+    runs, cur, sign = [], [(1, 1)], 1
+    for j in range(1, ndof):                    # axes j and j+1 (row j)
+        al = cell(dh, pvals, j, AL)
+        if _z(sp.sin(al)):
+            if not _z(sp.cos(al) - 1):
+                sign = -sign
+            cur.append((j + 1, sign))
+        else:
+            runs.append(cur)
+            cur, sign = [(j + 1, 1)], 1
+    runs.append(cur)
+    out = []
+    for run in runs:
+        rev = [(k, sg) for k, sg in run if vv[k - 1] == 1]
+        if len(rev) >= 2:
+            out.append({'joints': [k for k, _ in rev],
+                        'flipped': len({sg for _, sg in rev}) > 1})
+    return out
+
+
+def angle_sum_check(runs, found):
+    '''Problems with the sums of angles a scan found, as plain lines
+       ([] when none).  found:  index strings such as '23', '1234'.
+
+       Every sum found must be a run of consecutive revolute joints of one
+       parallel stretch (anything else is a coincidence of sp.simplify), and
+       each stretch's full sum should have been found (the full FK holds
+       it).  A flipped stretch is reported, not checked:  its angles
+       subtract, and the scan only knows sums.'''
+    allowed, problems = set(), []
+    for r in runs:
+        js = r['joints']
+        name = 'th_' + '+th_'.join(map(str, js))
+        for i in range(len(js)):
+            for k in range(i + 2, len(js) + 1):
+                allowed.add(''.join(map(str, js[i:k])))
+        if r['flipped']:
+            problems.append(f'joints {js} have parallel axes with alpha = pi between '
+                            'some of them:  their angles subtract, which the '
+                            'sum-of-angles scan does not handle')
+            continue
+        full = ''.join(map(str, js))
+        if full not in found:
+            problems.append(f'expected {name} (parallel axes), but the scan did '
+                            f'not find th_{full}')
+    for s in sorted(found):
+        if s not in allowed:
+            problems.append(f'th_{s} was found, but joints {list(s)} are not '
+                            'one stretch of parallel axes')
+    return problems
+
+
+###############################################################################
+#
 #    Fast numeric FK  (for the displacement metric)
 #
 

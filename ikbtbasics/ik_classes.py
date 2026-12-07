@@ -161,6 +161,17 @@ def kinematics_pickle(rname, dh, constants, pvals, vv, unks,
         R.scan_for_equations(unks)       # generate equation lists
 
         R.sum_of_angles_transform(unks)  # find sum of angles
+        #  The DH table says where sums must be (parallel axes), so check what
+        #  sp.simplify found against it.  A warning only:  a solve may still
+        #  succeed without a sum, and reporting must never break the load.
+        try:
+            from ikbtbasics.dh_analysis import parallel_runs, angle_sum_check
+            runs = parallel_runs(dh, pvals, vv, m.ndof)
+            found = {str(v.n) for v in unks if v.n > 9}
+            for line in angle_sum_check(runs, found):
+                print('   WARNING (sums of angles): ' + line, flush=True)
+        except Exception as e:
+            print(f'   sums of angles not checked -- {type(e).__name__}: {e}', flush=True)
         attach_simplify_cache(R, unks)
 
         print(' Storing kinematics pickle for '+rname + '('+name+')')
@@ -727,104 +738,70 @@ class Robot:
 #   substitute th_23 for th_2+th_3 etc.
 #
 
+def _angle_sums(expr, variables):
+    """{argument: index string} for every sin or cos in expr whose argument
+       is a plain sum of two or more joint variables, e.g.
+       sin(th_2 + th_3 + th_4) -> {th_2 + th_3 + th_4: '234'}.
+
+       The index string lists the chain positions of the joints in the sum,
+       in order;  a term that is itself a sum-of-angles variable contributes
+       its own indices (th_1 + th_23 -> '123').  An argument with anything
+       else in it (a constant offset, a coefficient, a difference) is not a
+       sum of angles and is left out."""
+    known = {v.symbol: v for v in variables}
+    out = {}
+    for f in expr.atoms(sp.sin, sp.cos):
+        arg = f.args[0]
+        if not arg.is_Add or not all(t in known for t in arg.args):
+            continue
+        digits = []
+        for t in arg.args:
+            n = get_variable_index(variables, t)     # raises if n is unset
+            digits += list(str(n))
+        out[arg] = ''.join(sorted(digits))
+    return out
+
+
 def sum_of_angles_sub(R, expr, variables):
-    aw = sp.Wild('aw')
-    bw = sp.Wild('bw')
-    cw = sp.Wild('cw')
+    """Replace each sum of joint angles inside a sin or cos by one new
+       variable:  sin(th_2 + th_3) -> sin(th_23), of any length
+       (Planar4R's sin(th_1 + th_2 + th_3 + th_4) -> sin(th_1234)).
+
+       A new sum-of-angles variable is appended to `variables` (an unknown
+       whose n is its index string read as a number, 23 or 1234), and its
+       definition, e.g. th_23 = th_2 + th_3, to R.kequation_aux_list.
+
+       The longest sum is replaced first, and the sums are found again after
+       each replacement.  Otherwise replacing th_3 + th_4 inside
+       th_2 + th_3 + th_4 would leave th_2 + th_34 where th_234 belongs.
+
+       Returns (expr, newjoint, neweqn):  the rewritten expression, and the
+       last new unknown and definition this call created (None if none)."""
     newjoint = None
-    tmpeqn = None
-    found2 = found3 = False
-    matches = expr.find(sp.sin(aw+bw+cw)) | expr.find(sp.cos(aw+bw+cw))
+    neweqn = None
+    while True:
+        sums = _angle_sums(expr, variables)
+        if not sums:
+            return (expr, newjoint, neweqn)
+        arg, ni = max(sums.items(), key=lambda kv: (len(kv[1]), kv[1]))
+        th_new = None
+        for v in variables:
+            if v.n == int(ni):             # already defined, e.g. th_23
+                th_new = v.symbol
+        if th_new is None:
+            th_new = sp.Symbol('th_' + ni)
+            newjoint = kc.unknown(th_new)
+            newjoint.n = int(ni)
+            newjoint.solved = False
+            variables.append(newjoint)
+            neweqn = kc.kequation(th_new, arg)
+            R.kequation_aux_list.append(neweqn)
+            print(f"sum_of_angles_sub: new sum-of-angles variable {th_new} = {arg}")
+        #  Replace the argument only where it is the whole argument of a sin
+        #  or cos, not as part of a longer sum.
+        expr = expr.xreplace({f: f.func(th_new) for f in expr.atoms(sp.sin, sp.cos)
+                              if f.args[0] == arg})
 
-    # Sort matches so 3-way SOA subs are processed before 2-way ones.
-    # Without sorting, set iteration order is non-deterministic which can
-    # cause a 2-way sub (e.g. th_34) to fire first, preventing the 3-way
-    # sub (e.g. th_234) from matching later.
-    def _soa_nargs(m):
-        """Return negative count of non-zero wild args so 3-way sorts first."""
-        d  = m.match(sp.cos(aw + bw + cw))
-        d1 = m.match(sp.sin(aw + bw + cw))
-        if d is not None and d1 is not None:
-            d.update(d1)
-        if d is None and d1 is not None:
-            d = d1
-        if d is None:
-            return 0
-        return -sum(1 for v in d.values() if v != 0)
-
-    matches = sorted(matches, key=_soa_nargs)
-
-    for m in matches: # analyze each match
-        d  = m.match(sp.cos(aw + bw + cw))
-        d1 = m.match(sp.sin(aw + bw + cw))
-        if d != None and d1 != None:
-            d.update(d1)
-        if d == None and d1 != None:
-            d = d1
-        #  To find sum-of-angles arguments,
-        # count number of non-zero elements among aw ... cw
-        nzer = 0
-        varlist = []
-        for k1 in d.keys():
-            if d[k1] == 0:
-                nzer += 1
-            else:
-                varlist.append(d[k1])
-        if len(varlist) == 2:
-            found2 = True
-        if len(varlist) == 3:
-            found3 = True
-
-        newjoint = None
-        tmpeqn = None
-        if(found2 or found3):  # we've got a SOA!
-
-            # generate index of the SOA variable
-            nil = [] #new index list = 'nil'
-            for v in varlist: # build the new subscript
-                nil.append( str(get_variable_index(variables, v)) )
-            nil.sort()  # get consistent order of indices
-            ni = ''
-            for c in nil:  # make into a string
-                ni += c   # build up subscript e.g. 234
-
-            vexists = False
-            # has this SOA been found before?  Did we already make it?
-            for v in variables:
-                if v.n == int(ni):   # i.e. if th_23 is aready defined
-                    th_subval = v
-                    vexists = True
-            newjoint = None
-            tmpeqn = None
-            th_new = sp.var('th_'+ni) # create iff doesn't yet exist
-            th_subval = th_new
-            if not vexists:
-                print(":  found new 'joint' (sumofangle) variable: ", th_new)
-                #  try moving soa equation to Tm.auxeqns
-                newjoint = kc.unknown(th_new)
-                newjoint.n = int(ni)  # generate e.g. 234 = 10*2 + 34
-                newjoint.solved = False  # just to be clear for count_unknowns
-                variables.append(newjoint) #add it to unknowns list
-                tmpeqn = kc.kequation(th_new, d[aw] + d[bw] + d[cw])
-                print('sum_of_angles_sub: created new equation:', tmpeqn)
-
-                #
-                #   Add the def of this SOA to list:  eg  th23 = th2+th3
-                #   BUT  it needs to be embedded into a 4x4 mequation so
-                #    that solvers can scan it properly
-                R.kequation_aux_list.append(tmpeqn)
-
-            # substitute new variable into the kinematic equations
-
-            # Problem Dec'21:
-            #     If there is a three-way sub, prefer it to a two-way sub.  e.g:
-            #     (a+b+c) -> (abc) instead of (a+bc)(!)
-            #
-
-            expr = expr.subs(d[aw] + d[bw] + d[cw], th_subval)
-    if tmpeqn is not None:
-        print('sum_of_angles_sub: Ive found a new SOA equation, ', tmpeqn, 'it is a 3-way SOA: ', found3)
-    return (expr, newjoint, tmpeqn)
 
 #  Chain position of `symb` among the joint variables.
 #
@@ -1138,9 +1115,255 @@ class TestSolver033(unittest.TestCase):
         self.assertNotIn('eqn_records', R.__getstate__(), fs + '(not pickled)')
 
 
+class TestSolver041(unittest.TestCase):
+    """sum_of_angles_sub():  sums of joint angles of any length inside sin
+       and cos become one variable (th_23, th_1234), longest first.
+
+       Hand-built expressions and a bare Robot:  milliseconds, except the
+       last test, which computes Planar4R's FK into a temporary directory."""
+
+    def setUp(self):
+        print('\n\n=======  Test sums of angles of any length  =========')
+
+    def runTest(self):
+        self.test_soaA_two_and_three()
+        self.test_soaB_four_and_five()
+        self.test_soaC_longest_first()
+        self.test_soaD_existing_variable_reused()
+        self.test_soaE_not_a_sum_of_angles()
+        self.test_soaF_index_is_chain_position()
+        self.test_soaG_unset_index_raises()
+        self.test_soaH_value_unchanged()
+        self.test_soaI_puma_style_expression()
+        self.test_soaK_parallel_runs()
+        self.test_soaL_angle_sum_check()
+        self.test_soaJ_planar4r_fk()
+
+    @staticmethod
+    def joints(k):
+        '''th_1 .. th_k as unknowns numbered by chain position.'''
+        vs = [kc.unknown(sp.Symbol(f'th_{i}')) for i in range(1, k + 1)]
+        for i, v in enumerate(vs):
+            v.n = i + 1
+        return vs
+
+    @staticmethod
+    def sub(expr, variables):
+        '''sum_of_angles_sub on a fresh Robot, its printing silenced.'''
+        import contextlib
+        import io as _io
+        R = Robot()
+        with contextlib.redirect_stdout(_io.StringIO()):
+            out, newj, newe = sum_of_angles_sub(R, expr, variables)
+        return out, newj, newe, R
+
+    def test_soaA_two_and_three(self):
+        '''The cases the old three-term pattern handled.'''
+        t1, t2, t3 = sp.symbols('th_1 th_2 th_3')
+        vs = self.joints(3)
+        out, newj, newe, R = self.sub(sp.sin(t1 + t2), vs)
+        self.assertEqual(out, sp.sin(sp.Symbol('th_12')))
+        self.assertEqual(newj.n, 12)
+        self.assertEqual(newe.RHS, t1 + t2)
+        out, newj, _, _ = self.sub(sp.cos(t1 + t2 + t3), vs)
+        self.assertEqual(out, sp.cos(sp.Symbol('th_123')))
+        self.assertEqual(newj.n, 123)
+
+    def test_soaB_four_and_five(self):
+        '''What the old pattern raised on:  Planar4R and Planar5R.'''
+        t = sp.symbols('th_1:6')
+        vs = self.joints(5)
+        out, newj, newe, R = self.sub(sp.sin(t[0] + t[1] + t[2] + t[3]), vs)
+        self.assertEqual(out, sp.sin(sp.Symbol('th_1234')))
+        self.assertEqual(newj.n, 1234)
+        self.assertEqual(newe.LHS, sp.Symbol('th_1234'))
+        self.assertEqual(newe.RHS, t[0] + t[1] + t[2] + t[3])
+        self.assertIn(newe, R.kequation_aux_list)
+        self.assertIn(newj, vs)
+        out, newj, _, _ = self.sub(sp.cos(sum(t)), vs)
+        self.assertEqual(out, sp.cos(sp.Symbol('th_12345')))
+
+    def test_soaC_longest_first(self):
+        '''th_1 + th_2 + th_3 + th_4 must become th_1234, never th_12 + th_34,
+           whatever order the sums are met in;  the shorter sums elsewhere in
+           the expression get their own variables.'''
+        t1, t2, t3, t4 = sp.symbols('th_1:5')
+        l1, l2 = sp.symbols('l_1 l_2')
+        e = (l1 * sp.cos(t3 + t4) + l2 * sp.sin(t1 + t2 + t3 + t4)
+             + sp.cos(t1 + t2) * sp.cos(t2 + t3 + t4))
+        vs = self.joints(4)
+        out, _, _, R = self.sub(e, vs)
+        th = {k: sp.Symbol('th_' + k) for k in ('34', '1234', '12', '234')}
+        self.assertEqual(out, l1 * sp.cos(th['34']) + l2 * sp.sin(th['1234'])
+                         + sp.cos(th['12']) * sp.cos(th['234']))
+        self.assertEqual(sorted(v.n for v in vs if v.n > 9), [12, 34, 234, 1234])
+        self.assertEqual(len(R.kequation_aux_list), 4)
+
+    def test_soaD_existing_variable_reused(self):
+        '''A sum already defined (th_34 from an earlier entry) is reused:  no
+           second unknown, no second definition.'''
+        t3, t4 = sp.symbols('th_3 th_4')
+        vs = self.joints(4)
+        self.sub(sp.sin(t3 + t4), vs)
+        n_before = len(vs)
+        out, newj, newe, R = self.sub(sp.cos(t3 + t4) + sp.sin(t3 + t4), vs)
+        self.assertEqual(out, sp.cos(sp.Symbol('th_34')) + sp.sin(sp.Symbol('th_34')))
+        self.assertIsNone(newj)
+        self.assertIsNone(newe)
+        self.assertEqual(len(vs), n_before)
+        self.assertEqual(R.kequation_aux_list, [])
+
+    def test_soaE_not_a_sum_of_angles(self):
+        '''A difference, a coefficient, a constant offset or a length in the
+           argument is not a sum of joint angles:  left alone, no error.'''
+        t1, t2 = sp.symbols('th_1 th_2')
+        d2 = sp.Symbol('d_2')
+        vs = self.joints(2)
+        for e in (sp.sin(t1 - t2), sp.cos(2 * t1 + t2), sp.sin(t1 + sp.Rational(1, 3)),
+                  sp.cos(t1 + d2), sp.sin(t1), sp.Symbol('Px') * (t1 + t2)):
+            out, newj, newe, R = self.sub(e, vs)
+            self.assertEqual(out, e)
+            self.assertIsNone(newj)
+        self.assertEqual(len(vs), 2)
+
+    def test_soaF_index_is_chain_position(self):
+        '''The new name comes from the joints' chain positions, not their
+           names (the long-standing a1, a2 -> th_12 test in leavestest).'''
+        a1, a2 = sp.symbols('a1 a2')
+        vs = [kc.unknown(a1), kc.unknown(a2)]
+        vs[0].n, vs[1].n = 2, 3
+        out, newj, _, _ = self.sub(sp.sin(a1 + a2), vs)
+        self.assertEqual(out, sp.sin(sp.Symbol('th_23')))
+        self.assertEqual(newj.n, 23)
+
+    def test_soaG_unset_index_raises(self):
+        '''A joint with n == 0 (unset) raises ValueError, as before:  a
+           leaf's handler reports it instead of the process quitting.'''
+        t1, t2 = sp.symbols('th_1 th_2')
+        vs = [kc.unknown(t1), kc.unknown(t2)]
+        vs[0].n = 1
+        with self.assertRaises(ValueError):
+            self.sub(sp.sin(t1 + t2), vs)
+
+    def test_soaH_value_unchanged(self):
+        '''The rewritten expression, with every new variable replaced by its
+           definition, equals the original at random joint values.'''
+        import random
+        t = sp.symbols('th_1:6')
+        e = (sp.sin(t[0] + t[1] + t[2] + t[3]) * sp.cos(t[1] + t[2])
+             + sp.cos(t[2] + t[3] + t[4]) - sp.sin(sum(t)) * sp.cos(t[3] + t[4]))
+        vs = self.joints(5)
+        out, _, _, R = self.sub(e, vs)
+        back = out.subs({q.LHS: q.RHS for q in R.kequation_aux_list})
+        rng = random.Random(41)
+        for _ in range(5):
+            vals = {s: rng.uniform(-3, 3) for s in t}
+            self.assertAlmostEqual(float(back.subs(vals)), float(e.subs(vals)), places=12)
+
+    def test_soaI_puma_style_expression(self):
+        '''The expression of leavestest's test_SOA_idsub_2 gives the same
+           result it always has:  th_234 and th_34, never th_2 + th_34.'''
+        th = sp.symbols('th_1:7')
+        Px, Py, Pz, a_2, a_3, d_1 = sp.symbols('Px Py Pz a_2 a_3 d_1')
+        e = (Px * sp.sin(th[1] + th[2] + th[3]) * sp.cos(th[0])
+             + Py * sp.sin(th[0]) * sp.sin(th[1] + th[2] + th[3])
+             + Pz * sp.cos(th[1] + th[2] + th[3]) - a_2 * sp.sin(th[2] + th[3])
+             - a_3 * sp.sin(th[3]) - d_1 * sp.cos(th[1] + th[2] + th[3]))
+        out, _, _, _ = self.sub(e, self.joints(6))
+        self.assertEqual(str(out), 'Px*sin(th_234)*cos(th_1) + Py*sin(th_1)*sin(th_234) + '
+                         'Pz*cos(th_234) - a_2*sin(th_34) - a_3*sin(th_4) - d_1*cos(th_234)')
+
+    def test_soaK_parallel_runs(self):
+        '''Where the DH table says sums must appear:  the revolute joints of
+           each stretch of parallel axes.  A prismatic joint inside a stretch
+           does not break it;  alpha = pi flips it.'''
+        import contextlib
+        import io as _io
+        from ikbtfunctions.ik_robots import robot_params
+        from ikbtbasics.dh_analysis import parallel_runs
+
+        def runs(name):
+            with contextlib.redirect_stdout(_io.StringIO()):
+                dh, vv, params, pvals, unks = robot_params(name)
+            return [(r['joints'], r['flipped'])
+                    for r in parallel_runs(dh, pvals, vv, len(unks))]
+
+        self.assertEqual(runs('Puma'), [([2, 3], False)])
+        self.assertEqual(runs('UR5'), [([2, 3, 4], False)])
+        self.assertEqual(runs('Planar4R'), [([1, 2, 3, 4], False)])
+        self.assertEqual(runs('Planar5R'), [([1, 2, 3, 4, 5], False)])
+        self.assertEqual(runs('Wrist'), [])
+        #  joints 2 (prismatic) and 3 parallel, 4 (prismatic) and 5:  no
+        #  two REVOLUTE joints share a stretch, so no sum
+        self.assertEqual(runs('Bartell'), [])
+        #  joints 2, 3, 4 (prismatic) parallel, alpha = pi between 3 and 4:
+        #  the flip is not between two revolute joints, so th_2 + th_3 adds
+        #  (its cached FK has th_23 = th_2 + th_3)
+        self.assertEqual(runs('Parkman13'), [([2, 3], False)])
+        #  a flip BETWEEN revolute joints:  planar 3R, alpha = pi between
+        #  joints 2 and 3
+        l1, l2 = sp.symbols('l_1 l_2')
+        th = sp.symbols('th_1:4')
+        dh = sp.Matrix([[0, 0, 0, th[0]], [0, l1, 0, th[1]], [sp.pi, l2, 0, th[2]],
+                        [0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0]])
+        r = parallel_runs(dh, {l1: 1, l2: 1}, [1, 1, 1, 0, 0, 0], 3)
+        self.assertEqual(r, [{'joints': [1, 2, 3], 'flipped': True}])
+
+    def test_soaL_angle_sum_check(self):
+        '''What the check reports:  nothing when the scan found exactly the
+           predicted sums (and any shorter piece of one), a missing full sum,
+           a sum across non-parallel axes, and a flipped stretch.'''
+        from ikbtbasics.dh_analysis import angle_sum_check
+        runs = [{'joints': [2, 3, 4], 'flipped': False}]
+        self.assertEqual(angle_sum_check(runs, {'234', '34', '23'}), [])
+        self.assertEqual(angle_sum_check(runs, {'234'}), [])
+        missing = angle_sum_check(runs, {'23', '34'})
+        self.assertEqual(len(missing), 1)
+        self.assertIn('th_234', missing[0])
+        odd = angle_sum_check(runs, {'234', '45'})
+        self.assertEqual(len(odd), 1)
+        self.assertIn('th_45', odd[0])
+        flip = angle_sum_check([{'joints': [3, 5], 'flipped': True}], set())
+        self.assertEqual(len(flip), 1)
+        self.assertIn('subtract', flip[0])
+        self.assertEqual(angle_sum_check([], set()), [])
+
+    def test_soaJ_planar4r_fk(self):
+        '''The real case:  Planar4R's FK, computed cold into a temporary
+           directory, now loads.  The old pattern raised ValueError here.
+           Its sums of angles all appear, and no equation keeps a sum of
+           joint angles inside a sin or cos.'''
+        import contextlib
+        import io as _io
+        import tempfile
+        from ikbtfunctions.ik_robots import robot_params
+        buf = _io.StringIO()
+        d = tempfile.mkdtemp(prefix='ikbt_soa_')
+        try:
+            with contextlib.redirect_stdout(buf):
+                dh, vv, params, pvals, unks = robot_params('Planar4R')
+                M, R, ext = kinematics_pickle('Planar4R', dh, params, pvals, vv,
+                                              unks, pickle_dir=d + '/')
+        finally:
+            sh.rmtree(d, ignore_errors=True)
+        names = {str(v.symbol) for v in ext}
+        self.assertIn('th_1234', names)
+        #  the DH table predicted it, and nothing else was found
+        from ikbtbasics.dh_analysis import parallel_runs, angle_sum_check
+        runs = parallel_runs(dh, pvals, vv, M.ndof)
+        self.assertEqual(angle_sum_check(runs, {str(v.n) for v in ext if v.n > 9}), [])
+        defs = {str(q.LHS): q.RHS for q in R.kequation_aux_list}
+        t = sp.symbols('th_1:5')
+        self.assertEqual(defs['th_1234'], t[0] + t[1] + t[2] + t[3])
+        for meq in R.mequation_list:
+            for side in (meq.Td, meq.Ts):
+                self.assertEqual(_angle_sums(side, ext), {})
+
+
 def run_test():
     suite = unittest.TestLoader().loadTestsFromTestCase(TestSolver030)
     suite.addTest(TestSolver033())
+    suite.addTest(TestSolver041())
     unittest.TextTestRunner(verbosity=2).run(suite)
 
 
