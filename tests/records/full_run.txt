@@ -1,5 +1,5 @@
 IKBT full test run record
-32 robots, codegen on, closed loop on
+34 robots, codegen on, closed loop on
 
 robot              status            solved   solns closed loop    artifacts
 ------------------------------------------------------------------------------
@@ -27,6 +27,8 @@ Olson13            solved             7/7         4 4/4 symbolic   checked, cpp_
 Palm13             solved             4/4         1 1/1 symbolic   checked, cpp_robot, fk, py, tex
 Panda              solved             6/6        16 8/16 symbolic  checked, cpp_robot, fk, py, tex
 Parkman13          solved             6/6         4 1/4 symbolic   checked, cpp_robot, fk, py, tex
+Planar4R           solved (redundant)   9/9         2 16/16 redundant cond, fk, redundant, tex
+Planar5R           solved (redundant)  13/13        2 12/12 redundant cond, fk, redundant, tex
 Puma               solved             7/7         8 8/8 symbolic   checked, cpp_robot, fk, py, tex
 Raven-II           solved (hybrid)    6/6         8 4/4 hybrid     cpp_robot, fk, hybrid, tex  [Raven-II_a_5_0: fk, py]
 Sims11             solved             5/5         1 1/1 symbolic   checked, cpp_robot, fk, py, tex
@@ -36,7 +38,7 @@ UR5                solved             9/9         8 4/4 symbolic   checked, cpp_
 Wachtveitl         solved             6/6         1 1/1 symbolic   checked, cpp_robot, fk, py, tex
 Wrist              solved             3/3         2 2/2 symbolic   checked, cpp_robot, fk, py, tex
 ------------------------------------------------------------------------------
-  solved: 26,  solved (hybrid): 1,  solved (onevar): 5
+  solved: 26,  solved (hybrid): 1,  solved (onevar): 5,  solved (redundant): 2
 
 Notes
 --------------------------------------------------------------
@@ -45,6 +47,8 @@ Arm_3              th_1 ASSUMED KNOWN (candidate 1 of 3) -- solved counts exclud
 C-Arm              th_6 ASSUMED KNOWN (candidate 1 of 3) -- solved counts exclude it
 KawasakiRS05L      th_1 ASSUMED KNOWN (candidate 1 of 3) -- solved counts exclude it
 KinovaLite         th_1 ASSUMED KNOWN (candidate 1 of 3) -- solved counts exclude it
+Planar4R           REDUNDANT, free joint(s) th_4 (candidate 1 of 3) -- solved counts exclude them
+Planar5R           REDUNDANT, free joint(s) th_4, th_5 (candidate 1 of 3) -- solved counts exclude them
 Raven-II           SIMPLIFIED to Raven-II_a_5_0 -- a_5: 0.0130000000000000 -> 0 (axes [4, 5, 6], intersect)
 
 FAILURES
@@ -215,6 +219,30 @@ Parkman13
     th_23    simultaneous eqn
     th_3     arcsin
     th_5     simultaneous eqn
+Planar4R
+    th_1     algebra
+    th_12    algebra
+    th_123   atan2(y,x), arccos, best ranked, atan2(y,x)
+    th_1234  simultaneous eqn
+    th_2     arccos
+    th_23    algebra
+    th_234   algebra
+    th_3     simultaneous eqn
+    th_34    algebra
+Planar5R
+    th_1     algebra
+    th_12    algebra
+    th_123   atan2(y,x), arccos, best ranked, atan2(y,x)
+    th_1234  atan2(y,x), arccos, best ranked, atan2(y,x)
+    th_12345 simultaneous eqn
+    th_2     arccos
+    th_23    algebra
+    th_234   algebra
+    th_2345  algebra
+    th_3     simultaneous eqn
+    th_34    algebra
+    th_345   algebra
+    th_45    algebra
 Puma
     th_1     sinANDcos
     th_2     algebra

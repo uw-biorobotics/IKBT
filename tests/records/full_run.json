@@ -18,7 +18,7 @@
    "3 of 4 returned joint vectors miss the target"
   ]
  },
- "n_robots": 32,
+ "n_robots": 34,
  "record_version": 2,
  "robots": {
   "ArmRobo": {
@@ -51,9 +51,10 @@
     "known": "th_3",
     "of": 3
    },
+   "redundant": null,
    "solution_set_error": null,
    "status": "solved (onevar)",
-   "wall_s": 29.37,
+   "wall_s": 30.84,
    "written": [
     "cond",
     "cpp_robot",
@@ -92,9 +93,10 @@
     "known": "th_1",
     "of": 3
    },
+   "redundant": null,
    "solution_set_error": null,
    "status": "solved (onevar)",
-   "wall_s": 31.79,
+   "wall_s": 34.66,
    "written": [
     "cond",
     "cpp_robot",
@@ -129,9 +131,10 @@
    "name": "Axtman13",
    "no_progress": false,
    "onevar": null,
+   "redundant": null,
    "solution_set_error": null,
    "status": "solved",
-   "wall_s": 5.46,
+   "wall_s": 6.17,
    "written": [
     "checked",
     "cpp_robot",
@@ -166,9 +169,10 @@
    "name": "Bartell",
    "no_progress": false,
    "onevar": null,
+   "redundant": null,
    "solution_set_error": null,
    "status": "solved",
-   "wall_s": 23.44,
+   "wall_s": 25.03,
    "written": [
     "checked",
     "cpp_robot",
@@ -202,9 +206,10 @@
    "name": "Brad",
    "no_progress": false,
    "onevar": null,
+   "redundant": null,
    "solution_set_error": null,
    "status": "solved",
-   "wall_s": 2.27,
+   "wall_s": 2.49,
    "written": [
     "checked",
     "cpp_robot",
@@ -244,9 +249,10 @@
     "known": "th_6",
     "of": 3
    },
+   "redundant": null,
    "solution_set_error": null,
    "status": "solved (onevar)",
-   "wall_s": 32.87,
+   "wall_s": 34.76,
    "written": [
     "cond",
     "cpp_robot",
@@ -281,9 +287,10 @@
    "name": "Chair_Helper",
    "no_progress": false,
    "onevar": null,
+   "redundant": null,
    "solution_set_error": null,
    "status": "solved",
-   "wall_s": 26.99,
+   "wall_s": 29.0,
    "written": [
     "checked",
     "cpp_robot",
@@ -318,9 +325,10 @@
    "name": "Craig417",
    "no_progress": false,
    "onevar": null,
+   "redundant": null,
    "solution_set_error": null,
    "status": "solved",
-   "wall_s": 26.93,
+   "wall_s": 27.74,
    "written": [
     "checked",
     "cpp_robot",
@@ -356,9 +364,10 @@
    "name": "DZhang",
    "no_progress": false,
    "onevar": null,
+   "redundant": null,
    "solution_set_error": null,
    "status": "solved",
-   "wall_s": 21.23,
+   "wall_s": 22.3,
    "written": [
     "checked",
     "cpp_robot",
@@ -393,9 +402,10 @@
    "name": "Frei13",
    "no_progress": false,
    "onevar": null,
+   "redundant": null,
    "solution_set_error": null,
    "status": "solved",
-   "wall_s": 33.1,
+   "wall_s": 34.94,
    "written": [
     "checked",
     "cpp_robot",
@@ -429,9 +439,10 @@
    "name": "ICP5p5_A21",
    "no_progress": false,
    "onevar": null,
+   "redundant": null,
    "solution_set_error": null,
    "status": "solved",
-   "wall_s": 6.01,
+   "wall_s": 6.72,
    "written": [
     "checked",
     "cpp_robot",
@@ -469,9 +480,10 @@
    "name": "JennyGuoSp24",
    "no_progress": false,
    "onevar": null,
+   "redundant": null,
    "solution_set_error": null,
    "status": "solved",
-   "wall_s": 15.53,
+   "wall_s": 16.42,
    "written": [
     "checked",
     "cpp_robot",
@@ -508,9 +520,10 @@
    "name": "KR16",
    "no_progress": false,
    "onevar": null,
+   "redundant": null,
    "solution_set_error": null,
    "status": "solved",
-   "wall_s": 41.63,
+   "wall_s": 41.84,
    "written": [
     "checked",
     "cpp_robot",
@@ -547,9 +560,10 @@
    "name": "KawasakiRS007L",
    "no_progress": false,
    "onevar": null,
+   "redundant": null,
    "solution_set_error": null,
    "status": "solved",
-   "wall_s": 37.98,
+   "wall_s": 39.97,
    "written": [
     "checked",
     "cpp_robot",
@@ -589,9 +603,10 @@
     "known": "th_1",
     "of": 3
    },
+   "redundant": null,
    "solution_set_error": null,
    "status": "solved (onevar)",
-   "wall_s": 43.69,
+   "wall_s": 46.37,
    "written": [
     "cond",
     "cpp_robot",
@@ -628,9 +643,10 @@
    "name": "Khat6DOF",
    "no_progress": false,
    "onevar": null,
+   "redundant": null,
    "solution_set_error": null,
    "status": "solved",
-   "wall_s": 39.49,
+   "wall_s": 41.97,
    "written": [
     "checked",
     "cpp_robot",
@@ -670,9 +686,10 @@
     "known": "th_1",
     "of": 3
    },
+   "redundant": null,
    "solution_set_error": null,
    "status": "solved (onevar)",
-   "wall_s": 64.54,
+   "wall_s": 69.06,
    "written": [
     "cond",
     "cpp_robot",
@@ -707,9 +724,10 @@
    "name": "Mackler13",
    "no_progress": false,
    "onevar": null,
+   "redundant": null,
    "solution_set_error": null,
    "status": "solved",
-   "wall_s": 35.19,
+   "wall_s": 36.04,
    "written": [
     "checked",
     "cpp_robot",
@@ -743,9 +761,10 @@
    "name": "Minder13",
    "no_progress": false,
    "onevar": null,
+   "redundant": null,
    "solution_set_error": null,
    "status": "solved",
-   "wall_s": 23.71,
+   "wall_s": 25.24,
    "written": [
     "checked",
     "cpp_robot",
@@ -780,9 +799,10 @@
    "name": "MiniDD",
    "no_progress": false,
    "onevar": null,
+   "redundant": null,
    "solution_set_error": null,
    "status": "solved",
-   "wall_s": 32.92,
+   "wall_s": 33.9,
    "written": [
     "checked",
     "cpp_robot",
@@ -819,9 +839,10 @@
    "name": "Olson13",
    "no_progress": false,
    "onevar": null,
+   "redundant": null,
    "solution_set_error": null,
    "status": "solved",
-   "wall_s": 51.15,
+   "wall_s": 52.43,
    "written": [
     "checked",
     "cpp_robot",
@@ -855,9 +876,10 @@
    "name": "Palm13",
    "no_progress": false,
    "onevar": null,
+   "redundant": null,
    "solution_set_error": null,
    "status": "solved",
-   "wall_s": 3.57,
+   "wall_s": 3.99,
    "written": [
     "checked",
     "cpp_robot",
@@ -893,9 +915,10 @@
    "name": "Panda",
    "no_progress": false,
    "onevar": null,
+   "redundant": null,
    "solution_set_error": null,
    "status": "solved",
-   "wall_s": 72.63,
+   "wall_s": 76.03,
    "written": [
     "checked",
     "cpp_robot",
@@ -931,14 +954,114 @@
    "name": "Parkman13",
    "no_progress": false,
    "onevar": null,
+   "redundant": null,
    "solution_set_error": null,
    "status": "solved",
-   "wall_s": 54.23,
+   "wall_s": 55.85,
    "written": [
     "checked",
     "cpp_robot",
     "fk",
     "py",
+    "tex"
+   ],
+   "written_derived": []
+  },
+  "Planar4R": {
+   "branch": "redundant",
+   "closed_loop": {
+    "good": 16,
+    "note": "2 optima;  probe recovered",
+    "path": "redundant",
+    "recovered": true,
+    "total": 16
+   },
+   "codegen_run": true,
+   "error": null,
+   "hybrid": null,
+   "methods": {
+    "th_1": "algebra",
+    "th_12": "algebra",
+    "th_123": "atan2(y,x), arccos, best ranked, atan2(y,x)",
+    "th_1234": "simultaneous eqn",
+    "th_2": "arccos",
+    "th_23": "algebra",
+    "th_234": "algebra",
+    "th_3": "simultaneous eqn",
+    "th_34": "algebra"
+   },
+   "n_solutions": 2,
+   "n_solved": 9,
+   "n_unknowns": 9,
+   "name": "Planar4R",
+   "no_progress": false,
+   "onevar": null,
+   "redundant": {
+    "attempt": 1,
+    "free": [
+     "th_4"
+    ],
+    "of": 3
+   },
+   "solution_set_error": null,
+   "status": "solved (redundant)",
+   "wall_s": 33.62,
+   "written": [
+    "cond",
+    "fk",
+    "redundant",
+    "tex"
+   ],
+   "written_derived": []
+  },
+  "Planar5R": {
+   "branch": "redundant",
+   "closed_loop": {
+    "good": 12,
+    "note": "2 optima;  probe recovered",
+    "path": "redundant",
+    "recovered": true,
+    "total": 12
+   },
+   "codegen_run": true,
+   "error": null,
+   "hybrid": null,
+   "methods": {
+    "th_1": "algebra",
+    "th_12": "algebra",
+    "th_123": "atan2(y,x), arccos, best ranked, atan2(y,x)",
+    "th_1234": "atan2(y,x), arccos, best ranked, atan2(y,x)",
+    "th_12345": "simultaneous eqn",
+    "th_2": "arccos",
+    "th_23": "algebra",
+    "th_234": "algebra",
+    "th_2345": "algebra",
+    "th_3": "simultaneous eqn",
+    "th_34": "algebra",
+    "th_345": "algebra",
+    "th_45": "algebra"
+   },
+   "n_solutions": 2,
+   "n_solved": 13,
+   "n_unknowns": 13,
+   "name": "Planar5R",
+   "no_progress": false,
+   "onevar": null,
+   "redundant": {
+    "attempt": 1,
+    "free": [
+     "th_4",
+     "th_5"
+    ],
+    "of": 3
+   },
+   "solution_set_error": null,
+   "status": "solved (redundant)",
+   "wall_s": 104.84,
+   "written": [
+    "cond",
+    "fk",
+    "redundant",
     "tex"
    ],
    "written_derived": []
@@ -970,9 +1093,10 @@
    "name": "Puma",
    "no_progress": false,
    "onevar": null,
+   "redundant": null,
    "solution_set_error": null,
    "status": "solved",
-   "wall_s": 40.95,
+   "wall_s": 40.56,
    "written": [
     "checked",
     "cpp_robot",
@@ -1020,9 +1144,10 @@
    "name": "Raven-II",
    "no_progress": false,
    "onevar": null,
+   "redundant": null,
    "solution_set_error": null,
    "status": "solved (hybrid)",
-   "wall_s": 68.3,
+   "wall_s": 72.56,
    "written": [
     "cpp_robot",
     "fk",
@@ -1059,9 +1184,10 @@
    "name": "Sims11",
    "no_progress": false,
    "onevar": null,
+   "redundant": null,
    "solution_set_error": null,
    "status": "solved",
-   "wall_s": 5.54,
+   "wall_s": 6.1,
    "written": [
     "checked",
     "cpp_robot",
@@ -1097,9 +1223,10 @@
    "name": "Srisuan11",
    "no_progress": false,
    "onevar": null,
+   "redundant": null,
    "solution_set_error": null,
    "status": "solved",
-   "wall_s": 31.62,
+   "wall_s": 32.43,
    "written": [
     "checked",
     "cpp_robot",
@@ -1135,9 +1262,10 @@
    "name": "Stanford",
    "no_progress": false,
    "onevar": null,
+   "redundant": null,
    "solution_set_error": null,
    "status": "solved",
-   "wall_s": 29.16,
+   "wall_s": 30.64,
    "written": [
     "checked",
     "cpp_robot",
@@ -1176,9 +1304,10 @@
    "name": "UR5",
    "no_progress": false,
    "onevar": null,
+   "redundant": null,
    "solution_set_error": null,
    "status": "solved",
-   "wall_s": 118.76,
+   "wall_s": 121.59,
    "written": [
     "checked",
     "cpp_robot",
@@ -1214,9 +1343,10 @@
    "name": "Wachtveitl",
    "no_progress": false,
    "onevar": null,
+   "redundant": null,
    "solution_set_error": null,
    "status": "solved",
-   "wall_s": 17.88,
+   "wall_s": 17.75,
    "written": [
     "checked",
     "cpp_robot",
@@ -1249,9 +1379,10 @@
    "name": "Wrist",
    "no_progress": false,
    "onevar": null,
+   "redundant": null,
    "solution_set_error": null,
    "status": "solved",
-   "wall_s": 22.73,
+   "wall_s": 24.6,
    "written": [
     "checked",
     "cpp_robot",

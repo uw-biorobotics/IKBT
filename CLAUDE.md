@@ -88,7 +88,7 @@ python3 -m ikbtbasics.kin_cl         # basic kinematic classes self-test
 
 python3 -m scripts.robot_tests --quick    # quick test run: every BT path, 7 robots, codegen + IK check
 python3 -m scripts.robot_tests --quick --list  # what those seven robots stand for
-python3 -m scripts.robot_tests --full    # all 32, codegen + IK check, record the outcome
+python3 -m scripts.robot_tests --full    # all 34, codegen + IK check, record the outcome
 python3 -m scripts.robot_tests --full --diff  # ... and diff it against the checked-in record
 python3 -m scripts.axis_triple_check       # DH joint-axis geometry vs. numeric FK (exit 1 on mismatch)
 python3 -m scripts.subspace_report         # n, generic rank m, kr for every robot, from the DH tables
@@ -355,9 +355,9 @@ Keep commit messages to 5 lines or less.
 
 ## Still open
 
-S5, the redundant solver, is built in Python for arms with up to 6 joints (Planar4R, Planar5R).
-Still to do in S5: moving the planar arms into `ROBOT_LIST` (a declared record change). Then S6
-(more than 6 joints) and S7 (C++) (`IKdocs/IKBT4_status_and_roadmap.md`).
+S5, the redundant solver, is built in Python for arms with up to 6 joints (Planar4R, Planar5R,
+both in `ROBOT_LIST`). Next: S6 (more than 6 joints) and S7 (C++)
+(`IKdocs/IKBT4_status_and_roadmap.md`).
 
 Deferred: IKFast-style symbolic special-case branches (solve the arm again on a clean degenerate
 condition). A working start is parked on branch `S4b-special-cases`; on Stanford it gave no

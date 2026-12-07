@@ -241,13 +241,13 @@ class TestSolver038(unittest.TestCase):
     def test_rgD_redundant_arm_stops_before_the_fk(self):
         '''The whole default tree on each redundant test arm with more than
            6 joints:  the gate, no FK, numeric_only, no solution -- in
-           seconds, where RR7 used to crash in the kinematics.  (The planar
-           arms, n <= 6, go on to the free-joint branch:  test_rgF.)'''
+           seconds, where RR7 used to crash in the kinematics.  (A redundant
+           arm with n <= 6 goes on to the free-joint branch:  test_rgF.)'''
         import os
         from ikbtfunctions.ik_driver import run_solver, solved_anything
         from ikbtfunctions.bt_assembly import build_default_bt
         from ikbtfunctions.ik_robots import REDUNDANT_ROBOTS
-        for name in [r for r in REDUNDANT_ROBOTS if r not in ('Planar4R', 'Planar5R')]:
+        for name in REDUNDANT_ROBOTS:
             pickle = f'fk_eqns/{name}_pickle.p'
             had = os.path.isfile(pickle)
             t0 = time.time()

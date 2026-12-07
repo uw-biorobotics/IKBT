@@ -5,10 +5,11 @@
 #       python3 -m scripts.subspace_report            # every Robot_Models/*.json
 #       python3 -m scripts.subspace_report Puma RR7   # just these
 #
-#   The measurement IKdocs/redundancy_design.md §1.2 rests on ("m = n for all
-#   32 current robots"), re-run rather than quoted.  Exits 1 if a robot in
-#   ROBOT_LIST is not square, since the rank gate would then send it off its
-#   recorded path, or if the exact and float64 ranks disagree.
+#   The measurement IKdocs/redundancy_design.md §1.2 rests on, re-run rather
+#   than quoted.  Exits 1 if a robot in ROBOT_LIST is one the tree cannot
+#   handle -- redundant with more than 6 joints (roadmap S6) -- or if the exact
+#   and float64 ranks disagree.  A redundant arm with at most 6 joints is
+#   solved on the redundant path (S5).
 #
 #   Copyright 2026 University of Washington
 #
@@ -44,8 +45,9 @@ def main(argv):
         if s['float_m'] != s['m']:
             bad.append(f'{name}: exact rank {s["m"]}, float64 rank '
                        f'{s["float_m"]}')
-        if name in ROBOT_LIST and s['kr'] != 0:
-            bad.append(f'{name} is in ROBOT_LIST but has kr = {s["kr"]}')
+        if name in ROBOT_LIST and s['kr'] != 0 and s['n'] > 6:
+            bad.append(f'{name} is in ROBOT_LIST but is redundant with '
+                       f'{s["n"]} joints (more than 6:  roadmap S6)')
     for b in bad:
         print(f'PROBLEM:  {b}')
     return 1 if bad else 0

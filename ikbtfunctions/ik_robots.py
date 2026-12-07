@@ -114,22 +114,23 @@ ALL_ROBOTS = list(_model_files())
 #  IKdocs/DEV_NOTES.md), which makes a timeout on it mean nothing;  27W_5p3,
 #  whose file is invalid (its DH uses l_3, which it does not declare) and is
 #  left for a user who needs it to fix;  and the redundant arms below, until
-#  the tree can solve them.
+#  the tree can solve them.  Planar4R and Planar5R are redundant (rank 3, one
+#  and two free joints) and joined in S5, when the tree learned to solve them.
 ROBOT_LIST = [
     'ArmRobo', 'Arm_3', 'Axtman13', 'Bartell', 'Brad', 'C-Arm',
     'Chair_Helper', 'Craig417', 'DZhang', 'Frei13', 'ICP5p5_A21',
     'JennyGuoSp24', 'KR16', 'KawasakiRS007L', 'KawasakiRS05L', 'Khat6DOF',
     'KinovaLite', 'Mackler13', 'Minder13', 'MiniDD', 'Olson13', 'Palm13',
     'Panda', 'Parkman13', 'Puma', 'Raven-II', 'Sims11', 'Srisuan11',
-    'Stanford', 'UR5', 'Wachtveitl', 'Wrist',
+    'Stanford', 'UR5', 'Wachtveitl', 'Wrist', 'Planar4R', 'Planar5R',
 ]
 
 #  REDUNDANT_ROBOTS:  the IKBT 4.0 test arms (stage S0b), n > m, which the
-#  tree cannot solve until stages S5/S6.  Each one is added to ROBOT_LIST in
-#  the stage that makes it solvable (IKdocs/IKBT4_status_and_roadmap.md).
-#  Planar4R/Planar5R:  planar, m = 3, kr = 1 and 2.  RR7, Panda7:  7R, kr = 1.
-#  RailPanda8:  a prismatic rail under Panda7, n = 8, kr = 2.
-REDUNDANT_ROBOTS = ['Panda7', 'Planar4R', 'Planar5R', 'RR7', 'RailPanda8']
+#  tree cannot solve yet:  all have more than 6 joints (stage S6).  Each one
+#  moves to ROBOT_LIST in the stage that makes it solvable, as Planar4R and
+#  Planar5R did in S5 (IKdocs/IKBT4_status_and_roadmap.md).  RR7, Panda7:  7R,
+#  kr = 1.  RailPanda8:  a prismatic rail under Panda7, n = 8, kr = 2.
+REDUNDANT_ROBOTS = ['Panda7', 'RR7', 'RailPanda8']
 
 #  HYBRID-METHOD TEST ALIASES.  'Puma_HT' is Puma's DH table under another
 #  name, for scripts/hybrid_test.py, which sends a robot that solves

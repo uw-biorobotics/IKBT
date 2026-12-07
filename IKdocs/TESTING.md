@@ -129,7 +129,7 @@ robot (`PYTHONHASHSEED=0`), solves, and hands the result back as fenced JSON.
 
 ```bash
 python3 -m scripts.robot_tests --quick            # 7 robots, one per tree path
-python3 -m scripts.robot_tests --full            # all 32, codegen + IK check
+python3 -m scripts.robot_tests --full            # all 34, codegen + IK check
 python3 -m scripts.robot_tests --full --diff     # ... and compare to the record
 python3 -m scripts.robot_tests --robots Puma Wrist --codegen --closed-loop
 python3 -m scripts.robot_tests --quick --list     # what the seven robots stand for
