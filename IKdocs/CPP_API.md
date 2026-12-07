@@ -544,7 +544,7 @@ paths fill it:
 | `branch` | `int` | the row of the closed form it came from, 0 .. B-1 (one-variable: of the conditional closed form, which several roots can share; hybrid: of the derived arm's, -1 from `refine_seed()`; closest: the branch whose real part seeded it, -1 from `q_current` or the multistart) | all |
 | `exists` | `bool` | false: this branch does not exist at T (an arccosine or arcsine out of range, a negative square root); `q` is all NaN | all |
 | `undefined` | `std::vector<std::string>` | joints that are NaN because their formula is undefined at T (a division by zero, atan2(0, 0)) | symbolic |
-| `source` | `std::string` | `"symbolic"` (the closed form's own value), `"repaired"`, `"onevar"`, `"hybrid"` or `"closest"` | all |
+| `source` | `std::string` | `"symbolic"` (the closed form's own value), `"repaired"`, `"special"` (from a special case, polished), `"onevar"`, `"hybrid"` or `"closest"` | all |
 | `alternates` | `std::vector<IKSolution>` | repaired mode: further valid joint-solution-vectors seeded from this branch | symbolic |
 | `fk_error` | `double` | `sqrt(‖dp‖² + (w_rot·θ)²)` between `fk(q)` and T; NaN if `q` has NaN. closest: the distance left, 0 where T is reachable | all |
 | `cond_J` | `double` | `cond()` at `q` | all |
@@ -771,6 +771,16 @@ branch that seeded it; further ones go into that slot's `alternates`. The random
 at seed 0 on every call, so a call is deterministic. They are not python's numbers, so the two
 languages' repaired modes agree in what they find, not bit for bit; checked mode agrees value for
 value (`cpp_closed_loop_check --degenerate`).
+
+**Special cases come first** (stage S4b, `redundancy_design.md` §4.7). A robot solved with
+`ikSolver.py --special` fills `CheckedArm::specials`, one `SpecialCase` per clean degenerate
+condition: `watch_ks`, the watch values whose condition it solves, and `rows`, the robot's
+generated `special_<i>(T)`, the arm solved again with one joint fixed. Where a watch value in
+`watch_ks` is below `watch_tol`, `special_seeds()` hands its rows to repair before
+perturb-and-polish, each paired with a slot that condition broke; what they polish to comes back
+with `source` `"special"` and the warning code `special_case`. Inside `special_<i>()` the guards
+take a `NoWatch` buffer: the same functions, NaN at an exact fault, recording nothing. Checked
+mode (`solve(T)`) never uses them.
 
 ## 4. What is inside `<Robot>.cpp`
 

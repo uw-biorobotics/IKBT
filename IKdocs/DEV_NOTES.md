@@ -1560,3 +1560,45 @@ The probe also found that `kin_cl.py` reaches `get_deps` and `Node` only through
 of `import *` (`solutionGraphV3` -> `ik_classes`): a script that imports `ikbtleaves.onevar_ik`
 before `ikbtfunctions.ik_driver` gets a `NameError` in `set_solved()`. Every real run imports in
 the working order (`ikSolver.py`); the probe was changed to match. Not fixed.
+
+
+# Special cases in repaired mode: Stanford (2026-12-06, stage S4b)
+
+## The tree half
+
+`build_default_bt(special=True)` on Stanford: four clean conditions (th_1 = ±π/2 for th_2's
+`cos(th_1)` denominator, th_2 = ±π/2 for d_3's `cos(th_2)`), each special solve checked against
+8 random joint-poses on its condition, all four kept; the th_6 atan2 condition is not clean (its
+zero is at th_4 = π, but its watch value does not vanish at every joint-pose with th_4 = π).
+165 s for the main solve and the four special solves. The main solution comes back unchanged (6/6,
+8 rows): `restore_main` restores the whole unscoped blackboard, because a failed special solve
+leaves flags (`no_progress`) that `run_solver` reads.
+
+## Which slot a special row fills
+
+First tried: credit each special row to the branch whose row at a target moved PERTURB off T is
+nearest, the rule perturb-and-polish uses for its own finds. On Stanford at th_1 = ±π/2 it left 4
+and 8 slots wrong in 10 targets: beside a pole the broken branches' moved rows are erratic (th_2
+jumps toward ±π/2), so the nearest moved row was a healthy branch's, all four special rows became
+alternates of slots that were already right, and perturb-and-polish then skipped the seeds that
+would have fixed the broken slots, as duplicates. What works: offer a special row only to slots
+its condition broke (watch value below `WATCH_TOL` and failing the FK check), paired one to one,
+nearest first.
+
+## Measured
+
+Stanford, 10 targets per row, other joints random, repaired mode with and without its special
+cases:
+
+| joint at ±π/2 + ε | ε | generating joint-pose | slots left wrong | worst fk_error, special / without |
+|---|---|---|---|---|
+| th_1 | 0 | 10/10 both, `source` special | 0 both | 5.1e-13 / 8.8e-13 |
+| th_1 | 1e-12 | 10/10 both | 0 both | 1.3e-12 / 6.5e-13 |
+| th_2 | 0 | 10/10 both | 0 both | 4.2e-15 / 1.4e-12 |
+| th_2 | 1e-12 | 10/10 both | 0 both | 1.2e-6 / 1.2e-6 |
+
+From ε = 1e-9 the closed form's own slots are right and no special case is used. Cost is the same
+as perturb-and-polish alone (50-80 ms python at ε = 0). On the symbolic path repaired mode already
+recovered these targets, so a special case buys an exact closed form, not correctness; where repair
+alone cannot cope (the one-variable path) is where it is expected to matter. C++ and python agree
+at 48 of 48 targets (generating joint-pose found, number of special vectors, slots left wrong).

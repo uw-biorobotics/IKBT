@@ -56,6 +56,7 @@ All commands must be run **from the repo root** (module imports are package-rela
 ```bash
 python3 ikSolver.py Wrist          # full IK solve (Wrist is the fast one; no arg -> Wrist)
 python3 ikSolver.py Puma --long    # ... report shows where each solution came from (--longreport: same)
+python3 ikSolver.py Stanford --special  # ... and solve again on each clean degenerate condition (S4b, in progress)
 python3 fkOnly.py <RobotName>      # forward kinematics + Jacobian only (py, LaTeX, and C++)
 
 python3 -m tests.leavestest        # main unit-test suite (basic classes + all leaves)
@@ -532,6 +533,21 @@ they find, not bit for bit. On random targets repair never runs.
 
 `cond_<R>(q)` (python `FK_numeric<R>.py`, C++ `cond()`) is the Jacobian's condition number with the
 rotation rows scaled by `w_rot` = L_reach, so it does not change with the arm's size.
+
+**SPECIAL CASES** (stage S4b, `IKdocs/redundancy_design.md` §4.7; `ikbtleaves/special_cases.py`;
+on only with `ikSolver.py --special` while the stage is built). A formula-only degenerate condition
+is **clean** when the formula breaks whenever one joint is at one value, whatever the others do
+(`degenerate_conditions.clean_joint_values()`: random joint-poses with that joint held there, the
+watch value below 1e-10 at every one). After the main solve, `build_special_cases()` solves the arm
+again on each clean condition (substitute, drop the joint from the unknowns, a fourth solver
+instance), keeps a result only if it reproduces random joint-poses on the condition, and puts the
+main solution back exactly (`restore_main` restores the whole unscoped blackboard). **Only
+`repair=True` uses them** (BH, 2026-12-06), in both languages: where a special case's watch values
+are below `WATCH_TOL` its rows are repair's first seeds, `source` `'special'`, code `special_case`.
+**A SPECIAL ROW FILLS A SLOT ITS CONDITION BROKE**, paired one to one, nearest first: crediting rows
+by the nearest moved-target row, as perturb-and-polish credits its own finds, put all four of a
+Stanford case's rows into slots that were already right, because beside a pole the broken
+branches' moved rows are erratic (DEV_NOTES). The report gains a *Special cases* section.
 
 **The report gains two sections** from `degenerate_conditions.py`: *Calling the IK* (the three
 modes and the key table) and *Degenerate conditions* (every watch value, its condition written

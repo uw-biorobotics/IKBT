@@ -333,6 +333,12 @@ ArmRobo at `r_23 = 0` solves fully symbolically, no search, th_3 = ±acos(−(Py
 alone, but two of its joints came out wrong (0/0, and atan2(0, 0) = `nan`) until th_4 was
 substituted too, which is why every special case is checked before it is kept.
 
+Built so far, behind `ikSolver.py --special`: the special-cases tree and, on the symbolic path in
+both languages, special cases as repaired mode's first seeds, with the report's *Special cases*
+section (Stanford, DEV_NOTES). Still to come: conditions on the target alone, a joint pinned to
+constants pushing its sub-cases, the one-variable path's `solve(T, repair=True)`, a test option,
+and turning it on by default, a declared record change.
+
 **S5. The redundant solver.** The given-variable branch with p free joints, chosen by
 admissibility and solvability. `IK_conditional` takes p arguments. The search samples the chart
 and polishes without one. The sum-of-angles scan is generalized to sums of any length, which the

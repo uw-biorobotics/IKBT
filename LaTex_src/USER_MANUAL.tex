@@ -298,7 +298,8 @@ for s in ck.solve_Puma(T, repair=True):   # one dict per branch, branch order
         s['q']          # the joint-pose;  it reaches T
     s['fk_error']       # distance between FK(q) and T (below)
     s['degenerate']     # True: this branch is at or near a degenerate condition
-    s['source']         # 'symbolic', or 'repaired' (polished numerically)
+    s['source']         # 'symbolic', 'repaired' (polished numerically), or
+                        # 'special' (from a special case, polished)
     s['alternates']     # repaired mode:  further valid joint-poses, same keys
 \end{lstlisting}
 
@@ -314,6 +315,13 @@ for s in ck.solve_Puma(T, repair=True):   # one dict per branch, branch order
 \item The report's \emph{Degenerate conditions} section lists, for your robot,
   every condition under which the formula degenerates, and says whether each one
   is a singularity of the arm or only of the formula.
+\item \textbf{Special cases.}  Solved with \code{python3 ikSolver.py <R> --special},
+  a robot also gets, for each degenerate condition that is a joint at a fixed
+  value (Stanford's $\theta_1 = \pm\pi/2$), the arm solved again with that
+  value substituted.  Only repaired mode uses them:  at a target on or near such
+  a condition, its joint-poses are polished on the arm and come back with
+  \code{source} \code{'special'}.  The report's \emph{Special cases} section
+  lists them.
 \item \textbf{\code{fk_error}}, here and on every path, is the distance from
   FK(\code{q}) to $T$:  $\sqrt{\|dp\|^2 + (L\,\theta)^2}$, with $dp$ the
   position error, $\theta$ the angle of the rotation between the two
@@ -449,6 +457,7 @@ code & method & meaning \\
 \code{fk_check_failed} & checked, repaired & q is finite, but its forward kinematics misses T by more than \code{ACCEPT_TOL}:  a branch that never reaches T, or one a degenerate condition made wrong (repaired mode replaces it there) \\
 \code{repaired_wrong} & checked, repaired & q was found by repair:  the closed form's own vector for this branch failed the forward kinematics check \\
 \code{repaired_undefined} & checked, repaired & q was found by repair:  the closed form's own vector for this branch was undefined \\
+\code{special_case} & checked, repaired & q comes from a special case:  the arm solved again on the degenerate condition in watch, then polished on the arm (repaired mode;  in alternates, a further one) \\
 \code{repaired_alternate} & checked, repaired & in alternates:  a further joint-solution-vector that repair found from a seed of this branch \\
 \code{arm_singular} & checked, repaired, one-variable, closest & \code{cond_J} is above \code{SINGULAR_COND}:  the arm is singular at q, which is one of a continuum of joint-solution-vectors \\
 \code{completeness_unproven} & one-variable & the search reached \code{MAX_SAMPLES} before two successive resolutions agreed:  every root returned reaches T, but one may be missing \\
