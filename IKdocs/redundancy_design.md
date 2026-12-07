@@ -405,6 +405,20 @@ about a missed sliver near a domain edge: the merit there is no better than near
 those three tools generalizes to kr ≥ 2. So the redundant search is new and smaller, and
 `SEARCH_CORE` changes only by gaining the find-then-polish pass of §4.6.
 
+**As built (S5, 2026-12-07), Python only.** The tree declares kr joints free using the one-variable
+leaves with `free = True`: the candidates are the rank gate's admissible sets, ranked by restock,
+and the solve records `redundant_source` (never `onevar_source`, so nothing writes a 1-D root
+search for it). Outputs: `IK_conditional<R>.py` with the free joints as arguments,
+`ikin_<R>_given(T, th_4)`, and `IK_redundant<R>.py` (`output_redundant_python.py`), whose
+`solve_<R>(T, limits=None)` returns the family dict, `nullspace_<R>(q)` and `merit_<R>(q, limits)`.
+The search (`REDUNDANT_CORE`) does steps 1, 2 and 4 above; step 3 is simpler than planned: from the
+best sample of each piece it climbs the merit by compass search **in ψ, through the closed form**,
+so every point it visits is exact. The cost is that an optimum lying exactly on a chart singularity
+is approached only as closely as its piece reaches; the chart-free polish can be added later
+without changing what `solve` returns. Grid: 256 samples for kr = 1, 64 × 64 for kr = 2. Measured:
+Planar4R 0.12 s and Planar5R 0.45 s per call, 2 optima (elbow up and down), fk_error about 1e-15.
+No C++ (S7), and no arm with more than 6 joints (S6); `numeric_only` stays a stub.
+
 ### 4.4 Null space, guards and merits (feasibility §2, §4, §6)
 
 - **N = ∂q/∂ψ = [I ; −J_s⁻¹ J_p]** (n × kr), by linear solve on J_m (the row space of J, from SVD

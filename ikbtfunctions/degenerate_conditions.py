@@ -209,6 +209,22 @@ def calling_section(name, B=None, path='symbolic', derived=None):
               + cid + r'}, returning \texttt{std::vector<ikbt::IKSolution>},'
               r' one member for each key, of the same name.', '',
               '']
+    elif path == 'redundant':
+        L += [r'\texttt{solve\_' + ident + r'(T)} in \texttt{IK\_redundant' + nm
+              + r'.py} takes the target end-effector-pose $T$ and returns ONE'
+              r' dictionary describing every joint-pose that reaches it:'
+              r' \texttt{free}, the free joints;  \texttt{ikin\_given}, the closed'
+              r' form above, for a caller with its own way to choose them;'
+              r' \texttt{nullspace}, which says how to move every joint without'
+              r' moving the hand;  and \texttt{optima}, a list of dictionaries,'
+              r' one for each best joint-pose the search found (greatest'
+              r' manipulability, times a joint-limit merit when'
+              r' \texttt{solve\_' + ident + r'(T, limits=...)} is given limits),'
+              r' best first.  Each also has \texttt{psi} (the free joints'
+              r' values), \texttt{merit} and \texttt{cond\_Js} (large where the'
+              r' free joints stop being a good coordinate).  \texttt{optima} is'
+              r' empty when no joint-pose reaches $T$.  There is no C++ yet.', '',
+              '']
     elif path == 'hybrid':
         L += [r'\texttt{refine\_all\_' + ident + r'(T)} in \texttt{IK\_hybrid\_'
               + nm + r'.py} returns a list of dictionaries, entry $b$ refined'

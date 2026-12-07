@@ -128,16 +128,16 @@ robot (`PYTHONHASHSEED=0`), solves, and hands the result back as fenced JSON.
    produced artifacts is round-tripped through the code IKBT just wrote.
 
 ```bash
-python3 -m scripts.robot_tests --quick            # 6 robots, one per tree path
+python3 -m scripts.robot_tests --quick            # 7 robots, one per tree path
 python3 -m scripts.robot_tests --full            # all 32, codegen + IK check
 python3 -m scripts.robot_tests --full --diff     # ... and compare to the record
 python3 -m scripts.robot_tests --robots Puma Wrist --codegen --closed-loop
-python3 -m scripts.robot_tests --quick --list     # what the six robots stand for
+python3 -m scripts.robot_tests --quick --list     # what the seven robots stand for
 ```
 
-`--quick` is the fast one: the six robots that cover the distinct **paths**
+`--quick` is the fast one: the seven robots that cover the distinct **paths**
 through the tree (symbolic 6-DOF, symbolic 5-DOF/prismatic, three one-variable
-solves, hybrid-complete). It saves nothing and asserts everything.
+solves, hybrid-complete, redundant). It saves nothing and asserts everything.
 
 **Most of a test run asserts nothing.** "Does not solve" is a legitimate entry —
 most of `ROBOT_LIST` does not solve completely. Three things are asserted, all
@@ -208,6 +208,15 @@ check goes through the TRUE arm's FK**, because judging Phase I against the
 simplified arm would pass no matter how bad the approximation was.
 
 The one-variable check is `q → T = FK(q) → solve_*(T) → FK(each found) == T`.
+
+The redundant check (`IK_redundant<R>.py`, Planar4R and Planar5R) asks the same
+two questions in the form they take on an arm with infinitely many answers.
+**Sound:** every optimum reproduces `T`, and so does every branch of the closed
+form at random free-joint values (over the whole range, and near each optimum).
+**Complete:** the closed form at `q`'s own free-joint values returns `q`; the
+optima are other joint-poses. Each optimum must also have `J N = 0` (its null
+space keeps the hand still) and be a local maximum: moving its free joints by
+±1e-3 does not raise the merit.
 
 **Every path is held to the same two requirements**, and a robot failing either
 one FAILS (exit 1):
@@ -518,6 +527,7 @@ path. It is a rule, not a per-robot table:
 | symbolic, complete | `tex`, `py`, `checked`, `fk`, `cpp_robot` | — |
 | one variable, complete | `tex`, `onevar`, `cond`, `fk`, `cpp_robot` | — |
 | hybrid, derived arm complete | `tex`, `hybrid`, `fk`, `cpp_robot` | `py`, `fk` |
+| redundant, complete | `tex`, `redundant`, `cond`, `fk` (no C++ until S7) | — |
 | anything incomplete | nothing | nothing |
 
 `checked` is `IK_checked<robot>.py`, the checked and repaired IK modes; its C++

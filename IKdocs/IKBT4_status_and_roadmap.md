@@ -31,7 +31,7 @@ id, never by release.
 | S4a | … locate, seed, polish | `watch_<R>_given` in both languages, the one-variable search's fourth mechanism in `SEARCH_CORE` and `ikbt_search.h`, revolute joints de-duplicated modulo 2π, the pole toy, `--breaks`, near-break poses in `--onevar` (done); **declared record change** | | §4.6 |
 | S4c | … warn | warning codes: the `warnings` key holds codes from one table, on every path and in both languages, each defined in USER_MANUAL; the ψ-dependence classification; a one-variable solve near a degenerate condition of T alone says so, an empty answer included (done) | | §4.6 |
 | S4d | … repair on the one-variable path | `repair=True` near a degenerate condition of T alone: search at a target moved off it, polish back onto T, both languages (done) | | §4.6 |
-| **S5** | Redundant solver | the given-variable branch with p free joints, `IK_redundant<R>.py` returning the family dict, `numeric_only` filled in, sums of angles of any length; every redundant arm with n ≤ 6 (Planar4R, Planar5R) solved end to end; kr ≤ 2 | 4.0 | `redundancy_design.md` §3.4, §4.3 |
+| **S5** | Redundant solver | the given-variable branch with p free joints, `IK_redundant<R>.py` returning the family dict, `numeric_only` filled in, sums of angles of any length; every redundant arm with n ≤ 6 (Planar4R, Planar5R) solved end to end; kr ≤ 2 (built in Python, 2026-12-07; still to do: the planar arms into `ROBOT_LIST`; `numeric_only` stays a stub until an arm needs it) | 4.0 | `redundancy_design.md` §3.4, §4.3 |
 | **S6** | More than six joints | kinematics for any number of DH rows n; RR7, Panda7 and RailPanda8 solved end to end | 4.0 | `redundancy_design.md` §5.8 |
 | **S7** | C++ for redundant arms | `ikbt_redundant.h`, `output_cpp_redundant.py`, `--redundant` | 4.0 | `redundancy_design.md` §5.9 |
 | **S8** | Release | docs, a new checked-in record, `release-4.0`, tag v4.0 | **v4.0** | below |
@@ -76,7 +76,7 @@ are the two run-time steps of a hybrid solve, unrelated to these stages.
 
 ## How far ahead of the code are we?
 
-**S0 is done (2026-12-03), S1 is released as v3.0.1 (2026-12-04), S2 is done, and S3a (the rank gate), S3b (null space, guards, merits), S3m (every length in metres), S3c (L_reach, the closest end-effector-pose) and S4a (locate, seed, polish) are built (2026-12-05), S4c (warning codes, the warning at a degenerate condition of T alone) (2026-12-06), and S4d (one-variable repair) (2026-12-07): S4 is done.** Every robot is a file in `Robot_Models/`, read
+**S0 is done (2026-12-03), S1 is released as v3.0.1 (2026-12-04), S2 is done, and S3a (the rank gate), S3b (null space, guards, merits), S3m (every length in metres), S3c (L_reach, the closest end-effector-pose) and S4a (locate, seed, polish) are built (2026-12-05), S4c (warning codes, the warning at a degenerate condition of T alone) (2026-12-06), and S4d (one-variable repair) (2026-12-07): S4 is done. S5, the redundant solver, is built in Python (2026-12-07).** Every robot is a file in `Robot_Models/`, read
 by a validating loader, and the five test arms are in, in the test-robot-set `REDUNDANT_ROBOTS`. Beyond that there
 are about 2,600 lines of design and theory (1,700 in the Markdown notes, 900 in the paper),
 detailed enough to implement from: modules, BT nodes, stages and tests.
@@ -337,7 +337,13 @@ On Stanford it found the same joint-solution-vectors perturb-and-polish already 
 cost, so it buys an exact closed form, not correctness, and it adds a fourth solver instance and a
 BT subtree. It waits until a robot needs it.
 
-**S5. The redundant solver.** The given-variable branch with p free joints, chosen by
+**S5. The redundant solver** (built in Python, 2026-12-07). Sums of angles of any length, read
+against the DH table's parallel axes; kr admissible joints declared free in the one-variable
+leaves (`free = True`); `IK_conditional<R>.py` with the free joints as arguments; `IK_redundant<R>.py`,
+whose search climbs in the free joints from the best sample of each piece (simpler than the
+chart-free polish of `redundancy_design.md` §4.3, which can be added later); the redundant mode of
+`numerical_closed_loop_sol_check`; the report section; Planar4R in the quick test run. The design
+as planned: The given-variable branch with p free joints, chosen by
 admissibility and solvability. `IK_conditional` takes p arguments. The search samples the chart
 and polishes without one. The sum-of-angles scan is generalized to sums of any length, which the
 planar arms need (S0). Planar4R is the first end-to-end solve.

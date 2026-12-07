@@ -747,8 +747,51 @@ def _file_table(rows):
     return sec + r'\end{tabular}\par' + eol
 
 
+def redundant_section(redundant, name, sub=None):
+    r"""The part of a REDUNDANT report that says which joints are free and
+       what the generated code does with them.  Second, right after the
+       introduction, like the one-variable assumption:  every equation below
+       has the free joints in it."""
+
+    if not redundant:
+        return []
+    eol = '\n'
+    free = [str(f) for f in redundant.get('free') or []]
+    fm = ', '.join('$' + known_math(f) + '$' for f in free)
+    robot = tex_name(name)
+    rid = py_identifier(name)
+    n = (sub or {}).get('n')
+    m = (sub or {}).get('m')
+    sec = r'\section{Read This First:  a Redundant Arm}\label{sec:redundant}' + eol
+    sec += (r'\textbf{' + robot + r' is kinematically redundant}'
+            + (f':  it has {n} joints, but its end effector can move in only {m}'
+               r' independent directions' if n and m else '')
+            + r'.  Every end-effector-pose it can reach is therefore reached by'
+            r' infinitely many joint-poses, and IKBT treats '
+            + str(len(free)) + r' joint' + ('s' if len(free) > 1 else '')
+            + r' as \emph{free}:  ' + fm + r'.  The equations in this report give'
+            r' every other joint in closed form from the goal end-effector-pose'
+            r' \emph{and} the free joint' + ('s' if len(free) > 1 else '') + ':' + eol)
+    sec += r'\begin{center}' + eol
+    sec += (r'\fbox{\parbox{0.8\textwidth}{\centering Any value of ' + fm
+            + r' gives an exact solution, wherever the branch exists.}}' + eol)
+    sec += r'\end{center}' + eol
+    sec += (r'The generated ' + _tt(f'solve_{rid}(T)') + r' chooses the values:'
+            r'  it samples the free joint' + ('s' if len(free) > 1 else '')
+            + r', keeps the samples that reach $T$, and climbs to the joint-poses'
+            r' with the greatest manipulability (times a joint-limit merit, if'
+            r' joint limits are given), one per distinct optimum.  Each is an'
+            r' exact solution;  which one to use is the caller' + "'" + r's choice'
+            r' (Section~\ref{sec:calling}).' + eol)
+    if (redundant.get('counts') or {}).get('n1') is not None:
+        sec += (r'IKBT chose ' + fm + r' because treating '
+                + ('it' if len(free) == 1 else 'them') + r' as given generated the'
+                r' most equations with only one unknown.' + eol)
+    return sec.splitlines()
+
+
 def generated_files_section(orig_name, solved_name, hybrid=None, onevar=None,
-                            checked=False):
+                            checked=False, redundant=None):
     r"""The last section of every report:  every file this run of IKBT
        writes for the robot, by name, with one line on what it is for.
 
@@ -768,7 +811,8 @@ def generated_files_section(orig_name, solved_name, hybrid=None, onevar=None,
     rid, did = py_identifier(R), py_identifier(D)
     py = 'CodeGen/Python/'
     cpp = f'CodeGen/Cpp/{R}CppCode/{R}.cpp'
-    path_name = 'hybrid' if hybrid else ('onevar' if onevar else 'symbolic')
+    path_name = ('hybrid' if hybrid else 'onevar' if onevar else
+                 'redundant' if redundant else 'symbolic')
 
     sec = (r'\section{Files Produced for ' + tex_name(R) + r'}\label{sec:files}'
            + eol)
@@ -818,6 +862,20 @@ def generated_files_section(orig_name, solved_name, hybrid=None, onevar=None,
              + r'$;  (used by the search).'),
             (f'{py}FK_numeric{R}.py', fk_true),
         ]
+    elif redundant:
+        free = [str(f) for f in redundant.get('free') or []]
+        rows = [
+            (f'{py}IK_redundant{R}.py',
+             r'\textbf{the entry point.}  ' + _tt(f'solve_{rid}(T)')
+             + r' returns the best joint-poses that reach $T$ (Section~'
+             r'\ref{sec:redundant});  ' + _tt(f'nullspace_{rid}(q)')
+             + r' says how to move the joints without moving the hand.  Run it'
+             r' as a script for a self-test at a random end-effector-pose.'),
+            (f'{py}IK_conditional{R}.py',
+             r'the closed form, with the free joints as arguments:  '
+             + _tt(f'ikin_{rid}_given(T, {", ".join(free)})') + r'.'),
+            (f'{py}FK_numeric{R}.py', fk_true),
+        ]
     else:
         entry = r'' if checked else r'\textbf{the entry point.}  '
         rows = [
@@ -838,37 +896,41 @@ def generated_files_section(orig_name, solved_name, hybrid=None, onevar=None,
              + r' (repaired mode) also fixes the branches a degenerate'
              r' condition broke.  Section~\ref{sec:calling}.'))
     sec += _file_table(rows)
-    if hybrid or onevar:
+    if hybrid or onevar or redundant:
         sec += (r'The entry point loads its sibling modules by path, so keep'
                 r' these files together in one directory.' + eol)
 
     ####  C++
     sec += r'\subsection{C++}' + eol
-    what_ik = {
-        'symbolic': _tt('ikin(T)') + r', the closed form' + (
-                     (r', and ' + _tt('solve(T)') + ' / ' + _tt('solve(T, true)')
-                      + r', the checked and repaired modes') if checked else ''),
-        'onevar':   (_tt('solve(T)') + r', the search, and '
-                     + _tt('ikin_given()') + r', the closed form it evaluates'),
-        'hybrid':   (_tt('ikin_approx()') + ', ' + _tt('refine_seed()') + ', '
-                     + _tt('refine_all()') + r', and the simplified arm' + "'"
-                     + r's ' + _tt(f'ikin_{did}()') + ' and '
-                     + _tt(f'fk_{did}()')),
-    }[path_name]
-    sec += _file_table([
-        (cpp,
-         r'\textbf{the entry point.}  Everything specific to ' + tex_name(R)
-         + r', in namespace '
-         + _tt(f'ikbt::{rid}') + r':  ' + _tt('fk(q)') + ', '
-         + _tt('jacobian(q)') + ', and ' + what_ik + r'.  Its {\tt'
-         r' SOLUTION\_PATH} is {\tt "' + path_name + r'"}.  Self-test:'
-         r' {\tt g++ -std=c++17 -O2 -DIKBT\_MAIN} on this file.'),
-        ('Cpp_src/',
-         r'Shared headers and the'
-         r' bundled Eigen library.   These are included via a relative'
-         r' {\tt \#include} statement.  You may need to adjust the'
-         r' {\tt \#include} if you rearrange the files.'),
-    ])
+    if redundant:
+        sec += (r'None yet:  C++ for a redundant arm is planned for IKBT 4.0.'
+                + eol)
+    else:
+        what_ik = {
+            'symbolic': _tt('ikin(T)') + r', the closed form' + (
+                         (r', and ' + _tt('solve(T)') + ' / ' + _tt('solve(T, true)')
+                          + r', the checked and repaired modes') if checked else ''),
+            'onevar':   (_tt('solve(T)') + r', the search, and '
+                         + _tt('ikin_given()') + r', the closed form it evaluates'),
+            'hybrid':   (_tt('ikin_approx()') + ', ' + _tt('refine_seed()') + ', '
+                         + _tt('refine_all()') + r', and the simplified arm' + "'"
+                         + r's ' + _tt(f'ikin_{did}()') + ' and '
+                         + _tt(f'fk_{did}()')),
+        }[path_name]
+        sec += _file_table([
+            (cpp,
+             r'\textbf{the entry point.}  Everything specific to ' + tex_name(R)
+             + r', in namespace '
+             + _tt(f'ikbt::{rid}') + r':  ' + _tt('fk(q)') + ', '
+             + _tt('jacobian(q)') + ', and ' + what_ik + r'.  Its {\tt'
+             r' SOLUTION\_PATH} is {\tt "' + path_name + r'"}.  Self-test:'
+             r' {\tt g++ -std=c++17 -O2 -DIKBT\_MAIN} on this file.'),
+            ('Cpp_src/',
+             r'Shared headers and the'
+             r' bundled Eigen library.   These are included via a relative'
+             r' {\tt \#include} statement.  You may need to adjust the'
+             r' {\tt \#include} if you rearrange the files.'),
+        ])
 
     ####  everything else
     sec += r'\subsection{Other files}' + eol
@@ -941,7 +1003,8 @@ def subspace_sentence(fixed_name, sub):
 
 
 def output_latex_solution(Robot, variables, groups, hybrid=None, R_true=None,
-                          onevar=None, force_ids=None, long_report=False):
+                          onevar=None, force_ids=None, long_report=False,
+                          redundant=None):
     GRAPH = True
     r'''Print out a latex document of the solution equations.
 
@@ -1005,6 +1068,8 @@ def output_latex_solution(Robot, variables, groups, hybrid=None, R_true=None,
     This report describes ''' + ('a HYBRID inverse kinematic solution for '
     if hybrid else ('a ONE-VARIABLE inverse kinematic solution for '
                     if onevar else
+                    'a REDUNDANT-arm inverse kinematic solution for '
+                    if redundant else
                     'closed form inverse kinematics solutions for ')) + fixed_name + r'''.   The solution was generated by
     the \href{https://github.com/uw-biorobotics/IKBT}{IK-BT package}
     from the University of Washington Biorobotics Lab.
@@ -1042,6 +1107,7 @@ def output_latex_solution(Robot, variables, groups, hybrid=None, R_true=None,
     #  ONE-VARIABLE ONLY, and second for the same reason:  every equation below
     #  carries the assumption, so the reader meets it first.
     LF.sections.append(onevar_assumption_section(onevar))
+    LF.sections.append(redundant_section(redundant, orig_name, sub))
 
     ####################   Kinematic params
 
@@ -1460,11 +1526,14 @@ def output_latex_solution(Robot, variables, groups, hybrid=None, R_true=None,
             orig_name, path='hybrid', derived=hybrid.get('derived_robot')))
     elif onevar:
         LF.sections.append(dcond.calling_section(orig_name, path='onevar'))
+    elif redundant:
+        LF.sections.append(dcond.calling_section(orig_name, path='redundant'))
 
     ####################  Every file this run writes, on every path
     LF.sections.append(generated_files_section(
         orig_name, solved_name, hybrid=hybrid, onevar=onevar,
-        checked=bool(getattr(Robot, 'ik_mode_sections', None))))
+        checked=bool(getattr(Robot, 'ik_mode_sections', None)),
+        redundant=redundant))
 
     # Write out the file!!
     LF.output()

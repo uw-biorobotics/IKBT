@@ -233,7 +233,7 @@ def emit_outputs(R, unks):
 
 
 def write_latex_fitted(R, unks, groups, hybrid=None, R_true=None, onevar=None,
-                       passes=4, slack_pt=6.0):
+                       passes=4, slack_pt=6.0, redundant=None):
     '''Long latex line 'wrapping':
 
        Write the LaTeX report, then MEASURE it and re-write to avoid long equations overflowing the line.
@@ -256,7 +256,8 @@ def write_latex_fitted(R, unks, groups, hybrid=None, R_true=None, onevar=None,
 
     path = ol.output_latex_solution(R, unks, groups, hybrid=hybrid,
                                     R_true=R_true, onevar=onevar,
-                                    long_report=LONG_REPORT)
+                                    long_report=LONG_REPORT,
+                                    redundant=redundant)
 
     force = set()
     for _ in range(max(0, passes - 1)):
@@ -277,7 +278,7 @@ def write_latex_fitted(R, unks, groups, hybrid=None, R_true=None, onevar=None,
                   % (len(new_force), ', '.join(sorted(new_force))))
         ol.output_latex_solution(R, unks, groups, hybrid=hybrid, R_true=R_true,
                                  onevar=onevar, force_ids=force,
-                                 long_report=LONG_REPORT)
+                                 long_report=LONG_REPORT, redundant=redundant)
     return path
 
 
@@ -419,14 +420,14 @@ def emit_redundant_outputs(R, unks, redundant):
            CodeGen/Python/IK_conditional<Robot>.py  closed form, free joints in
            CodeGen/Python/FK_numeric<Robot>.py      this arm's FK and Jacobian
 
-       Not yet:  the LaTeX report and C++ (S5 step 4, S7).  NOT
-       IK_equations<Robot>.py:  the closed form holds for every value of the
+           LaTex/ik_solution_<Robot>.tex            the report, and which joints
+                                                    are free
+
+       No C++ yet (roadmap S7).  NOT IK_equations<Robot>.py:  the closed form holds for every value of the
        free joints, so it is not one unconditional inverse kinematics.'''
     from ikbtfunctions import output_redundant_python as orp
     free = list(redundant['free'])
-    #  The code is written from FinalEqnMatrix, which the report normally
-    #  builds;  there is no report yet, so build it here (as emit_outputs does).
-    R.make_LHS_versions()
+    write_latex_fitted(R, unks, R.solutionSet, redundant=redundant)
     op.output_python_code(R, R.solutionSet, free=free)
     emit_fk_python(R.Mech, R.name,
                    what='Forward kinematics and Jacobian for %s' % R.name)

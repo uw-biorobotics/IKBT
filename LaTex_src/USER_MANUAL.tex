@@ -164,13 +164,19 @@ both, and so does the report's Introduction.  An arm with $m < 6$ (Wrist, $n = m
 solved as usual;  it reaches an $m$-dimensional subset of end-effector-poses.  An arm with
 \emph{more} joints than directions, $n > m$, is \emph{kinematically redundant}:  IKBT prints a
 banner saying so, and why (more than 6 joints, all joint axes parallel, two joints on one axis),
-and stops before computing anything else.  A redundant DH table is often a typing mistake;
-IKBT cannot yet solve a redundant arm, and writes nothing for one.
+because a redundant DH table is often a typing mistake.  It then takes a fourth method:
+\begin{description}
+\item[Redundant.]  $n - m$ joints are declared \emph{free} and the rest are solved in
+  closed form in terms of them;  any value of the free joints gives an exact answer.
+  The generated code picks the best ones (Section~\ref{sec:redundant}).\\
+  Python:  \code{solve_<Robot>(T)} in \file{IK_redundant<Robot>.py}.  No C++ yet, and
+  not yet for an arm with more than 6 joints.
+\end{description}
 
 To find out which solution method worked on your robot, here are three options:
 \begin{itemize}
-\item the report's Introduction says ``closed form'', ``ONE-VARIABLE'' or
-  ``HYBRID'';
+\item the report's Introduction says ``closed form'', ``ONE-VARIABLE'',
+  ``HYBRID'' or ``REDUNDANT'';
 \item the Python file names (above) differ by method;
 \item the C++ file says it:
   \code{grep SOLUTION_PATH CodeGen/Cpp/<Robot>CppCode/<Robot>.cpp}.
@@ -198,7 +204,8 @@ file & what & method \\
 \file{CodeGen/Python/IK_equations<R>.py} & closed-form IK (symbolic mode) & symbolic \\
 \file{CodeGen/Python/IK_checked<R>.py} & checked and repaired modes --- \textbf{entry point} & symbolic \\
 \file{CodeGen/Python/IK_onevar<R>.py} & the 1-D search --- \textbf{entry point} & one-variable \\
-\file{CodeGen/Python/IK_conditional<R>.py} & closed form \emph{given} the assumed variable & one-variable \\
+\file{CodeGen/Python/IK_conditional<R>.py} & closed form \emph{given} the assumed variable (or the free joints) & one-variable, redundant \\
+\file{CodeGen/Python/IK_redundant<R>.py} & the best joint-poses --- \textbf{entry point} & redundant \\
 \file{CodeGen/Python/IK_hybrid_<R>.py} & approximate, then correct --- \textbf{entry point} & hybrid \\
 \file{CodeGen/Python/IK_equations<D>.py} & closed form of the simplified arm \code{<D>} & hybrid \\
 \file{CodeGen/Python/FK_numeric<D>.py} & FK of the simplified arm & hybrid \\
@@ -432,6 +439,37 @@ Only a corrected joint-pose, solved by the numerical solver
 \item The module's header states how the approximate model was derived
 (\code{DH_CHANGES}) and its
   cost.
+\end{itemize}
+
+\subsection{Redundant arm}\label{sec:redundant}
+
+A redundant arm reaches each end-effector-pose with infinitely many joint-poses, so
+\code{solve} returns \emph{one} dictionary describing all of them, with the best ones in
+\code{optima}:
+\begin{lstlisting}
+rd = load('CodeGen/Python/IK_redundantPlanar4R.py')
+
+fam = rd.solve_Planar4R(T)           # optional: limits=[(lo, hi), ...] per joint
+fam['free']                          # the free joints, e.g. ['th_4']
+for s in fam['optima']:              # best first;  [] when nothing reaches T
+    s['q'], s['merit'], s['psi']     # a joint-pose, its merit, its free joints
+qs = rd.ikin_Planar4R_given(T, 0.3)  # every branch at th_4 = 0.3 (NaN where none)
+ns = rd.nullspace_Planar4R(s['q'])   # ns['N']:  move by N dpsi, the hand stays put
+\end{lstlisting}
+
+\begin{itemize}
+\item \textbf{The merit} is the arm's manipulability (how freely the hand can move),
+  times a joint-limit merit when \code{limits} is given:  1 in the middle 80\% of each
+  joint's range, falling smoothly to 0 at a limit.
+\item \textbf{Each optimum is exact} (\code{fk_error} about $10^{-15}$) and a local
+  maximum of the merit.  Several optima are different postures (elbow up and down);
+  which to use is yours to choose, as on the other methods.
+\item \textbf{\code{ikin_given}} is the closed form itself, for a caller with its own way
+  to choose the free joints;  \code{nullspace} gives the directions that move the joints
+  without moving the hand, and \code{cond_Js}, large where the free joints stop being a
+  good coordinate.
+\item Each optimum has the keys of Section~\ref{sec:keys};  \code{source} is
+  \code{'redundant'}, plus \code{psi}, \code{merit} and \code{cond_Js}.
 \end{itemize}
 
 \subsection{Return values (every method)}\label{sec:keys}

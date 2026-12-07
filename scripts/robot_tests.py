@@ -5,7 +5,7 @@
 #                      generated code correct.  It runs a TEST-ROBOT-SET:
 #                      --quick (QUICK_ROBOTS, below) or --full (ROBOT_LIST).
 #
-#       python3 -m scripts.robot_tests --quick      # fast: 6 robots, a few min
+#       python3 -m scripts.robot_tests --quick      # fast: 7 robots, a few min
 #       python3 -m scripts.robot_tests --full       # all of ROBOT_LIST, codegen + IK
 #       python3 -m scripts.robot_tests --full --diff
 #       python3 -m scripts.robot_tests --robots Puma Wrist --codegen --closed-loop
@@ -116,6 +116,7 @@ def artifact_paths(name, robot=None):
         'py':     os.path.join('CodeGen', 'Python', 'IK_equations%s.py' % name),
         'hybrid': os.path.join('CodeGen', 'Python', 'IK_hybrid_%s.py' % name),
         'onevar': os.path.join('CodeGen', 'Python', 'IK_onevar%s.py' % name),
+        'redundant': os.path.join('CodeGen', 'Python', 'IK_redundant%s.py' % name),
         'cond':   os.path.join('CodeGen', 'Python', 'IK_conditional%s.py' % name),
         'fk':     os.path.join('CodeGen', 'Python', 'FK_numeric%s.py' % name),
         'checked': os.path.join('CodeGen', 'Python', 'IK_checked%s.py' % name),
@@ -153,8 +154,9 @@ def self_edges(name, graphdir='graphs'):
 def artifacts_owed(branch, complete):
     """Which artifacts a run owes, as (under the TRUE name, under the DERIVED name).
 
-       branch    'symbolic', 'onevar' or 'hybrid', read from the blackboard's
-                 onevar_source / hybrid_source -- NOT inferred from what is on
+       branch    'symbolic', 'onevar', 'hybrid' or 'redundant', read from the
+                 blackboard's onevar_source / hybrid_source / redundant_source
+                 -- NOT inferred from what is on
                  disk, which would make this check compare the files against
                  themselves.
        complete  did the arm that was actually solved solve every unknown?
@@ -184,7 +186,11 @@ def artifacts_owed(branch, complete):
        makes them usable and is the entry point;  'fk' is what the search
        measures against.
 
-       'fk' AND 'cpp_robot' ARE OWED ON EVERY PATH.  The report has a Forward
+       A REDUNDANT ARM likewise ships its closed form as 'cond' (it holds
+       for every value of the free joints), with 'redundant', the entry point
+       that chooses them.  No 'cpp_robot' yet:  its C++ is roadmap S7.
+
+       'fk' AND 'cpp_robot' ARE OWED ON EVERY OTHER PATH.  The report has a Forward
        Kinematics section and a Jacobian section whichever path wrote it, so
        the generated code has them on every path too.
 
@@ -201,6 +207,8 @@ def artifacts_owed(branch, complete):
     if branch == 'onevar':
         return (frozenset({'tex', 'onevar', 'cond', 'fk', 'cpp_robot'}),
                 NOTHING)
+    if branch == 'redundant':
+        return frozenset({'tex', 'redundant', 'cond', 'fk'}), NOTHING
     return frozenset({'tex', 'py', 'checked', 'fk', 'cpp_robot'}), NOTHING
 
 
@@ -266,6 +274,8 @@ QUICK_PATHS = [
     ('KawasakiRS05L', 'one-variable branch, few postures (2 at the probe)'),
     ('Raven-II',      'hybrid branch, derived arm (a_5 -> 0) solves completely '
                       '-- the only robot that reports a hybrid answer'),
+    ('Planar4R',      'redundant branch, n = 4, rank 3:  one free joint, the '
+                      'rest in closed form, solve() picks the best'),
 ]
 QUICK_ROBOTS = [n for n, _ in QUICK_PATHS]
 
@@ -316,6 +326,7 @@ def solve_one(name, codegen=False):
            'branch': None,
            'hybrid': None,
            'onevar': None,
+           'redundant': None,
            'written': [],
            'written_derived': [],
            'wall_s': 0.0}
@@ -384,7 +395,12 @@ def solve_one(name, codegen=False):
         #  would claim an unconditional closed form.
         os_ = bb.get('onevar_source')
         hs = bb.get('hybrid_source')
-        rec['branch'] = 'onevar' if os_ else ('hybrid' if hs else 'symbolic')
+        rs = bb.get('redundant_source')
+        rec['branch'] = ('onevar' if os_ else 'hybrid' if hs else
+                         'redundant' if rs else 'symbolic')
+        if rs:
+            rec['redundant'] = {'free': list(rs.get('free') or []),
+                                'attempt': rs.get('attempt'), 'of': rs.get('of')}
         if os_:
             rec['onevar'] = {
                 'known': os_.get('known'),
@@ -412,7 +428,8 @@ def solve_one(name, codegen=False):
                 rec['written_derived'] = fresh_since(
                     artifact_paths(derived, robot=name), t0)
 
-        suffix = ' (onevar)' if os_ else (' (hybrid)' if hs else '')
+        suffix = (' (onevar)' if os_ else ' (hybrid)' if hs else
+                  ' (redundant)' if rs else '')
         if rec['n_unknowns'] and nsolved == rec['n_unknowns']:
             rec['status'] = 'solved' + suffix
         elif nsolved:
@@ -675,7 +692,8 @@ COMPARED = ['status', 'n_solved', 'n_unknowns', 'n_solutions',
 #  one variable and needs a 1-D search to pin it.
 RANK = {'crash': 0, 'timeout': 0, 'unsolved': 1,
         'partial (hybrid)': 2, 'partial (onevar)': 3, 'partial': 4,
-        'solved (hybrid)': 5, 'solved (onevar)': 6, 'solved': 7}
+        'solved (hybrid)': 5, 'solved (onevar)': 6, 'solved': 7,
+        'partial (redundant)': 4, 'solved (redundant)': 7}
 
 
 def _hybrid_str(rec):
@@ -875,6 +893,12 @@ def format_summary(record):
                          ' counts exclude it'
                          % (name, r['onevar']['known'], r['onevar']['attempt'],
                             r['onevar']['of']))
+            quiet = False
+        if r.get('redundant'):
+            lines.append('%-18s REDUNDANT, free joint(s) %s (candidate %s of %s)'
+                         ' -- solved counts exclude them'
+                         % (name, ', '.join(r['redundant']['free']),
+                            r['redundant']['attempt'], r['redundant']['of']))
             quiet = False
         if r.get('hybrid'):
             lines.append('%-18s SIMPLIFIED to %s -- %s (axes %s, %s)'

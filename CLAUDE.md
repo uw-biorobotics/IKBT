@@ -64,6 +64,8 @@ Never write a bare "pose". In anything written for this project, say which one i
 - **Never "sweep".** Say *test run* (running robots), *sampling* / *error curves* (the one-variable
   search's grid over the assumed variable), or *traverse the self-motion* (moving a redundant arm
   without moving its end-effector-pose).
+- **Name work by its roadmap stage** (`IKdocs/IKBT4_status_and_roadmap.md`): "S5", a sub-stage
+  "S4a", and a step inside a stage "S5 step 4". Never a bare "step 4", in messages, commits or docs.
 - A variable's **solutions** (`th_1s2`: branch 2 of its own equation) and **versions** (`th_1v5`:
   row 5 of the solution matrix, one per combination with what it depends on) are two separate
   namespaces. Never mix them. Example: `IKdocs/solExamp.tex`.
@@ -84,8 +86,8 @@ python3 -m ikbtfunctions.ik_robots  # validate every Robot_Models/*.json
 python3 -m ikbtleaves.sincos_solver  # run one leaf's self-test (every leaf file has a __main__)
 python3 -m ikbtbasics.kin_cl         # basic kinematic classes self-test
 
-python3 -m scripts.robot_tests --quick    # quick test run: every BT path, 6 robots, codegen + IK check
-python3 -m scripts.robot_tests --quick --list  # what those six robots stand for
+python3 -m scripts.robot_tests --quick    # quick test run: every BT path, 7 robots, codegen + IK check
+python3 -m scripts.robot_tests --quick --list  # what those seven robots stand for
 python3 -m scripts.robot_tests --full    # all 32, codegen + IK check, record the outcome
 python3 -m scripts.robot_tests --full --diff  # ... and diff it against the checked-in record
 python3 -m scripts.axis_triple_check       # DH joint-axis geometry vs. numeric FK (exit 1 on mismatch)
@@ -100,6 +102,7 @@ python3 -m scripts.numerical_closed_loop_sol_check Puma       # is the GENERATED
 python3 -m scripts.numerical_closed_loop_sol_check Puma --degenerate  # all three IK modes at degenerate targets
 python3 -m scripts.numerical_closed_loop_sol_check MiniDD --closest   # closest_<R>: sound, a local minimum, not beaten
 python3 -m scripts.numerical_closed_loop_sol_check C-Arm --breaks     # one-variable search beside the poles of its closed form, and repair
+python3 -m scripts.numerical_closed_loop_sol_check Planar4R           # redundant: optima reach T, J N = 0, each a local maximum
 
 python3 -m scripts.cpp_expr_check                             # do the two expression printers agree?
 python3 -m scripts.cpp_closed_loop_check --keep               # is the GENERATED C++ correct, and does it match the python?  (all 3 paths)
@@ -148,15 +151,15 @@ any file can be deleted at the cost of recomputing it), `CodeGen/Python/`, `Code
    cm/mm/inch reading that would fit, unless the file explains itself in `"length_note"`.
 2. **The rank gate** (`ikbtleaves/redundancy.py`, `ikbtbasics/subspace.py`): from the DH table
    alone, in under a second, it finds n joints, the generic Jacobian rank m, and kr = n - m. A
-   redundant arm (kr > 0) is often a typing mistake, so it gets a banner saying why, and goes to
-   `numeric_only` (a stub until the redundant solver, S5, exists). The report states n and m.
+   redundant arm (kr > 0) is often a typing mistake, so it gets a banner saying why, then goes to
+   the redundant path (below). The report states n and m.
 3. **Load the kinematics.** `kinematics_pickle()` (`ikbtbasics/ik_classes.py`) returns a
    `mechanism`, a `Robot` and the unknowns, and caches them in `fk_eqns/<name>_pickle.p`, because
    FK and the sum-of-angles scan are slow. A stale or unreadable pickle is recomputed silently.
    `R.scan_for_equations()` sorts the matrix-equation elements into `L1`/`L2`/`L3p` (one, two,
    three or more unknowns) on the blackboard.
-4. **Solve.** `bt_assembly.build_default_bt()` builds the tree. For a square arm (n = m) it tries
-   three paths in order:
+4. **Solve.** `bt_assembly.build_default_bt()` builds the tree. A redundant arm takes the
+   redundant path (below). For a square arm (n = m) it tries three paths in order:
    - **symbolic**: every unknown in closed form;
    - **one-variable**: assume one unknown known, solve the rest symbolically, and search over the
      assumed value numerically (below);
@@ -218,6 +221,14 @@ condition of T alone (ArmRobo's `r_23 = 0`), every result carries the warning `d
 and `solve_<R>(T, repair=True)` re-runs the search just off the condition and polishes the roots
 back onto T. The python search is emitted into each module (`SEARCH_CORE`); the C++ one is written
 once, in `Cpp_src/ikbt_search.h`.
+
+### The redundant path (`ikbtleaves/onevar_ik.py`, `output_redundant_python.py`)
+
+A redundant arm (rank m < n joints) has infinitely many joint-poses per end-effector-pose. The tree
+declares n - m joints free (the one-variable leaves with `free = True`) and solves the rest in
+closed form; `IK_redundant<R>.py`'s `solve_<R>(T)` returns the best joint-poses by manipulability.
+The solve records `redundant_source`, never `onevar_source`. Test arms: Planar4R, Planar5R.
+Details: `IKdocs/redundancy_design.md` §4.3 "As built".
 
 ### The hybrid path (`ikbtleaves/hybrid_ik.py`, `output_hybrid_python.py`)
 
@@ -293,6 +304,7 @@ specification, and `cpp_closed_loop_check` checks they agree:
 | `output_checked_python.write_checked_module()` | `output_cpp_checked.write_checked_cpp()` | `solve(T, repair)` |
 | `output_hybrid_python.write_hybrid_top()` | `output_cpp_hybrid.write_hybrid_top_cpp()` | `ikin_approx()` / `refine_seed()` |
 | `output_onevar_python.write_onevar_top()` | `output_cpp_onevar.write_onevar_top_cpp()` | `solve(T, repair)` |
+| `output_redundant_python.write_redundant_top()` | none yet (S7) | `solve()` / `nullspace()` |
 | -- | `output_cpp_robot.py` | the file around them |
 | `output_numeric_common.expr_py()` | `output_cpp_common.expr_cpp()` | one expression |
 
@@ -343,9 +355,9 @@ Keep commit messages to 5 lines or less.
 
 ## Still open
 
-S4 (degenerate conditions) is done: they are warned about, and `repair=True` repairs them by
-perturb-and-polish on both the symbolic and one-variable paths. Next is S5, the redundant solver
-(`IKdocs/IKBT4_status_and_roadmap.md`).
+S5, the redundant solver, is built in Python for arms with up to 6 joints (Planar4R, Planar5R).
+Still to do in S5: moving the planar arms into `ROBOT_LIST` (a declared record change). Then S6
+(more than 6 joints) and S7 (C++) (`IKdocs/IKBT4_status_and_roadmap.md`).
 
 Deferred: IKFast-style symbolic special-case branches (solve the arm again on a clean degenerate
 condition). A working start is parked on branch `S4b-special-cases`; on Stanford it gave no

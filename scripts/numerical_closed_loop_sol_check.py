@@ -547,6 +547,124 @@ def check_onevar(name, verbose=False):
     return good, len(sols), probe_note(recovered, len(sols)), recovered
 
 
+def import_redundant(name):
+    """Load CodeGen/Python/IK_redundant<name>.py.  -> the module."""
+    path = os.path.join(GEN_DIR, 'IK_redundant%s.py' % name)
+    if not os.path.exists(path):
+        raise IOError('no generated redundant code at %s' % path)
+    spec = importlib.util.spec_from_file_location('redundant_' + py_ident(name), path)
+    mod = importlib.util.module_from_spec(spec)
+    with contextlib.redirect_stdout(io.StringIO()):
+        spec.loader.exec_module(mod)
+    return mod
+
+
+#  REDUNDANT_RANDOM_PSI:  random free-joint values at which every existing
+#  branch of the closed form must reproduce T (soundness away from the optima):
+#  this many over the whole range, and half as many near each optimum.
+#  REDUNDANT_STEP:  how far the free joints are moved to test that an optimum
+#  is a local maximum of the merit.
+REDUNDANT_RANDOM_PSI = 10
+REDUNDANT_STEP = 1e-3
+
+
+def check_redundant(name, verbose=False):
+    """Round-trip one robot through its generated REDUNDANT entry point.
+
+       A redundant arm has infinitely many joint-solution-vectors at T, so:
+
+         sound      every optimum reproduces T, and so does every branch of
+                    the closed form at REDUNDANT_RANDOM_PSI random values of
+                    the free joints (where the branch exists)
+         complete   the closed form at the PROBE's own free-joint values
+                    returns the probe (the optima are other joint-poses)
+         optimum    J N = 0 at each optimum (the null space keeps the hand
+                    still), and moving its free joints by +-REDUNDANT_STEP on
+                    its branch does not raise the merit
+
+       An optimum counts as good only if it passes all three of its checks.
+       Returns (good, n, note, recovered).  Never raises."""
+    try:
+        mod = import_redundant(name)
+        ident = py_ident(name)
+        solve = getattr(mod, 'solve_' + ident)
+        given = getattr(mod, 'ikin_%s_given' % ident)
+        merit = getattr(mod, 'merit_' + ident)
+        fk = getattr(mod.true_fk, 'fk_' + ident)
+        jac = getattr(mod.true_fk, 'jacobian_' + ident)
+    except Exception as e:
+        return 0, 0, '%s: %s' % (type(e).__name__, str(e)[:90]), None
+
+    ndof, fi = mod.NDOF, list(mod.FREE_INDEX)
+    q_true = np.array([float(x) for x in Q_PROBE[:ndof]])
+    T = np.asarray(fk(q_true), dtype=float)
+    miss = lambda q: float(np.max(np.abs(np.asarray(fk(q), dtype=float) - T)))
+    rev = revolute_joints(name)
+
+    with contextlib.redirect_stdout(io.StringIO()):
+        try:
+            fam = solve(T)
+        except Exception as e:
+            return 0, 0, 'solve raised %s: %s' % (type(e).__name__, str(e)[:70]), None
+    optima = fam['optima']
+    if not optima:
+        return 0, 0, "no optimum found for a pose built from this arm's own FK", None
+
+    good, n, why = 0, 0, []
+    for s in optima:
+        n += 1
+        q = np.asarray(s['q'], dtype=float)
+        ok = miss(q) < TOL
+        ns = getattr(mod, 'nullspace_' + ident)(q)
+        J = np.asarray(jac(q), dtype=float)
+        jn = float(np.max(np.abs(J @ ns['N']))) if np.all(np.isfinite(ns['N'])) else np.inf
+        if not jn < 1e-8 * max(1.0, float(np.max(np.abs(J)))):
+            ok = False
+            why.append(f'J N = {jn:.1e}')
+        m0 = merit(q)
+        for ax in range(len(fi)):
+            for d in (-REDUNDANT_STEP, REDUNDANT_STEP):
+                psi = np.array(s['psi'], dtype=float)
+                psi[ax] += d
+                with np.errstate(all='ignore'):
+                    rows = given(T, *psi)
+                qb = np.asarray(rows[s['branch']], dtype=float)
+                if np.all(np.isfinite(qb)) and miss(qb) < TOL and merit(qb) > m0 * (1 + 1e-9):
+                    ok = False
+                    why.append(f'merit rises off an optimum (free joint {ax})')
+        good += ok
+        if verbose:
+            print('      optimum psi %s  merit %.4g  pose err %.1e  J N %.1e'
+                  % (np.round(s['psi'], 4), s['merit'], miss(q), jn))
+
+    #  Random free-joint values over the whole range, and near each optimum:
+    #  with two free joints most of the range leaves the others out of reach,
+    #  so uniform draws alone can test nothing.
+    rng = np.random.default_rng(0)
+    lo, hi = np.array(mod.SEARCH_LO), np.array(mod.SEARCH_HI)
+    draws = [rng.uniform(lo, hi) for _ in range(REDUNDANT_RANDOM_PSI)]
+    draws += [np.asarray(o['psi']) + rng.uniform(-0.3, 0.3, len(fi))
+              for o in optima for _ in range(REDUNDANT_RANDOM_PSI // 2)]
+    for psi in draws:
+        with np.errstate(all='ignore'):
+            rows = given(T, *psi)
+        for qb in rows:
+            qb = np.asarray(qb, dtype=float)
+            if np.all(np.isfinite(qb)):
+                n += 1
+                good += miss(qb) < TOL
+
+    with np.errstate(all='ignore'):
+        rows = given(T, *q_true[fi])
+    recovered = probe_recovered([np.asarray(r, dtype=float) for r in rows
+                                 if np.all(np.isfinite(np.asarray(r, dtype=float)))],
+                                list(q_true), rev)
+    note = f'{len(optima)} optima;  ' + probe_note(recovered, len(rows))
+    if why:
+        note += ';  ' + ', '.join(sorted(set(why)))
+    return good, n, note, recovered
+
+
 ###############################################################################
 #
 #    Which path did this robot take, and therefore which check applies
@@ -565,6 +683,7 @@ def detect_path(name):
 
            IK_hybrid_<name>.py     only the hybrid path writes this
            IK_onevar<name>.py      only the one-variable path writes this
+           IK_redundant<name>.py   only the redundant path writes this
            IK_equations<name>.py   only the symbolic path writes this
 
        The other paths write closed forms too, but never under this name:  a
@@ -575,6 +694,7 @@ def detect_path(name):
 
     candidates = [('hybrid',   os.path.join(GEN_DIR, 'IK_hybrid_%s.py' % name)),
                   ('onevar',   os.path.join(GEN_DIR, 'IK_onevar%s.py' % name)),
+                  ('redundant', os.path.join(GEN_DIR, 'IK_redundant%s.py' % name)),
                   ('symbolic', os.path.join(GEN_DIR, 'IK_equations%s.py' % name))]
     present = [(p, f) for p, f in candidates if os.path.exists(f)]
 
@@ -637,6 +757,8 @@ def check(name, resolve=True, verbose=False):
         good, n, hnote, recovered = check_hybrid(name, verbose=verbose)
     elif path == 'onevar':
         good, n, hnote, recovered = check_onevar(name, verbose=verbose)
+    elif path == 'redundant':
+        good, n, hnote, recovered = check_redundant(name, verbose=verbose)
     else:
         good, n, hnote, recovered = check_symbolic(name, verbose=verbose)
 
@@ -705,7 +827,10 @@ def main(argv=None):
     print('    hybrid    q -> T = FK_true(q) -> Phase I -> Phase II')
     print('                                  -> FK_true(refined) == T')
     print('    onevar    q -> T = FK(q) -> 1-D search -> FK(each found) == T')
-    print('  and on every path, q itself must be among the answers.')
+    print('    redundant q -> T = FK(q) -> solve -> FK(each optimum) == T, J N = 0,')
+    print('                each a local maximum of the merit')
+    print('  and on every path, q itself must be among the answers (redundant:')
+    print('  among the closed form\'s branches at q\'s own free-joint values).')
     print("  T comes from the robot's own FK, so it is reachable by")
     print("  construction and a failure is the solver's, never the target's.")
     print('')
