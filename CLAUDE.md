@@ -11,6 +11,20 @@ selects among rule-based "solver leaves" (the algorithms a human expert would ap
 every joint variable is solved. Output is a LaTeX report plus generated Python and C++ code.  Theory of 
 operation is documented in the peer-reviewed report:  @IKdocs/IKBT_JAIR_2019.pdf.
 
+## Writing: plain language, for a kinematics graduate student
+
+Everything written for this project -- docs, comments, docstrings, commit messages, and this file --
+is read by a robot-kinematics graduate student who has not read the code. Write for that reader:
+
+- Say what a thing does and why, in ordinary sentences. Define a term the first time it is used.
+- Prefer one concrete example (a robot, a joint, a number) to several qualifications.
+- Be brief. Cut what the reader does not need to use or change the code; measurements, dated
+  decisions and abandoned designs go in `IKdocs/DEV_NOTES.md`.
+- No ALL-CAPS slogans, no private shorthand ("slot", "rung", "the fourth mechanism") without a
+  plain explanation beside it.
+- Prefer the simple method that handles most cases and says when it cannot, over a complete one
+  that is hard to explain. "Done is better than perfect": a piece can be improved later.
+
 Dependencies: Python 3, `sympy`, `numpy` (LaTeX distribution needed only to compile the report). No packaging
 files — everything runs from the repo root as modules.
 
@@ -448,7 +462,7 @@ the other two paths; here completeness is what the search exists to get right.
 Joint ranges stay out of the search: they are one range test applied to the accepted joint vectors
 afterwards. Revolute joints are compared modulo 2π when de-duplicating, and returned in [-π, π).
 
-**A DEGENERATE CONDITION OF T ALONE IS WARNED ABOUT, NOT REPAIRED** (stage S4c). A watch value
+**A degenerate condition of T alone is warned about, and repaired on request** (stage S4). A watch value
 that does not move with the assumed variable (ArmRobo's d_6 divides by `r_23`) is the same at every
 value the search tries, so no grid locates it, and near it the closed form loses precision
 everywhere: postures go missing from |r_23| ≈ 1e-9, and from 1e-12 none is found (DEV_NOTES).
@@ -457,8 +471,12 @@ the closed form's own definitions in solve order (`psi_dependent()`): `sin(th_3v
 ψ when th_3 was solved from T alone. They are emitted as `TARGET_WATCHES` / `watch_target()`;
 `solve_<R>` reads them at `TARGET_PROBES` values and, below `WATCH_TOL`, puts `degenerate_target`
 on every dict, the condition in `watch`, and where nothing was found returns one dict with `exists`
-False, so `[]` keeps meaning nothing found AND nothing near. The fix for such a condition, where
-it is clean, is a symbolic special-case branch (S4b).
+False, so `[]` keeps meaning nothing found AND nothing near. `solve_<R>(T, repair=True)` (C++
+`solve(T, true)`) then does what the symbolic path's repaired mode does: it searches again at a
+target moved `PERTURB` (1e-7) off the condition, and polishes every root found there, and the
+search's own roots, back onto T on the true arm (`source` `'repaired'`; C++ `onevar_repair()` in
+`ikbt_search.h`). On ArmRobo exactly at `r_23 = 0` it finds every generating joint-pose, where the
+plain search finds none (`numerical_closed_loop_sol_check --breaks`).
 
 `IK_onevar<Robot>.py`'s `__main__` picks a **random** pose and **prints its seed**; pass the seed back
 (`python3 CodeGen/Python/IK_onevarC-Arm.py 12345`) to get that pose again. A fixed seed exercises one
@@ -811,9 +829,10 @@ Please keep commit messages to 5 lines or less.
 
 ## Still open
 
-Degenerate conditions are **fixed or warned about** (`IKdocs/IKBT4_status_and_roadmap.md`, S4).
-The warning half is built (S4c: warning codes, `degenerate_target`); next, before S5:
+S4 (degenerate conditions) is done: they are warned about, and `repair=True` repairs them by
+perturb-and-polish on both the symbolic and one-variable paths. Next is S5, the redundant solver
+(`IKdocs/IKBT4_status_and_roadmap.md`).
 
-1. **Fix** (stage S4b). Where a degenerate condition is clean (a joint value, or an equality in T
-   alone, such as ArmRobo's `r_23 = 0`), re-solve under it and emit the branch, as IKFast does.
-   It uses S4c's `psi_dependent()`.
+Deferred: IKFast-style symbolic special-case branches (solve the arm again on a clean degenerate
+condition). A working start is parked on branch `S4b-special-cases`; on Stanford it gave no
+measurable gain over perturb-and-polish, so it waits until a robot needs it.

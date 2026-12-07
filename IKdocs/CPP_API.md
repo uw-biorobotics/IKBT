@@ -571,9 +571,9 @@ where every report's *Calling the IK* section points. A code carries no numbers:
 
 | function | line | what it does |
 |---|---|---|
-| `Eigen::Matrix4d from_array(const double T[4][4])` | 115 | interop with a plain row-major C array |
-| `void to_array(const Eigen::Matrix4d &M, double T[4][4])` | 125 | the other direction |
-| `Eigen::MatrixXd jacobian_base(const Eigen::Matrix4d &T, const Eigen::MatrixXd &J66)` | 138 | `J_0 = blkdiag(R,R) . J_66` — frame 6 into the base frame. Here because every generated file includes this header, so it is callable whichever path wrote the file |
+| `Eigen::Matrix4d from_array(const double T[4][4])` | 116 | interop with a plain row-major C array |
+| `void to_array(const Eigen::Matrix4d &M, double T[4][4])` | 126 | the other direction |
+| `Eigen::MatrixXd jacobian_base(const Eigen::Matrix4d &T, const Eigen::MatrixXd &J66)` | 139 | `J_0 = blkdiag(R,R) . J_66` — frame 6 into the base frame. Here because every generated file includes this header, so it is callable whichever path wrote the file |
 
 Line numbers are as of 2026-10-27 and will drift; the symbol names will not.
 
@@ -600,9 +600,10 @@ has to decide whether an answer is good enough. Both poses are 4x4 homogeneous t
 
 | symbol | line | meaning |
 |---|---|---|
-| `struct PoseError` | 32 | `Vec6 residual;` and `double metric;` |
-| `double rotation_angle_axis(const Mat3 &Rerr, Eigen::Vector3d &axis)` | 48 | returns theta in `[0, pi]`, writes the unit axis |
-| `PoseError pose_error(const Eigen::Matrix4d &T, const Eigen::Matrix4d &T_d, double w_rot)` | 78 | residual `e = [dp ; w_rot*theta*axis]` and metric `\|\|e\|\|`, its 2-norm |
+| `struct PoseError` | 35 | `Vec6 residual;` and `double metric;` |
+| `double rotation_angle_axis(const Mat3 &Rerr, Eigen::Vector3d &axis)` | 51 | returns theta in `[0, pi]`, writes the unit axis |
+| `PoseError pose_error(const Eigen::Matrix4d &T, const Eigen::Matrix4d &T_d, double w_rot)` | 81 | residual `e = [dp ; w_rot*theta*axis]` and metric `\|\|e\|\|`, its 2-norm |
+| `Eigen::Matrix4d perturb_T(const Eigen::Matrix4d &T, std::mt19937 &rng, double eps)` | 107 | `T` rotated by `eps` radians about a random axis and moved `eps` in a random direction: where repaired mode (both paths) moves a target off a degenerate condition |
 
 `w_rot` is a length per radian — it is what puts a position error and an orientation error in
 comparable units. The generated code bakes in one value per robot as `W_ROT` / `ONEVAR_W_ROT`:
@@ -625,10 +626,10 @@ own pose error, do it this way.
 
 | symbol | line | meaning |
 |---|---|---|
-| `FkFn` | 44 | `std::function<Eigen::Matrix4d(const Eigen::VectorXd &)>` |
-| `JacFn` | 45 | `std::function<Eigen::MatrixXd(const Eigen::VectorXd &)>` |
-| `struct SolveResult` | 50 | `q`, `metric`, `iterations`, `converged`, `reason`, `history` |
-| `SolveResult solve_numeric(...)` | 64 | the solver |
+| `FkFn` | 53 | `std::function<Eigen::Matrix4d(const Eigen::VectorXd &)>` |
+| `JacFn` | 54 | `std::function<Eigen::MatrixXd(const Eigen::VectorXd &)>` |
+| `struct SolveResult` | 59 | `q`, `metric`, `iterations`, `converged`, `reason`, `history` |
+| `SolveResult solve_numeric(...)` | 73 | the solver |
 
 ```cpp
 SolveResult solve_numeric(const FkFn &fk, const JacFn &jac,
@@ -678,20 +679,20 @@ this.** `SearchRoot` is what it hands `solve()`, which turns each into an `IKSol
 
 | symbol | line | meaning |
 |---|---|---|
-| `struct SearchRoot` | 88 | `Eigen::VectorXd q`, `double known_value`, `int branch`, `double error`, `int n_samples`, `bool settled`, `int polished` (the watch value whose break it was polished beside, or -1) |
-| `struct SearchConfig` | 99 | `lo`, `hi`, `periodic`, `n_samples`, `max_samples`, `accept_tol`, `dedup_tol`, `refine_iters`, `revolute` — defaults `[-pi, pi]`, periodic, 128, 4096, 1e-6, 1e-6, 80, none. Joints marked `revolute` are compared modulo 2π when de-duplicating |
-| `BranchesFn` | 118 | `std::function<std::vector<Eigen::VectorXd>(const Eigen::Matrix4d &, double)>` — "what does the closed form give at this value" |
-| `ErrorsFn` | 119 | `std::function<std::vector<double>(const Eigen::Matrix4d &, double)>` — "how wrong is each branch there" |
+| `struct SearchRoot` | 88 | `Eigen::VectorXd q`, `double known_value`, `int branch`, `double error`, `int n_samples`, `bool settled`, `int polished` (the watch value whose break it was polished beside, or -1), `bool repaired` (found by `onevar_repair()`) |
+| `struct SearchConfig` | 100 | `lo`, `hi`, `periodic`, `n_samples`, `max_samples`, `accept_tol`, `dedup_tol`, `refine_iters`, `revolute` — defaults `[-pi, pi]`, periodic, 128, 4096, 1e-6, 1e-6, 80, none. Joints marked `revolute` are compared modulo 2π when de-duplicating |
+| `BranchesFn` | 119 | `std::function<std::vector<Eigen::VectorXd>(const Eigen::Matrix4d &, double)>` — "what does the closed form give at this value" |
+| `ErrorsFn` | 120 | `std::function<std::vector<double>(const Eigen::Matrix4d &, double)>` — "how wrong is each branch there" |
 | `ErrorCache` | 121 | `std::map<double, std::vector<double>>` — memo keyed on the sample value |
-| `struct GivenWatch` | 527 | the buffer the generated `watch_given()` writes into; the guards `den_w`, `atan2_w`, … are overloaded on it, with a denominator's value **signed** |
-| `WatchFn` | 570 | `std::function<std::vector<std::vector<double>>(const Eigen::Matrix4d &, double)>` — the watch values of each branch at one value |
-| `struct PolishConfig` | 574 | what locate-seed-polish needs: `watch`, `forms`, `slots`, `fk`, `jac`, `w_rot`, the polish tolerances and budgets, `revolute`, `known_index`. Without a `watch` the mechanism is off |
+| `struct GivenWatch` | 528 | the buffer the generated `watch_given()` writes into; the guards `den_w`, `atan2_w`, … are overloaded on it, with a denominator's value **signed** |
+| `WatchFn` | 571 | `std::function<std::vector<std::vector<double>>(const Eigen::Matrix4d &, double)>` — the watch values of each branch at one value |
+| `struct PolishConfig` | 575 | what locate-seed-polish needs: `watch`, `forms`, `slots`, `fk`, `jac`, `w_rot`, the polish tolerances and budgets, `revolute`, `known_index`. Without a `watch` the mechanism is off |
 
 **The entry point**
 
 | function | line |
 |---|---|
-| `std::vector<SearchRoot> onevar_solve(const Eigen::Matrix4d &T, const BranchesFn &, const ErrorsFn &, const SearchConfig &, const PolishConfig *pc = nullptr)` | 874 |
+| `std::vector<SearchRoot> onevar_solve(const Eigen::Matrix4d &T, const BranchesFn &, const ErrorsFn &, const SearchConfig &, const PolishConfig *pc = nullptr)` | 875 |
 
 Climbs a **doubling ladder** — scan at `n_samples`, then 2n, 4n — and returns as soon as two
 successive resolutions agree about the whole set of postures, or when doubling would pass
@@ -708,26 +709,27 @@ An empty result means no solution was found, which is not quite "unreachable".
 
 | function | line | what it does |
 |---|---|---|
-| `sample_values(cfg, n)` | 133 | n ascending values. `lo + span*(k/n)`, not an accumulated step, so a doubling re-uses the coarse grid's cached values *exactly* |
-| `wrap_value(t, cfg)` | 146 | back into `[lo, hi)` on a periodic domain |
-| `cached_errors(T, v, cache, errors)` | 162 | `errors()`, with the result cached against the value |
-| `error_of(T, t, b, cache, errors, cfg)` | 173 | one branch's error at one value; `INF` past the end of the branch list |
-| `scan_curves(T, n, cache, errors, cfg, values, curves)` | 192 | `curves[branch][i]`. **Gives every real sample two neighbours** — a wrap on a periodic domain, one extra step past each end on a finite one — without which a root at either end is never bracketed |
-| `golden(f, a, b, iters, fx, xtol)` | 247 | golden section. Not a derivative method: near a solution the error is a V, not a parabola |
-| `local_minima(curve)` | 287 | indices where the curve dips. A neighbour of `INF` is allowed and is often exactly where a solution is |
-| `max_abs_diff(a, b)` | 300 | `INF` on a size mismatch |
-| `posture_diff(a, b, cfg)` | 313 | the same, revolute joints modulo 2π |
-| `dedup(found, cfg)` | 333 | one entry per posture, keeping the most accurate |
-| `roots_in(...)` | 355 | bracket every dip in one branch's curve and refine it. **Accepted only if it reaches `accept_tol`** — a minimum that stops above it is a feature of the curve, not a solution |
-| `hunt_near(...)` | 392 | the **twin hunt**: re-scan one grid step around each root at 16x, three rounds |
-| `domain_edges(curve)` | 443 | adjacent finite/infinite pairs |
-| `hunt_edges(...)` | 455 | the **domain-edge probe**: bisect to the edge, then walk inward in halving steps |
-| `watch_breaks(...)` | 618 | **locate**: a denominator's sign change on the grid, bisected; an atan2's hypot dipping to zero, golden-sectioned |
-| `polish_one(...)` | 692 | **polish** one seed with `solve_numeric()` on the true arm; finished from the wrapped joints; kept only if it converges to `polish_accept` |
-| `polish_near(...)` | 729 | **seed**: every `seed_stride`-th sample of a halving ladder either side of a break, and the ladder's error minima |
-| `polish_breaks(...)` | 774 | the roots beside every break of one branch; breaks located once per target and polished once |
-| `solve_at(T, n, ...)` | 814 | every root at ONE resolution — grid, edges, breaks, then twins |
-| `same_postures(a, b, cfg)` | 845 | the ladder's stopping test |
+| `sample_values(cfg, n)` | 134 | n ascending values. `lo + span*(k/n)`, not an accumulated step, so a doubling re-uses the coarse grid's cached values *exactly* |
+| `wrap_value(t, cfg)` | 147 | back into `[lo, hi)` on a periodic domain |
+| `cached_errors(T, v, cache, errors)` | 163 | `errors()`, with the result cached against the value |
+| `error_of(T, t, b, cache, errors, cfg)` | 174 | one branch's error at one value; `INF` past the end of the branch list |
+| `scan_curves(T, n, cache, errors, cfg, values, curves)` | 193 | `curves[branch][i]`. **Gives every real sample two neighbours** — a wrap on a periodic domain, one extra step past each end on a finite one — without which a root at either end is never bracketed |
+| `golden(f, a, b, iters, fx, xtol)` | 248 | golden section. Not a derivative method: near a solution the error is a V, not a parabola |
+| `local_minima(curve)` | 288 | indices where the curve dips. A neighbour of `INF` is allowed and is often exactly where a solution is |
+| `max_abs_diff(a, b)` | 301 | `INF` on a size mismatch |
+| `posture_diff(a, b, cfg)` | 314 | the same, revolute joints modulo 2π |
+| `dedup(found, cfg)` | 334 | one entry per posture, keeping the most accurate |
+| `roots_in(...)` | 356 | bracket every dip in one branch's curve and refine it. **Accepted only if it reaches `accept_tol`** — a minimum that stops above it is a feature of the curve, not a solution |
+| `hunt_near(...)` | 393 | the **twin hunt**: re-scan one grid step around each root at 16x, three rounds |
+| `domain_edges(curve)` | 444 | adjacent finite/infinite pairs |
+| `hunt_edges(...)` | 456 | the **domain-edge probe**: bisect to the edge, then walk inward in halving steps |
+| `watch_breaks(...)` | 619 | **locate**: a denominator's sign change on the grid, bisected; an atan2's hypot dipping to zero, golden-sectioned |
+| `polish_one(...)` | 693 | **polish** one seed with `solve_numeric()` on the true arm; finished from the wrapped joints; kept only if it converges to `polish_accept` |
+| `polish_near(...)` | 730 | **seed**: every `seed_stride`-th sample of a halving ladder either side of a break, and the ladder's error minima |
+| `polish_breaks(...)` | 775 | the roots beside every break of one branch; breaks located once per target and polished once |
+| `solve_at(T, n, ...)` | 815 | every root at ONE resolution — grid, edges, breaks, then twins |
+| `same_postures(a, b, cfg)` | 846 | the ladder's stopping test |
+| `onevar_repair(T, own, ...)` | 912 | **repaired mode**, near a degenerate condition of T alone: the search again at a target moved `perturb` off T, every root (and `own`) polished back onto T, `repaired` true |
 
 **Why four algorithms and not one.** Roots hide in four ways and each algorithm finds cases the
 others cannot. The ladder is the general one and is *not* proof — two successive grids can step over
@@ -832,7 +834,7 @@ searches for the values that are right.
 
 | symbol | what it is |
 |---|---|
-| `std::vector<IKSolution> solve(const Eigen::Matrix4d &T, int n_samples = N_SAMPLES)` | **the entry point.** Every joint-solution-vector that reaches `T`, with `known_value` and `n_samples` set, revolute joints in [-π, π). A root polished beside a pole of the closed form has `degenerate` true and the break in `watch`. Near a degenerate condition of T alone (`watch_target()`) every solution has `degenerate_target` in `warnings` and the condition in `watch`, and where none was found the vector holds one solution with `exists` false saying so |
+| `std::vector<IKSolution> solve(const Eigen::Matrix4d &T, bool repair = false, int n_samples = N_SAMPLES)` | **the entry point.** Every joint-solution-vector that reaches `T`, with `known_value` and `n_samples` set, revolute joints in [-π, π). A root polished beside a pole of the closed form has `degenerate` true and the break in `watch`. Near a degenerate condition of T alone (`watch_target()`) every solution has `degenerate_target` in `warnings` and the condition in `watch`, and where none was found the vector holds one solution with `exists` false saying so. With `repair` true, there, the search runs again at a target moved `PERTURB` (1e-7) off the condition and its roots are polished back onto `T`, `source` `"repaired"` |
 | `std::vector<Eigen::VectorXd> ikin_given(const Eigen::Matrix4d &T, double <known>)` | the conditional closed form. The assumed value is an **argument**, not a constant |
 | `int ikin_array_given(double T[4][4], double sol[][], double <known>)` | fixed-array interface |
 | `void error_curves(const Eigen::Matrix4d &T, int n, std::vector<double> &values, std::vector<std::vector<double>> &curves)` | the raw scan at ONE resolution — for plotting, and for understanding a pose that comes back empty |

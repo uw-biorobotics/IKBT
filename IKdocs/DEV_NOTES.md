@@ -1477,7 +1477,8 @@ root sets on all five robots.
   1e-16/|r_23|. All 32 axis-aligned targets with `r_23` exactly 0 returned nothing. Polishing the
   search's own roots recovered none of the missing postures; one search at a target moved 1e-7
   off T, its roots polished against T, recovered the full set at every ε (also at 1e-5 and 1e-3),
-  at 4–5× the cost. That repair was not adopted: the plan is fix or warn (roadmap S4c, S4b).
+  at 4–5× the cost. Adopted as the one-variable path's repaired mode (S4d, 2026-12-07), and
+  repair runs only when asked for, so the cost falls only on those calls.
   At r_23 = 0 the base-y row gives cos th_3 = −(Py + l_2)/l_3 from T alone, which is what
   a special-case branch would use.
 - **An atan2 swing on its own** (y and x → 0 together) needs no toy: its error stays unimodal

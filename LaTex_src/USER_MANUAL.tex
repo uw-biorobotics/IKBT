@@ -374,7 +374,13 @@ for s in ov.solve_C_Arm(T):  # one dict per joint-pose found
   miss joint-poses or find none.  Every dict then holds
   \code{'degenerate_target'}, with the condition in \code{watch};  where
   nothing was found, the list holds one dict saying so, with \code{exists}
-  False.  Move $T$ off the condition if your task allows it.
+  False.  \code{solve_<R>(T, repair=True)} (C++ \code{solve(T, true)}) fixes
+  this:  it searches again at a target moved $10^{-7}$ off the condition and
+  polishes each joint-pose found there back onto $T$ on the real arm;  those
+  dicts have \code{source} \code{'repaired'}.  On ArmRobo exactly at
+  \code{r_23} $= 0$ it finds every generating joint-pose, where the plain
+  search finds none.  Away from such a condition \code{repair=True} changes
+  nothing.
 \item If the search reached \code{MAX_SAMPLES}, it was still finding new
   solutions when it stopped, and each dict's \code{warnings} holds
   \code{'completeness_unproven'}:  every
@@ -447,7 +453,7 @@ key & type & method & meaning \\
 \code{branch} & int & all & the row of the closed form it came from, 0 .. B-1 (one-variable:  of the conditional closed form, which several roots can share;  hybrid:  of the simplified arm's, -1 from refine\_seed();  closest:  the branch whose real part seeded it, -1 from q\_current or the multistart) \\
 \code{exists} & bool & all & False:  this branch does not exist at T (an arccosine or arcsine out of range, a negative square root);  q is all NaN \\
 \code{undefined} & list of str & checked, repaired & joints that are NaN because their formula is undefined at T (a division by zero, atan2(0, 0));  [] if none \\
-\code{source} & str & all & 'symbolic' (the closed form's own value), 'repaired' (polished by damped least squares on the true arm), 'onevar', 'hybrid' or 'closest' \\
+\code{source} & str & all & 'symbolic' (the closed form's own value), 'repaired' (repaired mode: polished by damped least squares on the true arm), 'onevar', 'hybrid' or 'closest' \\
 \code{alternates} & list of dict & checked, repaired & repaired mode:  further valid joint-solution-vectors seeded from this branch, each a dict like this one \\
 \code{fk_error} & float & all & sqrt(\textbar{}\textbar{}dp\textbar{}\textbar{}\^{}2 + (W\_ROT*theta)\^{}2) between FK(q) and T;  NaN if q has NaN.  closest:  the distance that remains, 0 when T is reachable \\
 \code{cond_J} & float & all & condition number of the Jacobian at q, rotation rows scaled by W\_ROT \\
@@ -484,7 +490,7 @@ code & method & meaning \\
 \code{repaired_alternate} & checked, repaired & in alternates:  a further joint-solution-vector that repair found from a seed of this branch \\
 \code{arm_singular} & checked, repaired, one-variable, closest & \code{cond_J} is above \code{SINGULAR_COND}:  the arm is singular at q, which is one of a continuum of joint-solution-vectors \\
 \code{completeness_unproven} & one-variable & the search reached \code{MAX_SAMPLES} before two successive resolutions agreed:  every root returned reaches T, but one may be missing \\
-\code{degenerate_target} & one-variable & T is near a degenerate condition of the closed form that is the same at every value of the assumed variable (watch says which):  the search loses precision there and can miss postures, so the list may be incomplete;  when nothing was found, this is the one dict, with exists False \\
+\code{degenerate_target} & one-variable & T is near a degenerate condition of the closed form that is the same at every value of the assumed variable (watch says which):  the search loses precision there and can miss postures, so the list may be incomplete (repair=True searches again just off T);  when nothing was found, this is the one dict, with exists False \\
 \code{no_seed} & hybrid, closest & no finite seed for this branch at T (hybrid:  the simplified arm's branch does not exist there;  closest:  the closed form is undefined even in complex arithmetic):  exists is False and q is all NaN \\
 \code{bad_seed} & hybrid & the seed could not be refined (it has the wrong number of joints, or refinement raised an error):  q is all NaN \\
 \code{not_converged} & hybrid & damped least squares stopped with \code{fk_error} above tol:  the true arm may not reach T from this seed, or at all \\
@@ -707,8 +713,7 @@ one-variable:  \code{'completeness_unproven'} warning
   & the search has not settled;  raise \code{max_samples}. \\\hline
 one-variable:  \code{'degenerate_target'} warning
   & $T$ is at or near a degenerate condition of $T$ alone (\code{watch} names it):
-    the list may be incomplete.  Move $T$ a little off the condition, if the
-    task allows. \\\hline
+    the list may be incomplete.  Call again with \code{repair=True}. \\\hline
 one-variable:  \code{[]} for an end-effector-pose you believe reachable
   & raise \code{n_samples}/\code{max_samples}, and plot \code{error_curves_<R>(T)} to
     see the error curves. \\\hline

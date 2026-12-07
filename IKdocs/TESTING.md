@@ -357,7 +357,9 @@ It then does the same beside a denominator of **T alone** (ArmRobo's d_6:
 `r_23`), a degenerate condition of the target that no grid can locate. There
 the search must either find the generating joint-pose or say it may not have:
 every returned dict carries the warning `degenerate_target`, and an empty
-answer is one dict with `exists` False. Only regular targets are measured in
+answer is one dict with `exists` False. Each target is then solved again with
+`repair=True`, which must find the generating joint-pose; these rows go down to
+ε = 1e-12 and 0, where the plain search finds nothing. Only regular targets are measured in
 these rows; where the arm is singular as well (ArmRobo's `r_23` also vanishes
 with sin th_3, a break that moves with th_3), the rows above cover it.
 
@@ -369,7 +371,7 @@ A breach fails the robot: a regular target whose generating joint-pose is
 missing, an arm-singular target (cond(J) > 1e8 at the generating joint-pose)
 with no valid joint-solution-vector, any returned vector that misses T, or,
 beside a break of T alone, a missed generating joint-pose without
-`degenerate_target` on every dict. A robot whose closed form has no such
+`degenerate_target` on every dict, or one that `repair=True` does not find. A robot whose closed form has no such
 denominator is reported, not failed. The search itself is unit-tested by
 `test_ovgI` in `TestSolver029`: a toy root 1e-3 from a pole, which the search
 first misses without watch values and then finds with them.
@@ -411,7 +413,8 @@ question that path exists to answer, and a search that quietly finds six of
 eight roots round-trips perfectly. `--onevar` compares the whole root set, at
 random poses and at regular poses built beside a break of the closed form
 (`near_break_targets()`, below), where the generating joint-pose must be among
-the C++ roots as well. An arm-singular break pose is left out: both languages
+the C++ roots as well, and in repaired mode at poses on a condition of T alone
+(ArmRobo's `r_23 = 0`). An arm-singular break pose is left out: both languages
 return points of a near-continuum there.
 
 **Three kinds of compile failure, and they mean different things.** `XXXXX` is
