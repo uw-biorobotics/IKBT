@@ -31,7 +31,7 @@ import unittest
 # and they are in dicts specific to the paths.
 #  In generated C++, the struct has every member, holding its unset value (NaN, -1, empty)
 #  where its path does not fill it.
-ALL = ('symbolic', 'onevar', 'hybrid', 'closest')
+ALL = ('symbolic', 'onevar', 'hybrid', 'closest', 'redundant')
 SYM = ('symbolic',)
 SYM_OV = ('symbolic', 'onevar')
 #  (key, python type, C++ type, paths, meaning)
@@ -52,7 +52,7 @@ SOLUTION_KEYS = [
     ('source',     'str',          'std::string',                  ALL,
      "'symbolic' (the closed form's own value), 'repaired' (repaired mode: "
      "polished by damped least squares on the true arm), 'onevar', "
-     "'hybrid' or 'closest'"),
+     "'hybrid', 'closest' or 'redundant'"),
     ('alternates', 'list of dict', 'std::vector<IKSolution>',      SYM,
      'repaired mode:  further valid joint-solution-vectors seeded from this '
      'branch, each a dict like this one'),
@@ -81,6 +81,14 @@ SOLUTION_KEYS = [
      'the joint-pose damped least squares started from'),
     ('iterations', 'int',          'int',                          ('hybrid', 'closest'),
      'damped-least-squares steps taken'),
+    ('psi',        'np.ndarray',   'Eigen::VectorXd',              ('redundant',),
+     'the values of the free joints at this optimum, FREE_VARIABLES order'),
+    ('merit',      'float',        'double',                       ('redundant',),
+     'the merit maximized there:  manipulability, times the joint-limit '
+     'merit when limits were given'),
+    ('cond_Js',    'float',        'double',                       ('redundant',),
+     'condition number of the solved joints\' block of the Jacobian:  large '
+     'where the free joints stop being a good coordinate'),
 ]
 
 
@@ -116,7 +124,7 @@ WARNING_CODES = [
     ('repaired_alternate',    SYM,
      'in alternates:  a further joint-solution-vector that repair found from '
      'a seed of this branch'),
-    ('arm_singular',          ('symbolic', 'onevar', 'closest'),
+    ('arm_singular',          ('symbolic', 'onevar', 'closest', 'redundant'),
      'cond_J is above SINGULAR_COND:  the arm is singular at q, which is one '
      'of a continuum of joint-solution-vectors'),
     ('completeness_unproven', ('onevar',),
@@ -214,7 +222,7 @@ class TestSolver036(unittest.TestCase):
     #  Where warning codes are written:  python generators emit them into
     #  the generated modules, the C++ ones and the headers into <Robot>.cpp.
     PY_PRODUCERS = ['output_checked_python.py', 'output_onevar_python.py',
-                    'output_hybrid_python.py']
+                    'output_hybrid_python.py', 'output_redundant_python.py']
     CPP_PRODUCERS = ['../Cpp_src/ikbt_checked.h', 'output_cpp_onevar.py',
                      'output_cpp_hybrid.py']
 

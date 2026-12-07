@@ -70,6 +70,7 @@ from ikbtfunctions.texwidth import TestSolver026
 from ikbtleaves.assigner_leaf import TestSolver027
 from ikbtleaves.onevar_ik    import TestSolver028
 from ikbtfunctions.output_onevar_python import TestSolver029
+from ikbtfunctions.output_redundant_python import TestSolver042
 from ikbtfunctions.output_cpp_common import TestSolver031
 from ikbtleaves.disambiguate import TestSolver032
 from ikbtfunctions.ik_robots import TestSolver034
@@ -424,6 +425,7 @@ if __name__ == '__main__':
     suite3.addTest(TestSolver037())   # subspace.py       # generic rank from the DH table
     suite3.addTest(TestSolver038())   # redundancy.py     # the rank gate and its leaves
     suite3.addTest(TestSolver041())   # ik_classes.py     # sums of angles of any length
+    suite3.addTest(TestSolver042())   # output_redundant_python.py # the redundant search
     suite3.addTest(TestSolver039())   # nullspace.py      # null space, guards, merits
     suite1.addTest(TestSolver009())   # helperfunctions.py
 

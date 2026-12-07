@@ -407,6 +407,33 @@ def emit_onevar_outputs(R, unks, onevar):
     ocr.write_onevar_cpp(R, R.solutionSet, known)
 
 
+def emit_redundant_outputs(R, unks, redundant):
+    '''Write the python artifacts for a REDUNDANT solve (roadmap S5).
+
+       R          the arm -- nothing approximated;  R.subspace holds its rank
+       unks       its unknowns, MINUS the free joints
+       redundant  the blackboard's redundant_source dict
+
+           CodeGen/Python/IK_redundant<Robot>.py    solve():  the best
+                                                    joint-poses  <- the entry point
+           CodeGen/Python/IK_conditional<Robot>.py  closed form, free joints in
+           CodeGen/Python/FK_numeric<Robot>.py      this arm's FK and Jacobian
+
+       Not yet:  the LaTeX report and C++ (S5 step 4, S7).  NOT
+       IK_equations<Robot>.py:  the closed form holds for every value of the
+       free joints, so it is not one unconditional inverse kinematics.'''
+    from ikbtfunctions import output_redundant_python as orp
+    free = list(redundant['free'])
+    #  The code is written from FinalEqnMatrix, which the report normally
+    #  builds;  there is no report yet, so build it here (as emit_outputs does).
+    R.make_LHS_versions()
+    op.output_python_code(R, R.solutionSet, free=free)
+    emit_fk_python(R.Mech, R.name,
+                   what='Forward kinematics and Jacobian for %s' % R.name)
+    m_rank = (getattr(R, 'subspace', None) or {}).get('m', R.Mech.ndof - len(free))
+    orp.write_redundant_top(R.Mech, R.name, free, m_rank)
+
+
 def print_solved_equations(unks):
     '''Dump the equations that were actually used to solve each variable.'''
 

@@ -303,7 +303,7 @@ def sqrt_dc(x):
 #   Output python code to   evaluate the inverse kinematic equations
 #
 
-def output_python_code(Robot, groups, known=None):
+def output_python_code(Robot, groups, known=None, free=None):
     """Write the generated python IK for `Robot`.
 
        Output filename convention:
@@ -313,7 +313,13 @@ def output_python_code(Robot, groups, known=None):
        known='th_2'     CodeGen/Python/IK_conditional<Robot>.py,
                         ikin_<Robot>_given(T, th_2) -- the ONE-VARIABLE branch's
                         closed form, valid only where th_2 is right
+       free=['th_4', 'th_5']   CodeGen/Python/IK_conditional<Robot>.py,
+                        ikin_<Robot>_given(T, th_4, th_5) -- a REDUNDANT arm's
+                        closed form, valid at every value of the free joints
+                        (where a branch exists);  IK_redundant<Robot>.py
+                        chooses the values
 """
+    given = [known] if known else list(free or [])
 
     print('\n\n\n                       Starting IK Python Output work \n\n\n')
 
@@ -364,7 +370,7 @@ def sqrt_dc(x):
     DirName = 'CodeGen/Python/'
     if not os.path.isdir(DirName):      #  generated dir, not in a fresh clone
         os.makedirs(DirName)
-    fname = DirName + ('IK_conditional' if known else 'IK_equations') + orig_name + '.py'
+    fname = DirName + ('IK_conditional' if given else 'IK_equations') + orig_name + '.py'
     f = open(fname, 'w')
 
     importString = importString.replace('**Robot**', Robot.name)
@@ -392,10 +398,10 @@ def sqrt_dc(x):
 
     indent = '    ' # 4 spaces
 
-    funcname = 'ikin_' + py_identifier(orig_name) + ('_given' if known else '')
+    funcname = 'ikin_' + py_identifier(orig_name) + ('_given' if given else '')
 
-    #  The argument list, and the one extra name the function body may use.
-    arglist = 'T' + (', ' + known if known else '')
+    #  The argument list, and the extra names the function body may use.
+    arglist = 'T' + ''.join(', ' + g for g in given)
 
     #  MODULE LEVEL, and before the def:  printed inside the function body at
     #  column 0 they close the function early and make the next indented line
@@ -417,14 +423,15 @@ def sqrt_dc(x):
     #  it IS known, by assumption, and leaving it out would return a joint
     #  vector with a hole in it.  It is a column like any other;  its value is
     #  the argument.
-    joint_cols = [j for j in jnames if j in order or j == known]
-    unsolved   = [j for j in jnames if j not in order and j != known]
+    joint_cols = [j for j in jnames if j in order or j in given]
+    unsolved   = [j for j in jnames if j not in order and j not in given]
     aux_cols   = [nm for nm in order if nm not in jnames]
 
-    if known:
+    if given:
         print('#  EVERY branch is returned, in a FIXED position, whether or', file=f)
         print('#  not it exists at this pose -- a branch that does not comes', file=f)
-        print('#  back with NaN in it.  IK_onevar%s.py indexes branches by' % orig_name, file=f)
+        print('#  back with NaN in it.  IK_%s%s.py indexes branches by'
+              % ('onevar' if known else 'redundant', orig_name), file=f)
         print('#  position, so row i must be the same branch at every value.', file=f)
     print('#  Joint values returned by %s(), in this order:' % funcname, file=f)
     print('JOINT_NAMES = %r' % joint_cols, file=f)
@@ -449,6 +456,15 @@ def sqrt_dc(x):
         print('#  for the values that are, and is what you should normally call.',
               file=f)
         print('KNOWN_VARIABLE = %r' % known, file=f)
+        print('', file=f)
+    elif given:
+        print('#  REDUNDANT ARM.  %s %s FREE:  an INPUT, and every value gives'
+              % (', '.join(given), 'is' if len(given) == 1 else 'are'), file=f)
+        print('#  a joint-solution-vector wherever the branch exists.', file=f)
+        print('#  IK_redundant%s.py chooses the values, and is what you should' % orig_name,
+              file=f)
+        print('#  normally call.', file=f)
+        print('FREE_VARIABLES = %r' % given, file=f)
         print('', file=f)
     print('def', funcname + '(%s):' % arglist, file=f) # no indent
     print(indent+'if(T.shape != (4,4)):', file=f)
@@ -549,7 +565,7 @@ def sqrt_dc(x):
     for row in rows:
         #  `known` has no column in the solution matrix -- nothing solved it --
         #  so its cell is the argument's own name.
-        vals = [known if j == known else row[order.index(j)] for j in joint_cols]
+        vals = [j if j in given else row[order.index(j)] for j in joint_cols]
         print(indent + 'solution_list.append( [ ' + ', '.join(vals) + ' ] )',
               file=f)
 
@@ -651,7 +667,7 @@ if __name__ == "__main__":
 
     # try the IK
 
-    sols = ''' + funcname + '''(''' + ('T1' if not known else 'T1, 0.3') + ''')
+    sols = ''' + funcname + '''(''' + 'T1' + ', 0.3' * len(given) + ''')
 
     print('  joint order: ', JOINT_NAMES)
     for i, sol in enumerate(sols):

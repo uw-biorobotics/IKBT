@@ -167,7 +167,7 @@ struct IKSolution {
     int branch = -1;                         // row of the closed form it came from, 0 .. B-1
     bool exists = true;                      // false:  no such branch at T, q all NaN
     std::vector<std::string> undefined;      // joints NaN because a formula is undefined
-    std::string source = "symbolic";         // "symbolic", "repaired", "onevar", "hybrid"
+    std::string source = "symbolic";         // "symbolic", "repaired", "onevar", "hybrid", "closest", "redundant"
     std::vector<IKSolution> alternates;      // repaired mode:  more valid vectors from this branch
     double fk_error = std::numeric_limits<double>::quiet_NaN();   // sqrt(||dp||^2 + (W_ROT*theta)^2)
     double cond_J = std::numeric_limits<double>::quiet_NaN();     // cond(J), rotation rows scaled
@@ -178,6 +178,9 @@ struct IKSolution {
     int n_samples = -1;                      // one-variable:  the grid resolution it settled at
     Eigen::VectorXd q_seed;                  // hybrid:  where damped least squares started
     int iterations = -1;                     // hybrid:  damped-least-squares steps taken
+    Eigen::VectorXd psi;                     // redundant:  the free joints' values
+    double merit = std::numeric_limits<double>::quiet_NaN();    // redundant:  the merit maximized
+    double cond_Js = std::numeric_limits<double>::quiet_NaN();  // redundant:  cond of the solved joints' block
 };
 
 

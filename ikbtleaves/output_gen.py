@@ -26,7 +26,8 @@
 import b3 as b3          # behavior trees
 
 from ikbtfunctions.ik_driver import (emit_outputs, emit_hybrid_outputs,
-                                     emit_onevar_outputs, load_robot)
+                                     emit_onevar_outputs, emit_redundant_outputs,
+                                     load_robot)
 
 import ikbtbasics.dh_analysis as da
 
@@ -118,12 +119,11 @@ class report_gen(b3.Action):
         if redundant:
             #  REDUNDANT.  The closed form holds for every value of the free
             #  joints, so it is not an unconditional IK either, and it must
-            #  not be written as IK_equations<Robot>.py.  Its own outputs
-            #  (IK_redundant<Robot>.py, the report sections) are S5 step 3;
-            #  until then nothing is written.
+            #  not be written as IK_equations<Robot>.py.  Python only for now:
+            #  the report and C++ come later (S5 step 4, S7).
             print(self.Name, f": {R.name} solved with free joint(s) "
-                  f"{', '.join(redundant['free'])};  the redundant outputs "
-                  'are not built yet, so nothing is written.')
+                  f"{', '.join(redundant['free'])}.")
+            emit_redundant_outputs(R, unks, redundant)
             return b3.SUCCESS
 
         if onevar:
