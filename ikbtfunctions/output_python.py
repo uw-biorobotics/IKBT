@@ -593,6 +593,16 @@ def ''' + funcname + '''_labeled(''' + arglist + '''):
         try:
             from ikbtfunctions.output_checked_python import given_watch_section
             print(given_watch_section(Robot, known), file=f)
+            #  The special cases (redundancy_design.md §4.7):  NOT conditional
+            #  -- each is exact on its own condition of the target --  but they
+            #  share this module's guards and its watch table, which says when
+            #  IK_onevar's repaired mode uses them.
+            from ikbtfunctions.output_checked_python import (
+                guarded_closed_form, special_closed_forms, write_special_python)
+            G = guarded_closed_form(Robot, known=known)
+            write_special_python(special_closed_forms(Robot, G),
+                                 py_identifier(orig_name),
+                                 lambda t='': print(t, file=f))
         except Exception as e:
             print('output_python: no watch values for %s (%s: %s)'
                   % (orig_name, type(e).__name__, str(e)[:100]))

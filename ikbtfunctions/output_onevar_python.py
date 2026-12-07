@@ -790,10 +790,20 @@ def _target_breaks_**IDENT**(T):
        imprecise or not at all (ArmRobo's d_6 divides by r_23;  DEV_NOTES).
        Read at TARGET_PROBES values, keeping the smallest finite magnitude,
        so a branch undefined at one value cannot hide it."""
+    best = _target_values_**IDENT**(T)
+    return [{'variable': cond_ik.WATCHES[k][0], 'form': cond_ik.WATCHES[k][1],
+             'condition': cond_ik.WATCHES[k][2], 'value': float(best[k])}
+            for k in sorted(best) if best[k] < WATCH_TOL]
+
+
+def _target_values_**IDENT**(T):
+    """{k: |watch value|} for the watch values of T alone (TARGET_WATCHES),
+       the smallest finite magnitude over TARGET_PROBES values of the
+       assumed variable."""
     fn = getattr(cond_ik, 'watch_**IDENT**_given', None)
     ks = set(getattr(cond_ik, 'TARGET_WATCHES', None) or [])
     if fn is None or not ks:
-        return []
+        return {}
     best = {}
     for i in range(TARGET_PROBES):
         v = SEARCH_LO + (SEARCH_HI - SEARCH_LO) * (i + 0.5) / TARGET_PROBES
@@ -807,17 +817,62 @@ def _target_breaks_**IDENT**(T):
                 x = abs(row[j])
                 if k in ks and x == x and x < best.get(k, float('inf')):
                     best[k] = x
-    return [{'variable': cond_ik.WATCHES[k][0], 'form': cond_ik.WATCHES[k][1],
-             'condition': cond_ik.WATCHES[k][2], 'value': float(best[k])}
-            for k in sorted(best) if best[k] < WATCH_TOL]
+    return best
 
 
-def _warn_target_**IDENT**(T, out, n):
+def _special_roots_**IDENT**(T, out, n, settled):
+    """Repaired mode:  the rows of every special case (cond_ik.SPECIAL,
+       redundancy_design.md §4.7) whose condition T is on or near, polished
+       on the true arm and added to out where they are new, source
+       'special', warning special_case.  Returns how many were added."""
+    fns = getattr(cond_ik, '_SPECIAL_FNS', None) or []
+    if not fns:
+        return 0
+    best = _target_values_**IDENT**(T)
+    added = 0
+    for (subs, ks, _), fn in zip(cond_ik.SPECIAL, fns):
+        if not any(best.get(k, float('inf')) < WATCH_TOL for k in ks):
+            continue
+        with np.errstate(all='ignore'):
+            rows = fn(T)
+        for q in rows:
+            q = np.asarray(q, dtype=float)
+            if not np.all(np.isfinite(q)):
+                continue
+            r = solve_numeric(true_fk.fk_**IDENT**, true_fk.jacobian_**IDENT**,
+                              q, T, w_rot=W_ROT, tol=POLISH_TOL,
+                              max_iter=POLISH_FINISH)
+            qq = _wrap_q(r['q'])
+            if not r['metric'] <= POLISH_ACCEPT:
+                continue
+            if any(np.all(np.abs(np.where(REVOLUTE, (qq - s['q'] + np.pi) % (2 * np.pi) - np.pi,
+                                          qq - s['q'])) < DEDUP_TOL)
+                   for s in out if s['exists']):
+                continue
+            d = _as_solution_**IDENT**({'q': qq, 'branch': -1,
+                                     'known_value': float(qq[KNOWN_INDEX])},
+                                    T, n, settled)
+            d['source'] = 'special'
+            _warn(d, 'special_case')
+            out.append(d)
+            added += 1
+    return added
+
+
+def _warn_target_**IDENT**(T, out, n, repaired=False):
     """Mark every solution degenerate_target where T is near a degenerate
        condition of T alone.  An empty answer says so too:  one dict with
-       exists False, so [] keeps meaning nothing found AND nothing near."""
+       exists False, so [] keeps meaning nothing found AND nothing near.
+       repaired:  a special case supplied roots, so the list is not
+       short:  each dict is still marked degenerate with the condition in
+       watch, but without the warning or the placeholder."""
     near = _target_breaks_**IDENT**(np.asarray(T, dtype=float))
     if not near:
+        return out
+    if repaired:
+        for s in out:
+            s['degenerate'] = True
+            s['watch'] = s['watch'] + [dict(w) for w in near]
         return out
     if not out:
         out = [{'q': np.full(NDOF, np.nan), 'branch': -1, 'exists': False,
@@ -833,7 +888,7 @@ def _warn_target_**IDENT**(T, out, n):
 
 
 def solve_**IDENT**(T, n_samples=N_SAMPLES, tol=None, refine_iters=80,
-               max_samples=MAX_SAMPLES):
+               max_samples=MAX_SAMPLES, repair=False):
     """Goal pose T (4x4) -> every joint-solution-vector that reaches it.
 
        A list of dicts, one per root found (ikbtfunctions/solution_keys.py):
@@ -860,7 +915,14 @@ def solve_**IDENT**(T, n_samples=N_SAMPLES, tol=None, refine_iters=80,
        [] means no solution was FOUND, which is not quite "unreachable".
        Near a degenerate condition of T alone every dict carries the warning
        degenerate_target and the condition in watch, and where nothing was
-       found the list holds one dict with exists False saying so."""
+       found the list holds one dict with exists False saying so.
+
+       repair=True:  there, the rows of a SPECIAL CASE -- the arm solved
+       again on that condition (redundancy_design.md §4.7) -- are polished
+       on the true arm and added where new, source 'special', warning
+       special_case;  the others are still marked degenerate, without
+       degenerate_target.  Away from such a condition repair changes
+       nothing."""
 
     tol = ACCEPT_TOL if tol is None else tol
     cache = {}
@@ -870,8 +932,10 @@ def solve_**IDENT**(T, n_samples=N_SAMPLES, tol=None, refine_iters=80,
         sols = _solve_at_**IDENT**(T, n, cache, tol, refine_iters)
         settled = prev is not None and _same_postures(prev, sols)
         if settled or 2 * n > int(max_samples):
-            return _warn_target_**IDENT**(
-                T, [_as_solution_**IDENT**(s, T, n, settled) for s in sols], n)
+            out = [_as_solution_**IDENT**(s, T, n, settled) for s in sols]
+            added = _special_roots_**IDENT**(np.asarray(T, dtype=float), out, n,
+                                           settled) if repair else 0
+            return _warn_target_**IDENT**(T, out, n, repaired=added > 0)
         prev = sols
         n *= 2
 

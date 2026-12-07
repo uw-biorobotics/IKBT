@@ -103,20 +103,7 @@ inline double sqrt_w(double u, WatchBuf &w, int k)
 }
 
 
-//  The guards inside a SPECIAL CASE (redundancy_design.md §4.7):  the same
-//  functions, NaN at an exact fault, recording nothing.  A special case's
-//  own degenerate conditions are left to the polish.  Chosen by the buffer
-//  type, so the generator prints the same guarded text.
-struct NoWatch {};
-
-inline double den_w(double D, NoWatch &, int) { return D != 0.0 ? D : NaN; }
-inline double atan2_w(double y, double x, NoWatch &, int)
-{
-    return (y != 0.0 || x != 0.0) ? std::atan2(y, x) : NaN;
-}
-inline double acos_w(double a, NoWatch &, int) { return (-1.0 <= a && a <= 1.0) ? std::acos(a) : NaN; }
-inline double asin_w(double a, NoWatch &, int) { return (-1.0 <= a && a <= 1.0) ? std::asin(a) : NaN; }
-inline double sqrt_w(double u, NoWatch &, int) { return u >= 0.0 ? std::sqrt(u) : NaN; }
+//  The guards inside a special case take a NoWatch buffer:  ikbt_types.h.
 
 
 //  The guards continued to COMPLEX arguments, for ikin_complex(), the
@@ -160,15 +147,7 @@ struct WatchInfo {
 };
 
 using RowsFn = std::function<std::vector<Eigen::VectorXd>(const Eigen::Matrix4d &, WatchBuf &)>;
-using SpecialRowsFn = std::function<std::vector<Eigen::VectorXd>(const Eigen::Matrix4d &)>;
-
-//  One special case:  the arm solved again on a clean degenerate condition
-//  (redundancy_design.md §4.7).  Repaired mode seeds from its rows where a
-//  watch value in watch_ks is below watch_tol.
-struct SpecialCase {
-    std::vector<int> watch_ks;               // the watch values whose conditions it solves
-    SpecialRowsFn rows;                      // its rows, JOINT_NAMES order, NaN in place
-};
+//  SpecialCase (one special case:  watch_ks and rows) is in ikbt_types.h.
 using CondFn = std::function<double(const Eigen::VectorXd &)>;
 
 struct CheckedArm {

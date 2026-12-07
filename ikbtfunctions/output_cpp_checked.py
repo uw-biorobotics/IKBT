@@ -81,6 +81,43 @@ def _cstr(s):
     return '"' + s.replace('\\', '\\\\').replace('"', '\\"') + '"'
 
 
+def write_special_cpp(specials, ndof, p):
+    """Emit special_<i>(T) for each special case (special_closed_forms()):
+       its rows in JOINT_NAMES order, NaN in place, guards on a NoWatch
+       buffer.  Shared by the symbolic path's checked section and the
+       one-variable section;  the twin of write_special_python()."""
+    if specials:
+        p('//  SPECIAL CASES:  the arm solved again on a clean degenerate condition')
+        p('//  of the closed form above (redundancy_design.md §4.7).  Exact on the')
+        p('//  condition, close to it nearby;  repaired mode polishes each row on')
+        p('//  the true arm.')
+    for i, sc in enumerate(specials):
+        p('//  ' + ', '.join(f'{k} = {v}' for k, v in sc['subs'].items()) + ', for:  '
+          + '; '.join(c[:80] for c in sc['conditions']))
+        p(f'inline std::vector<Eigen::VectorXd> special_{i}(const Eigen::Matrix4d &T)')
+        p('{')
+        p(pose_unpack_cpp())
+        p('    NoWatch _w;')
+        p('    (void) _w;')
+        if sc['joint']:
+            p(f"    const double {sc['joint']} = {sc['value']!r};")
+        lhs_s = [lhs for _, eqs in sc['body'] for lhs, _ in eqs]
+        for v in lhs_s:
+            p(f'    double {v} = std::numeric_limits<double>::quiet_NaN();')
+        for var, eqs in sc['body']:
+            p(f'    //  {var}')
+            for lhs, g in eqs:
+                p(f'    {lhs} = {guarded_cpp(g)};')
+        if lhs_s:
+            p('    ' + '; '.join(f'(void) {v}' for v in lhs_s) + ';')
+        p('    std::vector<Eigen::VectorXd> rows;')
+        for row in sc['slot_rows']:
+            p(f'    {{ Eigen::VectorXd s({ndof}); s << {", ".join(row)}; rows.push_back(s); }}')
+        p('    return rows;')
+        p('}')
+        p()
+
+
 def write_checked_cpp(Robot, f):
     '''Emit the checked-and-repaired section of a robot's <Robot>.cpp into
        the open stream f.  Needs fk(), jacobian() and cond() earlier in the
@@ -171,34 +208,7 @@ def write_checked_cpp(Robot, f):
     #  The special cases (redundancy_design.md §4.7), the twin of
     #  write_special_python():  the same guarded text, the NoWatch overloads.
     specials = special_closed_forms(Robot, G)
-    if specials:
-        p('//  SPECIAL CASES:  the arm solved again on a clean degenerate condition')
-        p('//  of the closed form above.  Exact on the condition, close to it nearby;')
-        p('//  repaired mode polishes each row on the true arm.')
-    for i, sc in enumerate(specials):
-        p(f'//  {sc["joint"]} = {sc["value"]!r}, for:  '
-          + '; '.join(c[:80] for c in sc['conditions']))
-        p(f'inline std::vector<Eigen::VectorXd> special_{i}(const Eigen::Matrix4d &T)')
-        p('{')
-        p(pose_unpack_cpp())
-        p('    NoWatch _w;')
-        p('    (void) _w;')
-        p(f"    const double {sc['joint']} = {sc['value']!r};")
-        lhs_s = [lhs for _, eqs in sc['body'] for lhs, _ in eqs]
-        for v in lhs_s:
-            p(f'    double {v} = std::numeric_limits<double>::quiet_NaN();')
-        for var, eqs in sc['body']:
-            p(f'    //  {var}')
-            for lhs, g in eqs:
-                p(f'    {lhs} = {guarded_cpp(g)};')
-        if lhs_s:
-            p('    ' + '; '.join(f'(void) {v}' for v in lhs_s) + ';')
-        p('    std::vector<Eigen::VectorXd> rows;')
-        for row in sc['slot_rows']:
-            p(f'    {{ Eigen::VectorXd s({ndof}); s << {", ".join(row)}; rows.push_back(s); }}')
-        p('    return rows;')
-        p('}')
-        p()
+    write_special_cpp(specials, ndof, p)
 
     #  The robot, for the generic code.
     p('//  This robot, for Cpp_src/ikbt_checked.h.')

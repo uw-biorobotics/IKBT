@@ -57,7 +57,7 @@ class clear_state(b3.Action):
             #  the special-cases loop runs a solver inside itself
             #  (special_cases.KEYS)
             'special_queue', 'special_main', 'special_current',
-            'special_cases', 'special_report', 'special_mod',
+            'special_cases', 'special_report', 'special_mod', 'special_done',
             'TotalCost')
 
     def __init__(self):

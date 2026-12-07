@@ -38,6 +38,7 @@
 #endif
 
 #include <cmath>
+#include <functional>
 #include <limits>
 #include <string>
 #include <utility>
@@ -207,7 +208,8 @@ inline const std::vector<std::pair<std::string, std::string> > &warning_codes()
         {"special_case",
          "q comes from a special case:  the arm solved again on the "
          "degenerate condition in watch, then polished on the arm (repaired "
-         "mode;  in alternates, a further one)"},
+         "mode;  in alternates, a further one;  one-variable:  a root the "
+         "search had not found)"},
         {"repaired_alternate",
          "in alternates:  a further joint-solution-vector that repair found "
          "from a seed of this branch"},
@@ -243,6 +245,35 @@ inline const std::vector<std::pair<std::string, std::string> > &warning_codes()
     };
     return table;
 }
+
+//  The guards inside a SPECIAL CASE (redundancy_design.md §4.7):  the same
+//  functions, NaN at an exact fault, recording nothing.  A special case's
+//  own degenerate conditions are left to the polish.  Chosen by the buffer
+//  type, so the generator prints the same guarded text.  Here, not in
+//  ikbt_checked.h, because both the symbolic and the one-variable path use it.
+struct NoWatch {};
+
+inline double den_w(double D, NoWatch &, int) { return D != 0.0 ? D : std::numeric_limits<double>::quiet_NaN(); }
+inline double atan2_w(double y, double x, NoWatch &, int)
+{
+    return (y != 0.0 || x != 0.0) ? std::atan2(y, x) : std::numeric_limits<double>::quiet_NaN();
+}
+inline double acos_w(double a, NoWatch &, int) { return (-1.0 <= a && a <= 1.0) ? std::acos(a) : std::numeric_limits<double>::quiet_NaN(); }
+inline double asin_w(double a, NoWatch &, int) { return (-1.0 <= a && a <= 1.0) ? std::asin(a) : std::numeric_limits<double>::quiet_NaN(); }
+inline double sqrt_w(double u, NoWatch &, int) { return u >= 0.0 ? std::sqrt(u) : std::numeric_limits<double>::quiet_NaN(); }
+
+
+using SpecialRowsFn = std::function<std::vector<Eigen::VectorXd>(const Eigen::Matrix4d &)>;
+
+//  One special case:  the arm solved again on a clean degenerate condition
+//  (redundancy_design.md §4.7).  Repaired mode -- symbolic and one-variable
+//  -- uses its rows where a watch value in watch_ks is below the watch
+//  tolerance.
+struct SpecialCase {
+    std::vector<int> watch_ks;               // the watch values whose conditions it solves
+    SpecialRowsFn rows;                      // its rows, JOINT_NAMES order, NaN in place
+};
+
 
 //  The meaning of one warning code;  empty if it is not one.
 inline std::string warning_meaning(const std::string &code)

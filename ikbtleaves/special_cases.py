@@ -51,7 +51,11 @@ VALIDATE_TOL = 1e-7
 #  The blackboard keys this file owns.  clear_state.KEEP lists them too, so
 #  the special solver's own clear_state does not wipe the queue it runs in.
 KEYS = ('special_queue', 'special_main', 'special_current', 'special_cases',
-        'special_report', 'special_mod')
+        'special_report', 'special_mod', 'special_done')
+
+#  The entries of T, the only symbols a condition of the target may hold
+#  besides the arm's parameters.
+T_SYMBOLS = {f'r_{i}{j}' for i in (1, 2, 3) for j in (1, 2, 3)} | {'Px', 'Py', 'Pz'}
 
 
 def _base(bb):
@@ -69,10 +73,14 @@ def _robot_name(R):
 #   The catalog:  the main solution's formula-only conditions
 #
 
-def catalog(R):
-    '''(entries, mod):  the degenerate conditions of R's closed form whose
-       zero is formula only (the arm regular there), each with its watch
-       indices ks, and the checked module they were measured on.
+def catalog(R, known=None):
+    '''(entries, mod, ident):  the degenerate conditions of R's closed form
+       whose zero is formula only (the arm regular there), each with its
+       watch indices ks, and the checked module they were measured on.
+       known:  the one-variable path's assumed variable;  then the entries
+       are the conditions of T alone, and there is no module.  On that path
+       a condition's zero can be an arm singularity in places (ArmRobo's
+       r_23 = 0 includes sin th_3 = 0);  the check sorts that out.
 
        Measured exactly as the report measures them
        (degenerate_conditions.analyze()), on a DEEP COPY of R written to a
@@ -87,6 +95,21 @@ def catalog(R):
     Rc.create_solution_set()
     Rc.make_LHS_versions()
     name = _robot_name(Rc)
+    if known:
+        #  THE ONE-VARIABLE PATH:  the conditions that do not move with the
+        #  assumed variable, which S4c already picks (target_watches()).
+        #  Conditions that do move with it are the search's to handle (S4a).
+        from ikbtfunctions.degenerate_conditions import _strip
+        from ikbtfunctions.output_checked_python import (guarded_closed_form,
+                                                         target_watches)
+        G = guarded_closed_form(Rc, known=known)
+        groups = {}
+        for k in target_watches(G, known):
+            e = G['cat'].entries[k]
+            groups.setdefault((e['variable'], e['form'], _strip(e['condition'])),
+                              []).append(k)
+        return ([{'variable': v, 'form': f, 'condition': c, 'ks': ks}
+                 for (v, f, c), ks in groups.items()], None, py_identifier(name))
     d = tempfile.mkdtemp(prefix='ikbt_special_')
     try:
         write_fk_module(Rc.Mech, name, jacobian=True, dirname=d)
@@ -113,13 +136,11 @@ class degenerate_catalog(b3.Action):
     def tick(self, tick):
         bb = tick.blackboard
         R = bb.get('Robot')
-        #  The symbolic path only, for now (redundancy_design.md §4.7 adds
-        #  the one-variable path next).
-        if R is None or bb.get('onevar_source') or bb.get('hybrid_source') \
-                or bb.get('no_progress'):
+        if R is None or bb.get('hybrid_source') or bb.get('no_progress'):
             return b3.FAILURE
+        known = (bb.get('onevar_source') or {}).get('known')
         try:
-            entries, mod, ident = catalog(R)
+            entries, mod, ident = catalog(R, known)
         except Exception as e:
             print(self.Name, f': not measured -- {type(e).__name__}: {e}')
             return b3.FAILURE
@@ -128,6 +149,7 @@ class degenerate_catalog(b3.Action):
             return b3.FAILURE
         bb.set('special_catalog', entries)
         bb.set('special_mod', (mod, ident))
+        bb.set('special_done', 0)
         return b3.SUCCESS
 
 
@@ -154,13 +176,21 @@ class clean_test(b3.Action):
         bb = tick.blackboard
         mod, ident = bb.get('special_mod')
         queue, report = [], []
+        R = bb.get('Robot')
+        params = {str(p) for p in (getattr(R, 'params', None) or [])}
+        params |= {str(p) for p in (R.Mech.pvals or {})}
         for e in bb.get('special_catalog') or []:
             what = f"{e['variable']} {e['form']}: {e['condition']}"
-            pairs = dc.clean_joint_values(mod, ident, e['ks'])
-            if not pairs:
+            tsubs = target_substitution(e['condition'], params)
+            if tsubs:
+                found = [tsubs]
+            elif mod is not None:
+                found = [{j: v} for j, v in dc.clean_joint_values(mod, ident, e['ks'])]
+            else:
+                found = []
+            if not found:
                 report.append({'condition': what, 'outcome': 'not clean'})
-            for joint, value in pairs:
-                subs = {joint: value}
+            for subs in found:
                 for c in queue:
                     if c['subs'] == subs:
                         c['conditions'].append(what)
@@ -181,8 +211,47 @@ class clean_test(b3.Action):
         return b3.SUCCESS if queue else b3.FAILURE
 
 
+def _value(v):
+    '''A substitution's value as sympy:  a joint's float as the multiple of
+       pi it is, a target entry's expression as it is.'''
+    return sp.nsimplify(v, [sp.pi]) if isinstance(v, (int, float)) else sp.sympify(v)
+
+
 def _subs_text(subs):
-    return ', '.join(f'{k} = {sp.nsimplify(v, [sp.pi])}' for k, v in subs.items())
+    return ', '.join(f'{k} = {_value(v)}' for k, v in subs.items())
+
+
+def target_substitution(condition, params):
+    '''The substitution {T entry: expression} a condition of T ALONE amounts
+       to, or None:  the second kind of clean condition
+       (redundancy_design.md §4.7).  Every part 'e = 0' (an atan2's two
+       arguments are two parts) must mention only entries of T and the
+       arm's parameters, and be linear in some entry of T, which it is then
+       solved for:  'r_23 = 0' -> {r_23: 0}, 'Px = 0 and Py = 0' -> both.
+       A domain edge ('... = +-1') is not a substitution.'''
+    out = {}
+    for part in condition.split(' and '):
+        part = part.strip()
+        if not part.endswith(' = 0'):
+            return None
+        try:
+            e = sp.sympify(part[:-4])
+        except (sp.SympifyError, SyntaxError, TypeError):
+            return None
+        names = {str(x) for x in e.free_symbols}
+        tnames = sorted(names & T_SYMBOLS)
+        if not tnames or names - T_SYMBOLS - params:
+            return None
+        for t in tnames:
+            x = sp.Symbol(t)
+            if t not in out and sp.degree(e, x) == 1:
+                sol = sp.solve(e, x)
+                if len(sol) == 1:
+                    out[t] = sol[0]
+                    break
+        else:
+            return None
+    return out or None
 
 
 #####################################################################
@@ -197,7 +266,7 @@ def substituted_problem(name, subs):
        unknowns:  it is a constant now, not something to solve for.'''
     from ikbtleaves.onevar_ik import fresh_problem
     R, unks = fresh_problem(name)
-    S = {sp.Symbol(k): sp.nsimplify(v, [sp.pi]) for k, v in subs.items()}
+    S = {sp.Symbol(k): _value(v) for k, v in subs.items()}
     for Meq in R.mequation_list:
         Meq.Td = Meq.Td.subs(S)
         Meq.Ts = Meq.Ts.subs(S)
@@ -233,6 +302,7 @@ class install_condition(b3.Action):
         c = queue.pop(0)
         bb.set('special_queue', queue)
         bb.set('special_current', c)
+        bb.set('special_done', (bb.get('special_done') or 0) + 1)
         name = _robot_name(bb.get('special_main')['Robot'])
         try:
             R, keep = substituted_problem(name, c['subs'])
@@ -254,12 +324,7 @@ def _rows_at(R, subs, jsyms, pv, T):
        jsyms order (the substituted joints at their values);  None for a row
        that does not evaluate to a real vector.  As
        scripts/check_solution_sets.check_pose() evaluates an ordinary solve.'''
-    pose = dict(pv)
-    for i in range(3):
-        for j in range(3):
-            pose[sp.Symbol(f'r_{i + 1}{j + 1}')] = T[i, j]
-    for k, nm in enumerate(('Px', 'Py', 'Pz')):
-        pose[sp.Symbol(nm)] = T[k, 3]
+    pose = _pose_values(T, pv)
     for k, v in subs.items():
         pose[sp.Symbol(k)] = v
     order = [n.unknown.name for n in R.solution_nodes]
@@ -277,6 +342,56 @@ def _rows_at(R, subs, jsyms, pv, T):
                         for j in jsyms])
         except (ValueError, TypeError, KeyError):
             out.append(None)
+    return out
+
+
+def _pose_values(T, pv):
+    vals = dict(pv)
+    for i in range(3):
+        for j in range(3):
+            vals[sp.Symbol(f'r_{i + 1}{j + 1}')] = T[i, j]
+    for k, nm in enumerate(('Px', 'Py', 'Pz')):
+        vals[sp.Symbol(nm)] = T[k, 3]
+    return vals
+
+
+def _onto_condition(q, tsubs, fk, pv, free, iters=60, tol=1e-13):
+    """q moved onto a condition of the target (tsubs, {T entry: value}) by
+       Newton steps on the joints in `free`, least-norm;  None if it does
+       not get there.  The residual of each entry is its value in FK(q)
+       minus the substituted expression evaluated there."""
+    fns = [(sp.Symbol(t), _value(v)) for t, v in tsubs.items()]
+
+    def resid(qq):
+        T = np.asarray(fk(qq), dtype=float)
+        vals = _pose_values(T, pv)
+        return np.array([float(vals[t]) - float(sp.sympify(v).subs(vals))
+                         for t, v in fns])
+
+    q = np.array(q, dtype=float)
+    for _ in range(iters):
+        r = resid(q)
+        if np.max(np.abs(r)) < tol:
+            return q
+        J = np.zeros((len(r), len(free)))
+        for c, i in enumerate(free):
+            dq = np.zeros_like(q)
+            dq[i] = 1e-7
+            J[:, c] = (resid(q + dq) - r) / 1e-7
+        step = np.linalg.lstsq(J, -r, rcond=None)[0]
+        for c, i in enumerate(free):
+            q[i] += step[c]
+    return q if np.max(np.abs(resid(q))) < 1e-11 else None
+
+
+def pinned(unks):
+    """{joint: [values]} for every unknown the solve pinned to constants:
+       all its solutions numbers (ArmRobo at r_23 = 0:  th_4 in {0, pi})."""
+    out = {}
+    for u in unks:
+        sols = [sp.sympify(x) for x in getattr(u, 'solutions', [])]
+        if u.solved and sols and all(x.is_number and x.is_finite for x in sols):
+            out[str(u.symbol)] = sorted({float(x) for x in sols})
     return out
 
 
@@ -304,14 +419,26 @@ def check(R, unks, subs, M, samples=VALIDATE_SAMPLES, seed=0):
     pv = nik.pvals_numeric(M)
     L = nik.L_reach(M)
     rng = np.random.default_rng(seed)
-    for _ in range(samples):
+    jsubs = {j: float(v) for j, v in subs.items() if j in jsyms}
+    tsubs = {t: v for t, v in subs.items() if t not in jsyms}
+    got = tries = 0
+    while got < samples:
+        tries += 1
+        if tries > 20 * samples:
+            return f'found only {got} joint-poses on the condition'
         q = np.where(rev, rng.uniform(-np.pi, np.pi, len(jsyms)),
                      rng.uniform(-1, 1, len(jsyms)) * L)
-        for j, v in subs.items():
+        for j, v in jsubs.items():
             q[jsyms.index(j)] = v
+        if tsubs:
+            q = _onto_condition(q, tsubs, fk, pv, [i for i, j in enumerate(jsyms)
+                                                   if j not in jsubs])
+            if q is None:
+                continue
+        got += 1
         T = np.asarray(fk(q), dtype=float)
         hit = False
-        for r in _rows_at(R, subs, jsyms, pv, T):
+        for r in _rows_at(R, jsubs, jsyms, pv, T):
             if r is None:
                 continue
             d = np.asarray(r) - q
@@ -345,6 +472,21 @@ class validate_special(b3.Action):
             why = f'could not be checked -- {type(e).__name__}: {e}'
         if why:
             report = bb.get('special_report') or []
+            #  A JOINT THE SOLVE PINNED TO CONSTANTS:  each value is a case of
+            #  its own, solved with it substituted too (ArmRobo at r_23 = 0
+            #  pins th_4 to 0 or pi, and d_6 comes out 0/0 at both until
+            #  th_4 is substituted).  Within the cap.
+            pins = {j: v for j, v in pinned(unks).items() if j not in c['subs']}
+            queue = bb.get('special_queue') or []
+            room = MAX_SPECIAL - (bb.get('special_done') or 0) - len(queue)
+            subcases = [dict(c['subs'], **{j: x}) for j, vs in list(pins.items())[:1]
+                        for x in vs]
+            if subcases and len(subcases) <= room:
+                for sc in subcases:
+                    queue.append({'subs': sc, 'conditions': list(c['conditions'])})
+                bb.set('special_queue', queue)
+                why = (f'pinned {next(iter(pins))} to constants:  solved as '
+                       f'{len(subcases)} sub-cases instead ({why})')
             report.append({'condition': '; '.join(c['conditions']),
                            'subs': c['subs'], 'outcome': why})
             bb.set('special_report', report)

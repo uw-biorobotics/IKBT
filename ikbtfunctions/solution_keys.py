@@ -113,10 +113,11 @@ WARNING_CODES = [
     ('repaired_undefined',    SYM,
      "q was found by repair:  the closed form's own vector for this branch "
      'was undefined'),
-    ('special_case',          SYM,
+    ('special_case',          SYM_OV,
      'q comes from a special case:  the arm solved again on the degenerate '
      'condition in watch, then polished on the arm (repaired mode;  in '
-     'alternates, a further one)'),
+     'alternates, a further one;  one-variable:  a root the search had not '
+     'found)'),
     ('repaired_alternate',    SYM,
      'in alternates:  a further joint-solution-vector that repair found from '
      'a seed of this branch'),

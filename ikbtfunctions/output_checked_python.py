@@ -896,16 +896,22 @@ def special_closed_forms(Robot, G):
     from ikbtfunctions.degenerate_conditions import _strip
     out = []
     for c in getattr(Robot, 'special_cases', None) or []:
-        if len(c['subs']) != 1:
-            continue                        # one substituted joint, for now
-        (joint, value), = c['subs'].items()
+        #  A substituted entry of T needs nothing at run time:  the special
+        #  closed form no longer mentions it.  A substituted joint is set to
+        #  its value.  One joint at most, for now.
+        joints = [k for k in c['subs'] if k in G['jnames']]
+        if len(joints) > 1:
+            continue
+        joint = joints[0] if joints else None
         want = set(c['conditions'])
         ks = [k for k, e in enumerate(G['cat'].entries)
               if f"{e['variable']} {e['form']}: {_strip(e['condition'])}" in want]
         if not ks:
             continue
         Gs = guarded_closed_form(c['Robot'], known=joint)
-        out.append({'subs': dict(c['subs']), 'joint': joint, 'value': float(value),
+        out.append({'subs': {k: (float(v) if k in G['jnames'] else str(v))
+                             for k, v in c['subs'].items()},
+                    'joint': joint, 'value': float(c['subs'][joint]) if joint else None,
                     'conditions': list(c['conditions']), 'watch_ks': ks,
                     'body': Gs['body'], 'slot_rows': Gs['slot_rows']})
     return out
@@ -960,7 +966,7 @@ def write_special_python(specials, ident, p):
     for i, sc in enumerate(specials):
         p()
         p(f"def _special_{i}_{ident}(T):")
-        p(f'    """Special case {i}:  {sc["joint"]} = {sc["value"]!r}."""')
+        p(f'    """Special case {i}:  {", ".join(f"{k} = {v}" for k, v in sc["subs"].items())}."""')
         p('    den_w, atan2_w, acos_w, asin_w, sqrt_w = _den_s, _atan2_s, _acos_s, _asin_s, _sqrt_s')
         p('    _w = None')
         for a in (1, 2, 3):
@@ -969,7 +975,8 @@ def write_special_python(specials, ident, p):
         p('    Px = float(T[0, 3])')
         p('    Py = float(T[1, 3])')
         p('    Pz = float(T[2, 3])')
-        p(f"    {sc['joint']} = {sc['value']!r}")
+        if sc['joint']:
+            p(f"    {sc['joint']} = {sc['value']!r}")
         for var, eqs in sc['body']:
             p(f'    #  {var}')
             for lhs, g in eqs:

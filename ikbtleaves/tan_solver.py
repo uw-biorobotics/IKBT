@@ -286,6 +286,21 @@ class tan_solve(b3.Action):    # Solve sin cos equation pairs
             # safer way to do it is to get the unsolved unknown number 
             # from d[Aw] and d2[Aw] and use the max
             co_unk = get_variables(unk_unsol, d[Aw]) #get the cancelled unknown in the coefficients
+
+            #  A PAIR THAT SAYS NOTHING ABOUT THE ANGLE IS DECLINED.  0 = K sin(u)
+            #  and 0 = K cos(u) constrain K, not u, and sympy makes their
+            #  atan2(0, 0) nan.  It does not happen in an ordinary solve;  it
+            #  does when a special case substitutes a degenerate condition into
+            #  the equations (ArmRobo at r_23 = 0, th_4 = 0:  redundancy_design.md
+            #  §4.7, DEV_NOTES).  Declined, the unknown stays unsolved for
+            #  another leaf.
+            trial = ([sp.atan2(Y/d[Aw], X/d2[Aw])] if len(co_unk) == 0
+                     else [sp.atan2(Y/co, X), sp.atan2(-Y/co, -X)])
+            if any(t.has(sp.nan, sp.zoo, sp.oo, -sp.oo) for t in trial):
+                print('tan_solve: the pair for ', u.symbol,
+                      ' gives atan2(0, 0) -- declining')
+                return b3.FAILURE
+
             fsolved = True
             # if coefficient doesn't have unsolved unknowns
             if len(co_unk) == 0: 

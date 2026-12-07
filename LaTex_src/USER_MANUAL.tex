@@ -489,7 +489,7 @@ code & method & meaning \\
 \code{fk_check_failed} & checked, repaired & q is finite, but its forward kinematics misses T by more than \code{ACCEPT_TOL}:  a branch that never reaches T, or one a degenerate condition made wrong (repaired mode replaces it there) \\
 \code{repaired_wrong} & checked, repaired & q was found by repair:  the closed form's own vector for this branch failed the forward kinematics check \\
 \code{repaired_undefined} & checked, repaired & q was found by repair:  the closed form's own vector for this branch was undefined \\
-\code{special_case} & checked, repaired & q comes from a special case:  the arm solved again on the degenerate condition in watch, then polished on the arm (repaired mode;  in alternates, a further one) \\
+\code{special_case} & checked, repaired, one-variable & q comes from a special case:  the arm solved again on the degenerate condition in watch, then polished on the arm (repaired mode;  in alternates, a further one;  one-variable:  a root the search had not found) \\
 \code{repaired_alternate} & checked, repaired & in alternates:  a further joint-solution-vector that repair found from a seed of this branch \\
 \code{arm_singular} & checked, repaired, one-variable, closest & \code{cond_J} is above \code{SINGULAR_COND}:  the arm is singular at q, which is one of a continuum of joint-solution-vectors \\
 \code{completeness_unproven} & one-variable & the search reached \code{MAX_SAMPLES} before two successive resolutions agreed:  every root returned reaches T, but one may be missing \\

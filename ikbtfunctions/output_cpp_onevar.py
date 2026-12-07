@@ -62,7 +62,9 @@ def write_watch_given_cpp(R, known, M, f):
        empty table and no watch callback:  the search runs without the
        mechanism, as the python does.'''
 
-    from ikbtfunctions.output_checked_python import guarded_closed_form, target_watches
+    from ikbtfunctions.output_checked_python import (guarded_closed_form, target_watches,
+                                                     special_closed_forms)
+    from ikbtfunctions.output_cpp_checked import write_special_cpp
     from ikbtfunctions.output_cpp_checked import guarded_cpp
     from ikbtfunctions.output_cpp_common import pose_unpack_cpp
 
@@ -151,6 +153,18 @@ def write_watch_given_cpp(R, known, M, f):
     else:
         p('    (void) T; (void) %s;' % known)
         p('    return std::vector<std::vector<double> >();')
+    p('}')
+    p()
+    specials = special_closed_forms(R, G) if G else []
+    write_special_cpp(specials, M.ndof, p)
+    p('//  The special cases, for solve(T, repair):  each one\'s watch values and rows.')
+    p('inline const std::vector<SpecialCase> &onevar_specials()')
+    p('{')
+    p('    static const std::vector<SpecialCase> S = {')
+    for i, sc in enumerate(specials):
+        p('        {{' + ', '.join(str(k) for k in sc['watch_ks']) + f'}}, special_{i}}},')
+    p('    };')
+    p('    return S;')
     p('}')
     p()
     p('//  What the search\'s fourth mechanism needs from this robot.')
@@ -357,9 +371,11 @@ inline SearchConfig search_config(int n_samples = N_SAMPLES)
 //  the grid resolution the search settled at.  fk_error is RE-MEASURED from
 //  the q returned.  A root found when the ladder reached MAX_SAMPLES
 //  carries a warning:  the answer was still changing, so completeness is
-//  unproven.
+//  unproven.  repair = true:  near a degenerate condition of T alone, the
+//  rows of a SPECIAL CASE (redundancy_design.md §4.7) are polished on the
+//  true arm and added where new, source "special".
 inline std::vector<IKSolution> solve(const Eigen::Matrix4d &T,
-                                     int n_samples = N_SAMPLES)
+                                     int n_samples = N_SAMPLES, bool repair = false)
 {
     const std::vector<SearchRoot> roots =
         onevar_solve(T, branches_at, errors, search_config(n_samples), &polish_config());
@@ -430,8 +446,71 @@ inline std::vector<IKSolution> solve(const Eigen::Matrix4d &T,
             w.value = best[k];
             near.push_back(w);
         }
+
+    //  REPAIRED MODE:  the special cases whose conditions T is on or near.
+    //  The twin of _special_roots_<R>() in IK_onevar<R>.py.
+    int added = 0;
+    if (repair) {
+        const PolishConfig &pc = polish_config();
+        const bool settled = roots.empty() || roots[0].settled;
+        const int n = roots.empty() ? n_samples : roots[0].n_samples;
+        for (const SpecialCase &sc : onevar_specials()) {
+            bool hit = false;
+            for (int k : sc.watch_ks)
+                hit = hit || best[k] < WATCH_TOL;
+            if (!hit)
+                continue;
+            for (const Eigen::VectorXd &q0 : sc.rows(T)) {
+                if (!q0.allFinite())
+                    continue;
+                const SolveResult r = solve_numeric(pc.fk, pc.jac, q0, T, pc.w_rot,
+                                                    pc.polish_tol, pc.polish_finish);
+                if (!(r.metric <= pc.polish_accept))
+                    continue;
+                const Eigen::VectorXd qq = wrap_q(r.q, pc);
+                bool dup = false;
+                for (const IKSolution &o : out) {
+                    if (!o.exists)
+                        continue;
+                    double d = 0.0;
+                    for (int i = 0; i < qq.size(); ++i) {
+                        double x = qq[i] - o.q[i];
+                        if (pc.revolute[i])
+                            x = std::remainder(x, 2.0 * M_PI);
+                        d = std::max(d, std::fabs(x));
+                    }
+                    dup = dup || d < DEDUP_TOL;
+                }
+                if (dup)
+                    continue;
+                IKSolution s;
+                s.q = qq;
+                s.branch = -1;
+                s.source = "special";
+                s.fk_error = pose_error(fk(qq), T, ONEVAR_W_ROT).metric;
+                s.cond_J = cond(qq);
+                s.known_value = qq[pc.known_index];
+                s.n_samples = n;
+                if (!settled)
+                    add_warning(s, "completeness_unproven");
+                add_warning(s, "special_case");
+                out.push_back(s);
+                ++added;
+            }
+        }
+    }
+
     if (near.empty())
         return out;
+    if (added > 0) {
+        //  A special case supplied roots:  still degenerate, with the
+        //  condition in watch, but neither the warning nor the placeholder.
+        for (IKSolution &s : out) {
+            s.degenerate = true;
+            s.watch.insert(s.watch.end(), near.begin(), near.end());
+        }
+        return out;
+    }
     if (out.empty()) {
         IKSolution s;
         s.q = Eigen::VectorXd::Constant(ONEVAR_NDOF, std::numeric_limits<double>::quiet_NaN());
@@ -446,6 +525,13 @@ inline std::vector<IKSolution> solve(const Eigen::Matrix4d &T,
         add_warning(s, "degenerate_target");
     }
     return out;
+}
+
+//  solve(T, true):  repaired mode at the default resolution, as on the
+//  symbolic path.
+inline std::vector<IKSolution> solve(const Eigen::Matrix4d &T, bool repair)
+{
+    return solve(T, N_SAMPLES, repair);
 }
 
 
