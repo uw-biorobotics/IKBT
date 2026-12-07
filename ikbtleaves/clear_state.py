@@ -53,6 +53,7 @@ class clear_state(b3.Action):
             'simplification_candidates', 'simplification_choice',
             'hybrid_source',
             'onevar_candidates', 'onevar_cursor', 'onevar_source',
+            'redundant_source',
             'robot_name', 'subspace',
             'TotalCost')
 

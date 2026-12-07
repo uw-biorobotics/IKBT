@@ -114,6 +114,18 @@ class report_gen(b3.Action):
             print('\n', self.Name, ': ', len(R.solutionSet), ' solutions for ',
                   R.name)
 
+        redundant = bb.get('redundant_source')
+        if redundant:
+            #  REDUNDANT.  The closed form holds for every value of the free
+            #  joints, so it is not an unconditional IK either, and it must
+            #  not be written as IK_equations<Robot>.py.  Its own outputs
+            #  (IK_redundant<Robot>.py, the report sections) are S5 step 3;
+            #  until then nothing is written.
+            print(self.Name, f": {R.name} solved with free joint(s) "
+                  f"{', '.join(redundant['free'])};  the redundant outputs "
+                  'are not built yet, so nothing is written.')
+            return b3.SUCCESS
+
         if onevar:
             #  ONE VARIABLE.  R is the TRUE arm -- nothing was approximated --
             #  but every equation assumes one variable is known, so what gets

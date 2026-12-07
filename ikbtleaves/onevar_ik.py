@@ -114,6 +114,13 @@ class onevar_rank(b3.Action):
         self.max_candidates = 3
         self.min_new_eqns = 1
 
+        #  free=True:  the REDUNDANT arm's version (redundancy_design.md §3.4).
+        #  The candidates are the sets of kr joints whose removal keeps the
+        #  Jacobian's rank (`subspace['admissible']`, from the rank gate),
+        #  declared FREE rather than assumed:  every value of them is a
+        #  solution.  Sum-of-angles variables are not candidates here.
+        self.free = False
+
     def tick(self, tick):
         bb = tick.blackboard
         R = bb.get('Robot')
@@ -136,14 +143,22 @@ class onevar_rank(b3.Action):
                   f'{type(e).__name__}: {e}')
             return b3.FAILURE
 
+        if self.free:
+            sub = bb.get('subspace') or {}
+            sets = [tuple(s) for s in sub.get('admissible', [])]
+        else:
+            sets = [(str(u.symbol),) for u in unks]
+        index = {str(u.symbol): u.n for u in unks}
+
         counts = []
-        for u in unks:
-            reduced = [v for v in unks if v is not u]
+        for names in sets:
+            reduced = [v for v in unks if str(v.symbol) not in names]
             L1, L2, L3p = R0.scan_for_equations(reduced)
             counts.append({
                 'robot':  name,
-                'symbol': str(u.symbol),
-                'index':  u.n,
+                'symbol': ','.join(names),
+                'symbols': list(names),
+                'index':  min(index.get(nm, 99) for nm in names),
                 'n1':  len(L1),
                 'n2':  len(L2),
                 'n3p': len(L3p),
@@ -189,6 +204,7 @@ class install_known(b3.Action):
         super(install_known, self).__init__()
         self.Name = 'Install Known Variable'
         self.BHdebug = False
+        self.free = False     # True:  redundant arm, writes redundant_source
 
     def tick(self, tick):
         bb = tick.blackboard
@@ -213,8 +229,9 @@ class install_known(b3.Action):
                   f'{type(e).__name__}: {e}')
             return b3.FAILURE
 
-        keep = [u for u in unks if str(u.symbol) != c['symbol']]
-        if len(keep) == len(unks):
+        names = c.get('symbols') or [c['symbol']]
+        keep = [u for u in unks if str(u.symbol) not in names]
+        if len(keep) != len(unks) - len(names):
             print(self.Name, f": {c['symbol']} is not an unknown of"
                   f" {c['robot']} -- the ranking is stale.")
             return b3.FAILURE
@@ -227,16 +244,31 @@ class install_known(b3.Action):
         bb.set('eqns_2u',  L2)
         bb.set('eqns_3pu', L3p)
 
-        bb.set('onevar_source', {
-            'robot':   c['robot'],
-            'known':   c['symbol'],      # sp.Symbol(known) reconstructs it
-            'attempt': cursor + 1,
-            'of':      len(cands),
-            'counts':  {k: c[k] for k in ('n1', 'n2', 'n3p', 'ops')},
-        })
-
-        print('\n\n        ONE VARIABLE Solution started:  assuming',
-              c['symbol'], f"is known  (attempt {cursor + 1} of {len(cands)})\n")
+        counts = {k: c[k] for k in ('n1', 'n2', 'n3p', 'ops')}
+        if self.free:
+            #  A REDUNDANT arm:  the joints are free, not assumed.  A key of
+            #  its own, so nothing that reads onevar_source (the 1-D root
+            #  search, its code generation) mistakes it for a one-variable
+            #  solve.
+            bb.set('redundant_source', {
+                'robot':   c['robot'],
+                'free':    list(names),
+                'attempt': cursor + 1,
+                'of':      len(cands),
+                'counts':  counts,
+            })
+            print('\n\n        REDUNDANT Solution started:  free joint(s)',
+                  ', '.join(names), f"  (attempt {cursor + 1} of {len(cands)})\n")
+        else:
+            bb.set('onevar_source', {
+                'robot':   c['robot'],
+                'known':   c['symbol'],      # sp.Symbol(known) reconstructs it
+                'attempt': cursor + 1,
+                'of':      len(cands),
+                'counts':  counts,
+            })
+            print('\n\n        ONE VARIABLE Solution started:  assuming',
+                  c['symbol'], f"is known  (attempt {cursor + 1} of {len(cands)})\n")
 
         if self.BHdebug:
             print('   eqns 1u/2u/3pu = %d/%d/%d   unknowns = %d'
@@ -267,6 +299,8 @@ class TestSolver028(unittest.TestCase):
         self.test_ovD_install_known_removes_one_unknown()
         self.test_ovE_install_known_walks_the_list_then_fails()
         self.test_ovF_each_attempt_starts_from_fresh_unknowns()
+        self.test_ovG_free_rank_uses_the_admissible_sets()
+        self.test_ovH_install_free_joints()
 
     #  Wrist throughout:  a real robot (the ranking needs real equations) and
     #  the cheapest one there is.  Its unknowns are A, B, C.
@@ -282,9 +316,9 @@ class TestSolver028(unittest.TestCase):
         t.root = node
         return t.tick('testing the one-variable branch', bb)
 
-    def loaded_bb(self):
+    def loaded_bb(self, name=None):
         '''A blackboard carrying a real Robot, as init_blackboard() leaves it.'''
-        R, unks = fresh_problem(self.ROBOT)
+        R, unks = fresh_problem(name or self.ROBOT)
         bb = b3.Blackboard()
         L1, L2, L3p = R.scan_for_equations(unks)
         bb.set('Robot', R)
@@ -435,6 +469,57 @@ class TestSolver028(unittest.TestCase):
             self.assertEqual(u.solutions, [], fs + ' (carried solutions over)')
         self.assertEqual(bb.get('Robot').solveN, 0,
                          fs + ' (carried the solve counter over)')
+
+
+    #  The redundant arm's version (free=True), on Planar4R:  n = 4, rank 3,
+    #  one free joint.  Its FK is computed once (about 50 s) and cached.
+    def planar4r_bb(self):
+        from ikbtleaves.redundancy import subspace_rank
+        bb = self.loaded_bb('Planar4R')
+        self.assertEqual(self.tick(subspace_rank(), bb), b3.SUCCESS)
+        return bb
+
+    def test_ovG_free_rank_uses_the_admissible_sets(self):
+        '''The candidates are the rank gate's admissible sets of kr joints,
+           never a sum-of-angles variable;  a set of two is ranked as one
+           candidate.'''
+        fs = ' free-joint ranking FAIL'
+        bb = self.planar4r_bb()
+        node = onevar_rank()
+        node.free = True
+        self.assertEqual(self.tick(node, bb), b3.SUCCESS, fs)
+        cands = bb.get('onevar_candidates')
+        admissible = {tuple(a) for a in bb.get('subspace')['admissible']}
+        self.assertEqual(len(cands), 3, fs + ' (capped at max_candidates)')
+        for c in cands:
+            self.assertIn(tuple(c['symbols']), admissible, fs)
+        self.assertEqual(cands[0]['symbols'], ['th_4'], fs + ' (best restock)')
+        #  a set of two free joints (as Planar5R would have):  removed together
+        sub = dict(bb.get('subspace'))
+        sub['admissible'] = [('th_1', 'th_2'), ('th_3', 'th_4')]
+        bb.set('subspace', sub)
+        self.assertEqual(self.tick(node, bb), b3.SUCCESS, fs)
+        self.assertEqual([c['symbols'] for c in bb.get('onevar_candidates')
+                          if c['symbols'] == ['th_1', 'th_2']], [['th_1', 'th_2']], fs)
+
+    def test_ovH_install_free_joints(self):
+        '''install_known(free=True) removes the whole set and records
+           redundant_source, NOT onevar_source:  nothing that writes the 1-D
+           root search may mistake a redundant solve for one.'''
+        fs = ' install free joints FAIL'
+        bb = self.planar4r_bb()
+        bb.set('onevar_candidates', [{'robot': 'Planar4R', 'symbol': 'th_1,th_2',
+                                      'symbols': ['th_1', 'th_2'], 'n1': 1,
+                                      'n2': 0, 'n3p': 0, 'ops': 0, 'index': 1}])
+        bb.set('onevar_cursor', 0)
+        node = install_known()
+        node.free = True
+        self.assertEqual(self.tick(node, bb), b3.SUCCESS, fs)
+        left = {str(u.symbol) for u in bb.get('unknowns')}
+        self.assertFalse({'th_1', 'th_2'} & left, fs)
+        self.assertTrue({'th_3', 'th_4'} <= left, fs)
+        self.assertEqual(bb.get('redundant_source')['free'], ['th_1', 'th_2'], fs)
+        self.assertIsNone(bb.get('onevar_source'), fs)
 
 
 def run_test():

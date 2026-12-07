@@ -878,11 +878,9 @@ class TestSolver013(unittest.TestCase):
         #  correspondence, and below it that no two branches share an instance.
         sel = [n for n in bt_nodes(bt)
                if isinstance(n, b3.Priority) and n.Name == 'Analysis'][0]
-        #  The redundant fallback is not a solving branch:  numeric_only has
-        #  no closed form, so it has no solve loop to count.
-        memo = {}
-        branches = [k for k in child_slots(sel) if isinstance(k, b3.BaseNode)
-                    and numeric_only not in _subtree_classes(k, memo)]
+        #  Every branch has one, the redundant one included:  its free-joint
+        #  branch solves, and numeric_only beside it adds no loop.
+        branches = [k for k in child_slots(sel) if isinstance(k, b3.BaseNode)]
         loops = [n for n in bt_nodes(bt) if isinstance(n, symbolic_loop)]
         self.assertEqual(len(loops), len(branches),
                          fs + ' (expected one solve loop per branch, got %d for'

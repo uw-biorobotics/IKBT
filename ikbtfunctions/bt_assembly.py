@@ -374,7 +374,8 @@ def build_default_bt(leaf_debug=False, solver_debug=False, codegen=False,
            analysis        = Priority[ Sequence[ is_square, symbolic_branch ],
                                        Sequence[ is_square, onevar_branch ],
                                        Sequence[ is_square, hybrid_branch ],
-                                       Sequence[ is_redundant, numeric_only ] ]
+                                       Sequence[ is_redundant,
+                                                 Priority[ free_branch, numeric_only ] ] ]
 
            symbolic_branch = Sequence[ clear_state,
                                        symbolic_loop(x20, solveRoutine),
@@ -384,6 +385,9 @@ def build_default_bt(leaf_debug=False, solver_debug=False, codegen=False,
                                        RepeatUntilSuccess(
                                            Sequence[ install_known,
                                                      symbolic_branch (onevar) ]) ]
+
+           free_branch     = onevar_branch with free=True:  kr joints declared
+                             free, each admissible set tried in turn
 
            hybrid_branch   = Sequence[ pieper_geom_report,   # always SUCCESS
                                        simplified_arm,
@@ -521,7 +525,31 @@ def build_default_bt(leaf_debug=False, solver_debug=False, codegen=False,
         s.Name = 'Square Arm: ' + label
         return s
 
-    redundantBranch = b3.Sequence([is_redundant(), numeric_only()])
+    #  A REDUNDANT ARM declares kr joints FREE and solves the rest in closed
+    #  form:  the same two leaves as the one-variable branch, in their own
+    #  instances, with free=True (redundancy_design.md §3.4).  numeric_only
+    #  is the fallback when no admissible set of free joints solves.
+    freeRank = onevar_rank()
+    freeRank.Name = 'Free Joint Rank'
+    freeRank.free = True
+    freeRank.BHdebug = leaf_debug
+    installFree = install_known()
+    installFree.Name = 'Install Free Joints'
+    installFree.free = True
+    installFree.BHdebug = leaf_debug
+    freeAttempt = b3.Sequence([installFree,
+                               build_symbolic_branch(tag=' (redundant)',
+                                                     leaf_debug=leaf_debug,
+                                                     solver_debug=solver_debug,
+                                                     quiet=quiet)])
+    freeAttempt.Name = 'Free Joint Attempt'
+    freeLoop = b3.RepeatUntilSuccess(freeAttempt, freeRank.max_candidates + 1)
+    freeLoop.Name = 'Free Joint Attempt Loop'
+    freeBranch = b3.Sequence([freeRank, freeLoop])
+    freeBranch.Name = 'Free Joint Branch'
+
+    redundantBranch = b3.Sequence([is_redundant(),
+                                   b3.Priority([freeBranch, numeric_only()])])
     redundantBranch.Name = 'Redundant Branch'
 
     analysis = b3.Priority([square(symbolicBranch, '', 'Symbolic'),

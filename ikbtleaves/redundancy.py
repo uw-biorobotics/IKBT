@@ -98,10 +98,9 @@ class load_kinematics(b3.Action):
            FAILURE  the kinematics cannot be built (more than 6 DH rows),
                     with `no_progress` set
 
-       A REDUNDANT ARM IS NOT LOADED.  Every branch that would use its FK
-       sits behind is_square, so for a redundant arm the FK would cost
-       minutes, or crash in the sum-of-angles scan (Planar4R), for nothing.
-       The redundant solver (roadmap S5) is what changes this.'''
+       A redundant arm with more than 6 joints is not loaded:  the
+       kinematics are built for at most 6 DH rows until roadmap S6, so it
+       goes straight to numeric_only and its message.'''
 
     def __init__(self):
         super(load_kinematics, self).__init__()
@@ -113,9 +112,9 @@ class load_kinematics(b3.Action):
         if bb.get('Robot') is not None:
             return b3.SUCCESS
         sub = bb.get('subspace')
-        if sub is not None and sub['kr'] > 0:
-            print(f'{self.Name}:  {sub["name"]} is redundant;  its forward '
-                  'kinematics are not computed')
+        if sub is not None and sub['kr'] > 0 and sub['n'] > 6:
+            print(f'{self.Name}:  {sub["name"]} has {sub["n"]} joints;  '
+                  'kinematics for more than 6 are not built yet (roadmap S6)')
             return b3.SUCCESS
         from ikbtfunctions.ik_driver import load_robot, init_blackboard
         from ikbtfunctions.ik_robots import RobotModelError
@@ -198,6 +197,7 @@ class TestSolver038(unittest.TestCase):
         self.test_rgC_conditions()
         self.test_rgD_redundant_arm_stops_before_the_fk()
         self.test_rgE_load_kinematics()
+        self.test_rgF_planar4r_solves_with_a_free_joint()
 
     def tick(self, node, bb):
         t = b3.BehaviorTree()
@@ -239,14 +239,15 @@ class TestSolver038(unittest.TestCase):
         self.assertEqual(self.tick(is_redundant(), bb), b3.FAILURE)
 
     def test_rgD_redundant_arm_stops_before_the_fk(self):
-        '''The whole default tree on each redundant test arm:  the gate,
-           no FK, numeric_only, no solution -- in seconds, where Planar4R
-           used to crash in the sum-of-angles scan and RR7 in kinematics.'''
+        '''The whole default tree on each redundant test arm with more than
+           6 joints:  the gate, no FK, numeric_only, no solution -- in
+           seconds, where RR7 used to crash in the kinematics.  (The planar
+           arms, n <= 6, go on to the free-joint branch:  test_rgF.)'''
         import os
         from ikbtfunctions.ik_driver import run_solver, solved_anything
         from ikbtfunctions.bt_assembly import build_default_bt
         from ikbtfunctions.ik_robots import REDUNDANT_ROBOTS
-        for name in REDUNDANT_ROBOTS:
+        for name in [r for r in REDUNDANT_ROBOTS if r not in ('Planar4R', 'Planar5R')]:
             pickle = f'fk_eqns/{name}_pickle.p'
             had = os.path.isfile(pickle)
             t0 = time.time()
@@ -267,6 +268,24 @@ class TestSolver038(unittest.TestCase):
         #  a Robot already there is kept
         self.assertEqual(self.tick(load_kinematics(), bb), b3.SUCCESS)
         self.assertIs(bb.get('Robot'), R)
+
+
+    def test_rgF_planar4r_solves_with_a_free_joint(self):
+        '''The whole default tree on Planar4R (n = 4, m = 3):  the redundant
+           branch declares one joint free and the symbolic solver finds every
+           other unknown in terms of it.  No one-variable solve, and nothing
+           written (codegen is off).  About 30 s with Planar4R's FK cached.'''
+        from ikbtfunctions.ik_driver import run_solver, solved_anything
+        from ikbtfunctions.bt_assembly import build_default_bt
+        R, unks, bb = run_solver('Planar4R', None, build_default_bt(quiet=True))
+        self.assertTrue(solved_anything(bb))
+        src = bb.get('redundant_source')
+        self.assertEqual(len(src['free']), 1)
+        self.assertIsNone(bb.get('onevar_source'))
+        names = {str(u.symbol) for u in unks}
+        self.assertFalse(set(src['free']) & names)       # free:  not an unknown
+        self.assertTrue(all(u.solved for u in unks))
+        self.assertTrue({'th_1', 'th_2', 'th_3', 'th_4'} - set(src['free']) <= names)
 
 
 def run_test():
