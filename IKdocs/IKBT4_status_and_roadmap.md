@@ -297,8 +297,8 @@ to 1e-9.
    cond_J 1e+16, …"). The numbers already have keys of their own (`cond_J`, `fk_error`, `watch`,
    `n_samples`), so each warning becomes a fixed code (for example `arm_singular`,
    `fk_check_failed`, `degenerate_target`), each code at most once per dict. One table in
-   `solution_keys.py`, beside the key table, gives each code its meaning; USER_MANUAL prints it,
-   and every report's *Calling the IK* section is written from it, as the key table is. A list
+   `solution_keys.py`, beside the key table, gives each code its meaning; the USER_MANUAL prints
+   both tables, and every report's *Calling the IK* section points there. A list
    without duplicates rather than a python set, so it goes to JSON unchanged and matches C++'s
    `std::vector<std::string>`; a unit test holds the C++ codes to the table, as `TestSolver036`
    holds `ikbt::IKSolution` to the key table. All paths, both languages.

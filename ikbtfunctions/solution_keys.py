@@ -6,10 +6,11 @@
 #   joint-solution-vector (IKdocs/degeneracy_fix_plan.md §3.2);  in C++ a
 #   std::vector<ikbt::IKSolution>, one member per key, of the same name.
 #
-#   This table defines the keys:  the generated docstrings and the report's
-#   "Calling the IK" section are written from it, and TestSolver036 below
-#   checks that Cpp_src/ikbt_types.h declares every member with this type,
-#   so none of them can disagree.  One table for all three solution paths,
+#   This table defines the keys:  the generated docstrings are written from
+#   it, and TestSolver036 below checks that Cpp_src/ikbt_types.h declares
+#   every member with this type, and that the USER_MANUAL -- where every
+#   report's "Calling the IK" section sends its reader -- has a row for
+#   every key and every warning code, so none of them can disagree.  One table for all three solution paths,
 #   and for closest_<R> (the nearest end-effector-pose the arm reaches, in
 #   IK_checked<R>.py):  the 'paths' column says which give a key a value of
 #   its own.
@@ -90,8 +91,8 @@ N_COMMON = 11      # SOLUTION_KEYS[:N_COMMON] are in every python dict
 #  numbers behind it have keys of their own (cond_J, fk_error, watch,
 #  undefined, n_samples), so a code carries none.  The generated modules
 #  carry the rows for their path as WARNING_MEANING, C++ as
-#  ikbt::warning_codes() in Cpp_src/ikbt_types.h, and the USER_MANUAL and
-#  every report's "Calling the IK" section print them.  TestSolver036 holds
+#  ikbt::warning_codes() in Cpp_src/ikbt_types.h, and the USER_MANUAL prints
+#  them.  TestSolver036 holds
 #  the C++ table, and every code either language emits, to this one.
 #  'symbolic' is checked and repaired mode;  'closest' is closest_<R>.
 #  (code, paths, meaning)
@@ -197,6 +198,18 @@ class TestSolver036(unittest.TestCase):
         self.test_cpp_members()
         self.test_cpp_codes()
         self.test_emitted_codes()
+        self.test_manual()
+
+    def test_manual(self):
+        '''The USER_MANUAL, where every report sends its reader, has a row
+           for every key and every warning code:  \\code{name} in its
+           Return values and Warning codes tables.'''
+        src = self._src(['../LaTex_src/USER_MANUAL.tex'])
+        keys = src[src.index('label{sec:keys}'):src.index('label{sec:warnings}')]
+        codes = src[src.index('label{sec:warnings}'):]
+        missing = [k for k, *_ in SOLUTION_KEYS if '\\code{' + k + '}' not in keys]
+        missing += [c for c, *_ in WARNING_CODES if '\\code{' + c + '}' not in codes]
+        self.assertEqual(missing, [], 'add them to LaTex_src/USER_MANUAL.tex')
 
     #  Where warning codes are written:  python generators emit them into
     #  the generated modules, the C++ ones and the headers into <Robot>.cpp.

@@ -309,8 +309,7 @@ for s in ck.solve_Puma(T, repair=True):   # one dict per branch, branch order
   a few hundred ms in Python (a few ms in C++) at one.
 \item \textbf{\code{warnings}} is \code{[]} for a branch you can use;  otherwise
   warning codes, such as \code{'fk_check_failed'} or \code{'degenerate'}
-  (Section~\ref{sec:warnings}).  Every key is listed in the report's
-  \emph{Calling the IK} section.
+  (Section~\ref{sec:warnings}).  Every key is in Section~\ref{sec:keys}.
 \item The report's \emph{Degenerate conditions} section lists, for your robot,
   every condition under which the formula degenerates, and says whether each one
   is a singularity of the arm or only of the formula.
@@ -366,7 +365,7 @@ for s in ov.solve_C_Arm(T):  # one dict per joint-pose found
   exact as the others.
 \item Each dict has the keys of checked mode (Section~\ref{sec:modes}) plus
   \code{known_value} and \code{n_samples};  \code{source} is \code{'onevar'}.
-  Every key is listed in the report's \emph{Calling the IK} section.
+  Every key is in Section~\ref{sec:keys}.
 \item \code{[]} means no solution was \textbf{found}, which is not quite the same
   as unreachable.
 \item \textbf{Near a degenerate condition of $T$ alone} --- a denominator of the
@@ -421,13 +420,47 @@ Only a corrected joint-pose, solved by the numerical solver
   posture, or at all.
 \item Each dict has the keys of checked mode (Section~\ref{sec:modes}) plus
   \code{q_seed} and \code{iterations};  \code{source} is \code{'hybrid'}.
-  Every key is listed in the report's \emph{Calling the IK} section.
+  Every key is in Section~\ref{sec:keys}.
 \item \code{refine_all} is for learning,   which postures the real arm can
   actually reach.
 \item The module's header states how the approximate model was derived
 (\code{DH_CHANGES}) and its
   cost.
 \end{itemize}
+
+\subsection{Return values (every method)}\label{sec:keys}
+
+Every \code{solve_<R>}, \code{closest_<R>}, \code{refine_seed_<R>} and
+\code{refine_all_<R>} returns dictionaries with these keys (one per
+joint-solution-vector);  the C++ returns \code{ikbt::IKSolution}, one member
+per key, of the same name (\file{IKdocs/CPP_API.md}).  The first eleven are in
+every dictionary, holding \code{[]} or False where a method does not fill them;
+the rest are only in the dictionaries of the methods named.  The generated
+modules' docstrings list the keys of their own method.
+
+\begin{center}\small
+\begin{tabularx}{\textwidth}{@{}llp{0.15\textwidth}L@{}}
+\toprule
+key & type & method & meaning \\
+\midrule
+\code{q} & np.ndarray & all & the joint-solution-vector, JOINT\_NAMES order;  NaN where undefined \\
+\code{branch} & int & all & the row of the closed form it came from, 0 .. B-1 (one-variable:  of the conditional closed form, which several roots can share;  hybrid:  of the simplified arm's, -1 from refine\_seed();  closest:  the branch whose real part seeded it, -1 from q\_current or the multistart) \\
+\code{exists} & bool & all & False:  this branch does not exist at T (an arccosine or arcsine out of range, a negative square root);  q is all NaN \\
+\code{undefined} & list of str & checked, repaired & joints that are NaN because their formula is undefined at T (a division by zero, atan2(0, 0));  [] if none \\
+\code{source} & str & all & 'symbolic' (the closed form's own value), 'repaired' (polished by damped least squares on the true arm), 'onevar', 'hybrid' or 'closest' \\
+\code{alternates} & list of dict & checked, repaired & repaired mode:  further valid joint-solution-vectors seeded from this branch, each a dict like this one \\
+\code{fk_error} & float & all & sqrt(\textbar{}\textbar{}dp\textbar{}\textbar{}\^{}2 + (W\_ROT*theta)\^{}2) between FK(q) and T;  NaN if q has NaN.  closest:  the distance that remains, 0 when T is reachable \\
+\code{cond_J} & float & all & condition number of the Jacobian at q, rotation rows scaled by W\_ROT \\
+\code{degenerate} & bool & checked, repaired, one-variable & a watch value of this branch is below WATCH\_TOL:  the formula is at or near a degenerate condition (one-variable:  the root was polished beside a break of the closed form, or T is near a degenerate condition of T alone) \\
+\code{watch} & list of dict & checked, repaired, one-variable & the degenerate conditions that are near:  \{'variable', 'form', 'condition', 'value'\} (one-variable:  the break it was polished beside, and any condition of T alone that T is near) \\
+\code{warnings} & list of str & all & [] when clean;  otherwise warning codes, each at most once, from the table WARNING\_CODES (the meanings are in WARNING\_MEANING) \\
+\code{known_value} & float & one-variable & the value of the assumed variable at this root \\
+\code{n_samples} & int & one-variable & the grid resolution the search settled at \\
+\code{q_seed} & np.ndarray & hybrid, closest & the joint-pose damped least squares started from \\
+\code{iterations} & int & hybrid, closest & damped-least-squares steps taken \\
+\bottomrule
+\end{tabularx}
+\end{center}
 
 \subsection{Warning codes (every method)}\label{sec:warnings}
 
@@ -436,8 +469,7 @@ and otherwise a list of \textbf{codes} from this one table, each at most once.
 A code names the problem;  the numbers behind it are in the dict's other keys
 (\code{fk_error}, \code{cond_J}, \code{watch}, \code{undefined}), so a code
 carries none.  The generated module has the same table as
-\code{WARNING_MEANING}, the C++ as \code{ikbt::warning_meaning(code)}, and the
-report's \emph{Calling the IK} section prints the rows for your robot's method.
+\code{WARNING_MEANING}, the C++ as \code{ikbt::warning_meaning(code)}.
 
 \begin{center}\small
 \begin{tabularx}{\textwidth}{@{}lp{0.17\textwidth}L@{}}
