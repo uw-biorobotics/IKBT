@@ -1540,3 +1540,73 @@ with sin th_3, which is an arm singularity (cond(J) ~1e12 at 1e-6 from it) and a
 with th_3. There the search returns a near-continuum of points (59 at one target), two of them
 1.3e-7 off: inside the search's `ACCEPT_TOL` (3e-7 L-weighted), outside the checker's elementwise
 1e-7. The rows for breaks that move with ψ already cover that locus.
+
+
+# Special cases: a feasibility probe (2026-12-06)
+
+IKFast-style special cases (solve the arm again on a clean degenerate condition) were built as
+stage S4b, then deferred on 2026-12-07 in favour of perturb-and-polish on both paths
+(`degeneracy_fix_plan.md` §3.4, "How this relates to IKFast"). The code is parked on branch
+`S4b-special-cases`; these two sections are the measurements behind the decision.
+
+A throwaway probe reloaded a robot (`fresh_problem()`), substituted a condition into every matrix
+equation and sum-of-angles definition, took any fixed joint out of the unknowns, and ticked
+`build_default_bt(codegen=False)`: no solver changed, nothing written.
+
+| case | result | time |
+|---|---|---|
+| Stanford, th_1 = π/2 | th_2 = atan2(−Py, Pz − l_1), no cos th_1 denominator; d_3 = Py/sin th_2 has a denominator of its own | 23 s |
+| ArmRobo, r_23 = 0 | fully symbolic, no assumed variable: th_3 = ±acos(−(Py + l_2)/l_3), th_4 ∈ {0, π}; but d_6 = (…)/(sin th_3 sin th_4), 0/0 at both th_4 | 49 s |
+| ArmRobo, r_23 = 0 and th_4 = 0 | d_6 = Px r_13 + Pz r_33 − l_1 sin th_2; but th_3 = atan2(0, 0) = `nan`, from 0 = K sin th_3 and 0 = K cos th_3, K = r_13 cos th_12 + r_33 sin th_12 | 41 s |
+
+The solver cannot know what the condition implies, so it may solve a joint from an equation that
+is empty on the condition. Hence the check (`validate_special`, on the parked branch): a special
+case is kept only if it reproduces random joint-poses that satisfy the condition.
+
+The probe also found that `kin_cl.py` reaches `get_deps` and `Node` only through a circular chain
+of `import *` (`solutionGraphV3` -> `ik_classes`): a script that imports `ikbtleaves.onevar_ik`
+before `ikbtfunctions.ik_driver` gets a `NameError` in `set_solved()`. Every real run imports in
+the working order (`ikSolver.py`); the probe was changed to match. Not fixed.
+
+
+# Special cases in repaired mode: Stanford (2026-12-06)
+
+## The tree half
+
+`build_default_bt(special=True)` on Stanford: four clean conditions (th_1 = ±π/2 for th_2's
+`cos(th_1)` denominator, th_2 = ±π/2 for d_3's `cos(th_2)`), each special solve checked against
+8 random joint-poses on its condition, all four kept; the th_6 atan2 condition is not clean (its
+zero is at th_4 = π, but its watch value does not vanish at every joint-pose with th_4 = π).
+165 s for the main solve and the four special solves. The main solution comes back unchanged (6/6,
+8 rows): `restore_main` restores the whole unscoped blackboard, because a failed special solve
+leaves flags (`no_progress`) that `run_solver` reads.
+
+## Which slot a special row fills
+
+First tried: credit each special row to the branch whose row at a target moved PERTURB off T is
+nearest, the rule perturb-and-polish uses for its own finds. On Stanford at th_1 = ±π/2 it left 4
+and 8 slots wrong in 10 targets: beside a pole the broken branches' moved rows are erratic (th_2
+jumps toward ±π/2), so the nearest moved row was a healthy branch's, all four special rows became
+alternates of slots that were already right, and perturb-and-polish then skipped the seeds that
+would have fixed the broken slots, as duplicates. What works: offer a special row only to slots
+its condition broke (watch value below `WATCH_TOL` and failing the FK check), paired one to one,
+nearest first.
+
+## Measured
+
+Stanford, 10 targets per row, other joints random, repaired mode with and without its special
+cases:
+
+| joint at ±π/2 + ε | ε | generating joint-pose | slots left wrong | worst fk_error, special / without |
+|---|---|---|---|---|
+| th_1 | 0 | 10/10 both, `source` special | 0 both | 5.1e-13 / 8.8e-13 |
+| th_1 | 1e-12 | 10/10 both | 0 both | 1.3e-12 / 6.5e-13 |
+| th_2 | 0 | 10/10 both | 0 both | 4.2e-15 / 1.4e-12 |
+| th_2 | 1e-12 | 10/10 both | 0 both | 1.2e-6 / 1.2e-6 |
+
+From ε = 1e-9 the closed form's own slots are right and no special case is used. Cost is the same
+as perturb-and-polish alone (50-80 ms python at ε = 0). On the symbolic path repaired mode already
+recovered these targets, so a special case buys an exact closed form, not correctness. The
+one-variable path, where a special case was expected to matter, got perturb-and-polish instead
+(S4d): on ArmRobo at r_23 = 0 it finds every generating joint-pose. C++ and python agree at 48 of
+48 targets (generating joint-pose found, number of special vectors, slots left wrong).

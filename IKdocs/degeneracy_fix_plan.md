@@ -334,6 +334,41 @@ So the list keeps its B slots, and nothing found is thrown away. Two slots may h
 vector, as they can where two branches meet. Every accepted vector has passed the same FK check,
 so repair can only add correct joint-solution-vectors.
 
+The one-variable path got the same repair in S4d: near a degenerate condition of T alone
+(ArmRobo's `r_23 = 0`), `solve_<R>(T, repair=True)` runs the search at a target moved 1e-7 off
+the condition and polishes its roots back onto T.
+
+**How this relates to IKFast.** Diankov (2010, §4.1) names the problem and solves it
+symbolically. When IKFast's generator finds a formula that can degenerate (a denominator, or an
+atan2 whose arguments can both vanish), it substitutes the condition into the arm's equations,
+solves them again, and emits that second solution as a branch. At run time the generated code
+tests how close T is to each condition and takes the special branch when it is close enough.
+
+IKBT's repair goes after the same failures from the other side: numerically, at run time, and
+without solving the arm again. The idea is not new. A degenerate condition is a set of measure
+zero, so a small random move almost surely leaves it. This "move to a generic point" is standard
+in numerical algebraic geometry (Sommese and Wampler 2005), and polishing a nearby estimate
+against the true FK is ordinary damped-least-squares IK (Nakamura and Hanafusa 1986; Wampler
+1986). What is specific to IKBT is the combination: the closed form's own answer at the moved
+target is the seed, the watch values decide when to run the repair, and every result is checked
+against the true FK.
+
+| | IKFast special cases | IKBT repaired mode |
+|---|---|---|
+| when the work is done | at code generation, minutes per condition | at run time, only at a degenerate target (Stanford: 50–80 ms per call in python) |
+| what comes out | an exact closed form valid on the condition | a joint-solution-vector polished to `POLISH_TOL` (1e-12 L) |
+| conditions covered | those that can be substituted and solved again ("clean": a joint at a fixed value, an equality in T) | any condition where the arm itself is regular, clean or not |
+| near the condition | neither formula is exact in a thin band beside it | the same repair applies, since the watch value triggers it below `WATCH_TOL` |
+| at an arm singularity | the special branch may still give an answer | the answer is not isolated, so repair returns some members of the continuum, with a warning |
+| cost to the caller | none extra; always on | opt-in (`repair=True`); checked mode only reports |
+| can miss | conditions it did not find or could not solve | a branch that exists for only some directions of the move (mitigated by seeding around found vectors and a 32-start multistart, §3.4) |
+
+We built IKFast-style special cases too (branch `S4b-special-cases`, December 2026). On Stanford
+they recovered exactly the joint-solution-vectors that repair already recovered, at the same
+run-time cost (`DEV_NOTES.md`, "Special cases in repaired mode: Stanford"). What they add is an
+exact closed form on the condition, not correctness. Because they also add a fourth solver
+instance and a subtree to the BT, they are deferred until a robot needs them.
+
 ### 3.5 Report section: Degenerate conditions
 
 A new section, for users who place the arm to avoid them. One entry per watch value, from the same
@@ -400,7 +435,7 @@ report and the wrapper that say how far to trust them.
 - **IKFast-style special-case branches.** Repaired mode is already correct at the condition. A special
   branch means running the solver again with the condition substituted, minutes per condition, and
   adding branches to `IK_equations<R>.py`, which changes symbolic mode and B. Its gain is a purely symbolic
-  answer at the condition. Deferred to S4, which ships with 4.0.
+  answer at the condition. Built and then deferred in S4 (§3.4, "How this relates to IKFast").
 - **The dict format on the one-variable and hybrid paths.** Both already return dicts, with
   different keys (`IK_onevar`'s `q` is a dict of joint names; `IK_hybrid_`'s is an array).
   Unifying them renames keys callers use today, so it goes in stage S2, which ships with 4.0.
