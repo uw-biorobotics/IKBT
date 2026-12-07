@@ -492,8 +492,11 @@ mode's `solve_<R>`, the one-variable `solve_<R>`, and the hybrid `refine_seed_<R
 `refine_all_<R>` return dicts with the eleven common keys plus their own path's keys
 (`known_value`, `n_samples`; `q_seed`, `iterations`); C++ returns `ikbt::IKSolution`, with every
 member, unset (NaN, -1, empty) where its path does not fill it. The generated
-docstrings and every report's *Calling the IK* section are written from it, and `TestSolver036`
-holds `ikbt::IKSolution` in `Cpp_src/ikbt_types.h` to it member for member. **`warnings` holds
+docstrings are written from it, and `TestSolver036` holds `ikbt::IKSolution` in
+`Cpp_src/ikbt_types.h` to it member for member. **The USER_MANUAL is where the keys and codes are
+defined for a reader** (*Return values*, *Warning codes*); every report's *Calling the IK* section
+names its robot's calls and points there, and `TestSolver036` fails if the manual lacks a row for
+any key or code. **`warnings` holds
 CODES, from the table `WARNING_CODES` in the same file** (`fk_check_failed`, `arm_singular`,
 `degenerate_target`, ...), each at most once, and no numbers: those have keys of their own. A
 generated module writes one only through `_warn()` (C++ `ikbt::add_warning()`) and carries the
@@ -550,7 +553,7 @@ Stanford case's rows into slots that were already right, because beside a pole t
 branches' moved rows are erratic (DEV_NOTES). The report gains a *Special cases* section.
 
 **The report gains two sections** from `degenerate_conditions.py`: *Calling the IK* (the three
-modes and the key table) and *Degenerate conditions* (every watch value, its condition written
+modes, and a reference to the USER_MANUAL for the keys and warning codes) and *Degenerate conditions* (every watch value, its condition written
 out, a plain reading where the condition uses only T, and its class found numerically: **arm
 singularity** where cond(J) is huge at a zero of it, **formula only** where the arm is regular
 there, or **no zero found**). The same list goes to `graphs/<R>_degenerate.txt`.

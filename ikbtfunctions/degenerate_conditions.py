@@ -46,7 +46,6 @@ import numpy as np
 
 from ikbtfunctions.output_cpp_common import cpp_identifier
 from ikbtfunctions.output_python import py_identifier
-from ikbtfunctions.solution_keys import keys_for, codes_for
 
 SAMPLES = 400          # random joint-poses scanned per condition
 ZERO = 1e-9            # a watch value this small is a zero of it
@@ -218,31 +217,14 @@ def _tt(s):
     return s
 
 
-def _key_list(path):
-    '''The keys of a dict on path, as a LaTeX description list.'''
-    keys, empty = keys_for(path)
-    L = [r'\begin{description}']
-    for k, typ, cpp, _, meaning in keys:
-        if k not in empty:
-            L.append(r'\item[\texttt{' + _tt(k) + r'}] (' + _tt(typ)
-                     + r'; \texttt{' + _tt(cpp) + r'}) ' + _tt(meaning))
-    L.append(r'\end{description}')
-    if empty:
-        L.append(r'The keys ' + ', '.join(r'\texttt{' + _tt(k) + '}' for k in empty)
-                 + r' are there too, always \texttt{[]} or False on this path:'
-                 r'  the symbolic path fills them.')
-    L.append(r'The C++ struct also has the members of the other paths'
-             r' (\texttt{known\_value}, \texttt{n\_samples}, \texttt{q\_seed},'
-             r' \texttt{iterations}), holding NaN, $-1$ or an empty vector'
-             r' where they are not filled.')
-    #  The symbolic report covers closest_<R> too:  it is in the same file.
-    paths = ('symbolic', 'closest') if path == 'symbolic' else (path,)
-    L += ['', r'\texttt{warnings} holds only these codes, each at most once'
-              r' (python \texttt{WARNING\_MEANING} in the same module, C++'
-              r' \texttt{ikbt::warning\_meaning(code)}):', r'\begin{description}']
-    L += [r'\item[\texttt{' + _tt(c) + r'}] ' + _tt(m) for c, _, m in codes_for(paths)]
-    L.append(r'\end{description}')
-    return L
+#  WHAT THE DICTIONARIES HOLD IS DEFINED ONCE, in the USER_MANUAL, whose key
+#  and warning-code tables TestSolver036 holds to solution_keys.py.  A report
+#  names the calls its robot has and points there.
+MANUAL_REF = (r'What each of these returns --- the keys of each dictionary (C++:'
+              r' the members of \texttt{ikbt::IKSolution}) and the warning codes'
+              r' \texttt{warnings} can hold --- is defined once for every robot,'
+              r' in the IKBT User Manual (\texttt{IKdocs/USER\_MANUAL.pdf}),'
+              r' Sections \emph{Return values} and \emph{Warning codes}.')
 
 
 def calling_section(name, B=None, path='symbolic', derived=None):
@@ -261,8 +243,7 @@ def calling_section(name, B=None, path='symbolic', derived=None):
               r' joint-solution-vector the search found.  The C++ in '
               + cpp_file + r' has \texttt{solve(T)} in \texttt{namespace ikbt::'
               + cid + r'}, returning \texttt{std::vector<ikbt::IKSolution>},'
-              r' one member for each key below, of the same name.', '',
-              r'Each dictionary has these keys (python type; C++ member type):',
+              r' one member for each key, of the same name.', '',
               '']
     elif path == 'hybrid':
         L += [r'\texttt{refine\_all\_' + ident + r'(T)} in \texttt{IK\_hybrid\_'
@@ -275,8 +256,7 @@ def calling_section(name, B=None, path='symbolic', derived=None):
               r'  The C++ in ' + cpp_file + r' has \texttt{refine\_all(T)} and'
               r' \texttt{refine\_seed(T, q\_seed)} in \texttt{namespace ikbt::'
               + cid + r'}, returning \texttt{ikbt::IKSolution}, one member for'
-              r' each key below, of the same name.', '',
-              r'Each dictionary has these keys (python type; C++ member type):',
+              r' each key, of the same name.', '',
               '']
     else:
         L += [r'Three IK modes, each a function of the target end-effector-pose $T$'
@@ -318,9 +298,9 @@ def calling_section(name, B=None, path='symbolic', derived=None):
               r' \texttt{std::vector<Eigen::VectorXd>}, NaN rows in place, and'
               r' \texttt{solve(T)} and \texttt{solve(T, true)} return'
               r' \texttt{std::vector<ikbt::IKSolution>}, one member for each key'
-              r' below, of the same name.', '',
-              r'Each dictionary has these keys (python type; C++ member type):', '']
-    return L + _key_list(path)
+              r', of the same name.', '',
+              '']
+    return L + [MANUAL_REF]
 
 
 def degenerate_section(entries, jnames):

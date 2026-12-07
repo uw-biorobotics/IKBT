@@ -272,11 +272,11 @@ the report section below are written from it, and `TestSolver036` holds `ikbt::I
 member for member, so they cannot disagree. `cpp_closed_loop_check --degenerate` compares the two
 languages' checked modes slot for slot.
 
-**The report defines the returned values.** Every report gains a section, *Calling the IK: what
-it returns*, beside *Files Produced*: the entry point, B for this robot's path (the number, on the
-symbolic path), and the table restricted to the keys this path fills, with the C++ member next to
-each. A user reading one robot's report can call its code without the manual. Written from the
-same table; `generated_files_section()` and this section change together.
+**The manual defines the returned values; the report points there.** Every report has a section,
+*Calling the IK: what it returns*, beside *Files Produced*: the entry points and B for this robot's
+path (the number, on the symbolic path). The keys and the warning codes are defined once, in the
+USER_MANUAL's *Return values* and *Warning codes* tables, which the section names;
+`TestSolver036` fails if the manual lacks a row for any key or code in the table.
 
 ### 3.3 Watch values, recorded by the guards
 

@@ -559,8 +559,8 @@ paths fill it:
 **Warning codes.** `IKSolution::warnings` holds only codes from one table, each at most once:
 `warning_codes()` lists them with their meanings, the same table as `WARNING_CODES` in
 `ikbtfunctions/solution_keys.py` (a unit test holds the two equal, and holds every code either
-language emits to it). The codes and meanings are also in the USER_MANUAL and in every report's
-*Calling the IK* section. A code carries no numbers: the members behind it (`cond_J`, `fk_error`,
+language emits to it). The codes and meanings are also in the USER_MANUAL (*Warning codes*),
+where every report's *Calling the IK* section points. A code carries no numbers: the members behind it (`cond_J`, `fk_error`,
 `watch`, `undefined`, `n_samples`) do.
 
 | function | what it does |
