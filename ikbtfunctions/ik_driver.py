@@ -225,6 +225,9 @@ def emit_outputs(R, unks):
             dcond.write_text(R.name, entries, jnames)
             R.ik_mode_sections = [dcond.calling_section(R.name, B),
                                   dcond.degenerate_section(entries, jnames)]
+            if getattr(R, 'special_report', None):
+                R.ik_mode_sections.append(dcond.special_section(
+                    R.special_report, R.special_cases))
         except Exception as e:
             print('   no IK_checked%s.py -- %s: %s'
                   % (R.name, type(e).__name__, e))

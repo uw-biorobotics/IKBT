@@ -358,6 +358,45 @@ def degenerate_section(entries, jnames):
     return L
 
 
+def special_section(report, cases):
+    '''*Special cases* (redundancy_design.md §4.7):  each formula-only
+       condition, and what became of it -- a special case, with its closed
+       form;  not clean;  dropped by the check, and why;  over the cap.
+       report and cases are the special-cases loop's 'special_report' and
+       'special_cases' (special_cases.py).'''
+    import sympy as sp
+    L = [r'\section{Special cases}\label{sec:special}', '',
+         r'Where a formula-only degenerate condition (Section~\ref{sec:degenerate})'
+         r' is \emph{clean} --- the formula breaks whenever one joint is at one'
+         r' value --- the arm was solved again with that value substituted.  The'
+         r' result is a second closed form, exact on the condition.  Only'
+         r' repaired mode uses it:  where $T$ is on or near the condition, its'
+         r' rows are polished on the arm and returned with \texttt{source}'
+         r' \texttt{special} and the warning code \texttt{special\_case}.', '']
+    if not report:
+        return L + ['This closed form has no formula-only degenerate condition.']
+    L.append(r'\begin{itemize}')
+    for r in report:
+        item = r'\item \texttt{' + _tt(r['condition'][:300]) + '}'
+        if r.get('subs'):
+            subs = ', '.join(f'{k} = {sp.latex(sp.nsimplify(v, [sp.pi]))}'
+                             for k, v in r['subs'].items())
+            item += r', with $' + subs.replace('th_', r'\theta_') + '$'
+        item += r':  \emph{' + _tt(r['outcome']) + '}.'
+        L.append(item)
+    L.append(r'\end{itemize}')
+    for c in cases:
+        subs = ', '.join(f'{k} = {sp.latex(sp.nsimplify(v, [sp.pi]))}'
+                         for k, v in c['subs'].items())
+        L += ['', r'\subsection*{Special case $' + subs.replace('th_', r'\theta_') + '$}', '']
+        for u in c['unknowns']:
+            for i, sol in enumerate(u.solutions):
+                L += [r'\begin{dmath*}',
+                      sp.latex(u.symbol) + ' = ' + sp.latex(sol),
+                      r'\end{dmath*}']
+    return L
+
+
 def write_text(name, entries, jnames, dirname='graphs'):
     '''The same list as plain text, graphs/<name>_degenerate.txt, readable
        without LaTeX.'''

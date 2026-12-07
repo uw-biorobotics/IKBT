@@ -357,35 +357,86 @@ def _random_q(rng):
                     rng.uniform(-1, 1, NDOF) * LENGTH)
 
 
-def _repair(T, slots):
+def _special_seeds(T, slots, w, moved):
+    """(q, branch) seeds from every special case whose conditions T is on
+       or near (a watch value in its list below WATCH_TOL).
+
+       A SPECIAL ROW FILLS A SLOT ITS CONDITION BROKE:  one whose watch value
+       for that condition is below WATCH_TOL and whose own vector fails the
+       FK check (or is undefined).  Rows and broken slots are paired one to
+       one, nearest first, by the slot's rows at targets moved PERTURB off T
+       (`moved`, (q, branch) pairs) and its own vector;  a row left over
+       goes to the nearest broken slot, as an alternate.  Slots the
+       condition did not break are right already and are not offered."""
+    seeds = []
+    for (subs, ks, _), fn in zip(SPECIAL, _SPECIAL_FNS):
+        near = {k for k in ks if w[k] == w[k] and abs(w[k]) < WATCH_TOL}
+        if not near:
+            continue
+        broken = [s['branch'] for s in slots
+                  if set(SLOT_WATCHES[s['branch']]) & near and not _ok(s['q'], T)]
+        if not broken:
+            continue
+        with np.errstate(all='ignore'):
+            rows = [np.asarray(q, dtype=float) for q in fn(T)]
+        rows = [q for q in rows if _finite(q)]
+
+        def dist(q, b):
+            refs = [r for r, bb in moved if bb == b and _finite(r)]
+            refs += [s['q'] for s in slots if s['branch'] == b and _finite(s['q'])]
+            return min((float(np.max(np.abs(_wrap(q - r)))) for r in refs),
+                       default=np.inf)
+
+        pairs = sorted((dist(q, b), i, b) for i, q in enumerate(rows) for b in broken)
+        used_r, used_b = set(), set()
+        for _, i, b in pairs:
+            if i not in used_r and b not in used_b:
+                seeds.append((rows[i], b))
+                used_r.add(i)
+                used_b.add(b)
+        for i, q in enumerate(rows):
+            if i not in used_r:
+                seeds.append((q, min(broken, key=lambda b: dist(q, b))))
+    return seeds
+
+
+def _repair(T, slots, w):
     """Perturb-and-polish (degeneracy_fix_plan.md §2.2):  every valid
        joint-solution-vector the seeds polish to, each with the branch that
-       seeded it.  Deterministic:  the random numbers restart every call."""
+       seeded it and where it came from ('special' or 'repaired').  The
+       special cases' rows go first (redundancy_design.md §4.7).
+       Deterministic:  the random numbers restart every call."""
     rng = np.random.default_rng(0)
-    found = []                             # (q, branch, iterations)
+    found = []                             # (q, branch, iterations, origin)
 
-    def polish(seeds, iters):
+    def polish(seeds, iters, origin='repaired'):
         new = 0
         for q, b in seeds:
             if not _finite(q):
                 continue
             #  A seed next to a vector already found polishes onto it.
-            if any(_same(q, f, 1e-4) for f, _, _ in found):
+            if any(_same(q, f[0], 1e-4) for f in found):
                 continue
             r = solve_numeric(fk_**IDENT**, jacobian_**IDENT**, q, T,
                               w_rot=W_ROT, tol=POLISH_TOL, max_iter=iters)
-            if _ok(r['q'], T) and not any(_same(r['q'], f) for f, _, _ in found):
-                found.append((r['q'], b, r['iterations']))
+            if _ok(r['q'], T) and not any(_same(r['q'], f[0]) for f in found):
+                found.append((r['q'], b, r['iterations'], origin))
                 new += 1
         return new
 
-    #  1. every finite vector at T, wrong ones included;  2. the closed form
-    #  at three targets moved PERTURB off T, where the condition no longer
-    #  holds.
-    seeds = [(s['q'], s['branch']) for s in slots]
+    #  The closed form at three targets moved PERTURB off T, where the
+    #  condition no longer holds:  seeds, and what says which branch a
+    #  special case's row is.
+    moved = []
     for _ in range(3):
-        seeds += [(np.asarray(q, float), b)
+        moved += [(np.asarray(q, float), b)
                   for b, q in enumerate(_rows(_perturb_T(T, rng, PERTURB)))]
+
+    #  0. the special cases, exact on their conditions
+    polish(_special_seeds(T, slots, w, moved), POLISH_ITER, 'special')
+
+    #  1. every finite vector at T, wrong ones included;  2. the moved rows.
+    seeds = [(s['q'], s['branch']) for s in slots] + moved
     polish(seeds, POLISH_ITER)
 
     #  The fallback:  a DLS multistart on the true arm, when the call at T
@@ -399,17 +450,18 @@ def _repair(T, slots):
         for _ in range(MULTISTART):
             r = solve_numeric(fk_**IDENT**, jacobian_**IDENT**, _random_q(rng), T,
                               w_rot=W_ROT, tol=POLISH_TOL, max_iter=MULTISTART_ITER)
-            if _ok(r['q'], T) and not any(_same(r['q'], f) for f, _, _ in found):
+            if _ok(r['q'], T) and not any(_same(r['q'], f[0]) for f in found):
                 d = [np.max(np.abs(_wrap(r['q'] - q))) if _finite(q) else np.inf
                      for q, _ in seeds]
-                found.append((r['q'], seeds[int(np.argmin(d))][1], r['iterations']))
+                found.append((r['q'], seeds[int(np.argmin(d))][1], r['iterations'],
+                              'repaired'))
 
     #  3. around every regular vector found, at T' = FK(q + PERTURB r),
     #  reachable by construction:  where two branches meet at T, a moved
     #  TARGET can land where one does not exist;  a moved JOINT-POSE cannot.
     done = 0
     for _ in range(3):
-        todo = [(q, b) for q, b, _ in found[done:] if _cond(q) < SINGULAR_COND]
+        todo = [(f[0], f[1]) for f in found[done:] if _cond(f[0]) < SINGULAR_COND]
         done = len(found)
         more = []
         for q, _ in todo:
@@ -425,26 +477,29 @@ def _place(T, slots, found):
        the best replaces a slot whose own vector is wrong or undefined, the
        rest go into that slot's alternates."""
     for s in slots:
-        mine = [(q, it) for q, b, it in found if b == s['branch']]
+        mine = [(q, it, o) for q, b, it, o in found if b == s['branch']]
         keep = _ok(s['q'], T)
         if not keep and mine:
             ref = s['q']
             if _finite(ref):
                 mine.sort(key=lambda m: float(np.max(np.abs(_wrap(m[0] - ref)))))
-            q, it = mine.pop(0)
-            why = 'repaired_wrong' if _finite(ref) else 'repaired_undefined'
+            q, it, o = mine.pop(0)
+            if o == 'special':
+                why = 'special_case'
+            else:
+                why = 'repaired_wrong' if _finite(ref) else 'repaired_undefined'
             s.update({'q': q, 'exists': True, 'undefined': [],
-                      'source': 'repaired',
+                      'source': o,
                       'fk_error': _fk_error(q, T), 'cond_J': _cond(q)})
             _annotate(s, why)
-        for q, it in mine:
+        for q, it, o in mine:
             if keep and _same(q, s['q']):
                 continue
             a = {'q': q, 'branch': s['branch'], 'exists': True, 'undefined': [],
-                 'source': 'repaired', 'alternates': [],
+                 'source': o, 'alternates': [],
                  'fk_error': _fk_error(q, T), 'cond_J': _cond(q),
                  'degenerate': False, 'watch': [], 'warnings': []}
-            _annotate(a, 'repaired_alternate')
+            _annotate(a, 'special_case' if o == 'special' else 'repaired_alternate')
             s['alternates'].append(a)
 
 
@@ -459,9 +514,11 @@ def solve_**IDENT**(T, repair=False):
                      below WATCH_TOL), or where no branch is right, a wrong
                      or undefined slot is replaced by a polished vector that
                      passes the FK check, found by perturb-and-polish on the
-                     true arm.  A branch that is wrong away from any
-                     degenerate condition (a spurious branch of the closed
-                     form) is left alone, with its warning.
+                     true arm, seeded first from a special case where T is
+                     on or near the condition it solves (source 'special').
+                     A branch that is wrong away from any degenerate
+                     condition (a spurious branch of the closed form) is
+                     left alone, with its warning.
 
        Each dict:
 **KEYS**
@@ -472,7 +529,7 @@ def solve_**IDENT**(T, repair=False):
     slots = [_slot(T, b, q, w) for b, q in enumerate(rows)]
     if repair and (any(s['degenerate'] for s in slots)
                    or not any(_ok(s['q'], T) for s in slots)):
-        _place(T, slots, _repair(T, slots))
+        _place(T, slots, _repair(T, slots, w))
     return slots
 '''
 
@@ -824,6 +881,108 @@ def target_watches(G, known):
             if not set(e['symbols']) & dep]
 
 
+def special_closed_forms(Robot, G):
+    """The special cases of Robot (special_cases.py, redundancy_design.md
+       §4.7), ready for both languages' checked modules:  one dict each,
+       {subs, conditions, watch_ks, body, slot_rows}.
+
+       watch_ks are the indices, in G's watch catalog (the main closed form,
+       guarded_closed_form(Robot)), of the watch values whose conditions the
+       special case solves:  below WATCH_TOL at T, repaired mode seeds from
+       it.  body and slot_rows are the special case's own guarded closed
+       form, with the substituted joint an input set to its value.  A
+       special case whose conditions match no watch value is skipped:  it
+       could never be chosen."""
+    from ikbtfunctions.degenerate_conditions import _strip
+    out = []
+    for c in getattr(Robot, 'special_cases', None) or []:
+        if len(c['subs']) != 1:
+            continue                        # one substituted joint, for now
+        (joint, value), = c['subs'].items()
+        want = set(c['conditions'])
+        ks = [k for k, e in enumerate(G['cat'].entries)
+              if f"{e['variable']} {e['form']}: {_strip(e['condition'])}" in want]
+        if not ks:
+            continue
+        Gs = guarded_closed_form(c['Robot'], known=joint)
+        out.append({'subs': dict(c['subs']), 'joint': joint, 'value': float(value),
+                    'conditions': list(c['conditions']), 'watch_ks': ks,
+                    'body': Gs['body'], 'slot_rows': Gs['slot_rows']})
+    return out
+
+
+SPECIAL_GUARDS = '''
+#############################################################
+#
+#   SPECIAL CASES (redundancy_design.md §4.7):  the arm solved again on a
+#   clean degenerate condition of the closed form above -- a joint at a
+#   fixed value.  Exact on the condition, within about the watch value of
+#   it nearby;  repaired mode polishes each row on the true arm.  Inside a
+#   special case the guards are rebound to these, which record nothing:  a
+#   special case's own degenerate conditions are left to the polish.
+#
+#############################################################
+
+
+def _den_s(D, w, k):
+    return D if D != 0 else float('nan')
+
+
+def _atan2_s(y, x, w, k):
+    return atan2(y, x) if (y != 0 or x != 0) else float('nan')
+
+
+def _acos_s(a, w, k):
+    return acos(a) if -1.0 <= a <= 1.0 else float('nan')
+
+
+def _asin_s(a, w, k):
+    return asin(a) if -1.0 <= a <= 1.0 else float('nan')
+
+
+def _sqrt_s(u, w, k):
+    return sqrt(u) if u >= 0.0 else float('nan')
+'''
+
+
+def write_special_python(specials, ident, p):
+    """Emit SPECIAL (substitution, main watch indices, conditions) and one
+       _special_<i>_<ident>(T) per special case, returning its rows in
+       JOINT_NAMES order, NaN in place;  [] of each when there are none."""
+    p(SPECIAL_GUARDS)
+    p('#  (substitution, the watch values whose conditions it solves, the conditions)')
+    p('SPECIAL = [')
+    for sc in specials:
+        p(f"    ({sc['subs']!r}, {sc['watch_ks']!r},")
+        p(f"     {sc['conditions']!r}),")
+    p(']')
+    p()
+    for i, sc in enumerate(specials):
+        p()
+        p(f"def _special_{i}_{ident}(T):")
+        p(f'    """Special case {i}:  {sc["joint"]} = {sc["value"]!r}."""')
+        p('    den_w, atan2_w, acos_w, asin_w, sqrt_w = _den_s, _atan2_s, _acos_s, _asin_s, _sqrt_s')
+        p('    _w = None')
+        for a in (1, 2, 3):
+            for b in (1, 2, 3):
+                p(f'    r_{a}{b} = float(T[{a-1}, {b-1}])')
+        p('    Px = float(T[0, 3])')
+        p('    Py = float(T[1, 3])')
+        p('    Pz = float(T[2, 3])')
+        p(f"    {sc['joint']} = {sc['value']!r}")
+        for var, eqs in sc['body']:
+            p(f'    #  {var}')
+            for lhs, g in eqs:
+                p(f'    {lhs} = {g}')
+        rows = ['[' + ', '.join(r) + ']' for r in sc['slot_rows']]
+        p('    return [' + ',\n            '.join(rows) + ']')
+    p()
+    p()
+    p('_SPECIAL_FNS = [' + ', '.join(f'_special_{i}_{ident}' for i in range(len(specials))) + ']')
+    p()
+    p()
+
+
 def write_checked_module(Robot, dirname=DIR_NAME):
     '''Write CodeGen/Python/IK_checked<Robot>.py.  Needs the robot's
        FK_numeric<Robot>.py beside it, which it imports.  Returns the path.'''
@@ -915,6 +1074,7 @@ def write_checked_module(Robot, dirname=DIR_NAME):
         p('    return [' + ',\n            '.join(slot_rows) + '], _w')
         p()
         p()
+        write_special_python(special_closed_forms(Robot, G), ident, p)
         p(f'def _ikin_complex_{ident}(T):')
         p('    """The same closed form in COMPLEX arithmetic:  B rows of the real')
         p('    parts, branch order.  A branch that does not exist at T (an')

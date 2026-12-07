@@ -87,6 +87,10 @@ class report_gen(b3.Action):
         #  The generic rank, for the report's introduction.  subspace_rank
         #  measured the TRUE arm before anything could swap the Robot.
         R.subspace = bb.get('subspace')
+        #  The special cases (special_cases.py), for the checked module and
+        #  the report;  [] when the tree ran none.
+        R.special_cases = bb.get('special_cases') or []
+        R.special_report = bb.get('special_report') or []
 
         stashed = bb.get('pieper_latex')
         if stashed:

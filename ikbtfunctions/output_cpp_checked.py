@@ -25,7 +25,8 @@ import sympy as sp
 
 from ikbtfunctions.output_checked_python import (ACCEPT_REL, CLOSEST_ITER,
                                                  WATCH_TOL, GUARD_CLASSES,
-                                                 guarded_closed_form)
+                                                 guarded_closed_form,
+                                                 special_closed_forms)
 from ikbtfunctions.output_cpp import section_banner
 from ikbtfunctions.output_cpp_common import ALLOWED_FUNCS, pose_unpack_cpp
 
@@ -167,6 +168,38 @@ def write_checked_cpp(Robot, f):
     p('}')
     p()
 
+    #  The special cases (redundancy_design.md §4.7), the twin of
+    #  write_special_python():  the same guarded text, the NoWatch overloads.
+    specials = special_closed_forms(Robot, G)
+    if specials:
+        p('//  SPECIAL CASES:  the arm solved again on a clean degenerate condition')
+        p('//  of the closed form above.  Exact on the condition, close to it nearby;')
+        p('//  repaired mode polishes each row on the true arm.')
+    for i, sc in enumerate(specials):
+        p(f'//  {sc["joint"]} = {sc["value"]!r}, for:  '
+          + '; '.join(c[:80] for c in sc['conditions']))
+        p(f'inline std::vector<Eigen::VectorXd> special_{i}(const Eigen::Matrix4d &T)')
+        p('{')
+        p(pose_unpack_cpp())
+        p('    NoWatch _w;')
+        p('    (void) _w;')
+        p(f"    const double {sc['joint']} = {sc['value']!r};")
+        lhs_s = [lhs for _, eqs in sc['body'] for lhs, _ in eqs]
+        for v in lhs_s:
+            p(f'    double {v} = std::numeric_limits<double>::quiet_NaN();')
+        for var, eqs in sc['body']:
+            p(f'    //  {var}')
+            for lhs, g in eqs:
+                p(f'    {lhs} = {guarded_cpp(g)};')
+        if lhs_s:
+            p('    ' + '; '.join(f'(void) {v}' for v in lhs_s) + ';')
+        p('    std::vector<Eigen::VectorXd> rows;')
+        for row in sc['slot_rows']:
+            p(f'    {{ Eigen::VectorXd s({ndof}); s << {", ".join(row)}; rows.push_back(s); }}')
+        p('    return rows;')
+        p('}')
+        p()
+
     #  The robot, for the generic code.
     p('//  This robot, for Cpp_src/ikbt_checked.h.')
     p('inline const CheckedArm &checked_arm()')
@@ -195,6 +228,9 @@ def write_checked_cpp(Robot, f):
         '{' + ', '.join(str(k) for k in ks) + '}' for ks in G['slot_watches']) + '};')
     p('        a.rows = ikin_dc;')
     p('        a.rows_re = ikin_complex;')
+    for i, sc in enumerate(specials):
+        p('        a.specials.push_back({{' + ', '.join(str(k) for k in sc['watch_ks'])
+          + f'}}, special_{i}}});')
     p('        a.fk = [](const Eigen::VectorXd &q) { return fk(q); };')
     p('        a.jac = [](const Eigen::VectorXd &q) { return jacobian(q); };')
     p('        a.cond = [](const Eigen::VectorXd &q) { return cond(q); };')

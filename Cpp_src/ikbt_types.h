@@ -167,7 +167,7 @@ struct IKSolution {
     int branch = -1;                         // row of the closed form it came from, 0 .. B-1
     bool exists = true;                      // false:  no such branch at T, q all NaN
     std::vector<std::string> undefined;      // joints NaN because a formula is undefined
-    std::string source = "symbolic";         // "symbolic", "repaired", "onevar", "hybrid"
+    std::string source = "symbolic";         // "symbolic", "repaired", "special", "onevar", "hybrid", "closest"
     std::vector<IKSolution> alternates;      // repaired mode:  more valid vectors from this branch
     double fk_error = std::numeric_limits<double>::quiet_NaN();   // sqrt(||dp||^2 + (W_ROT*theta)^2)
     double cond_J = std::numeric_limits<double>::quiet_NaN();     // cond(J), rotation rows scaled
@@ -204,6 +204,10 @@ inline const std::vector<std::pair<std::string, std::string> > &warning_codes()
         {"repaired_undefined",
          "q was found by repair:  the closed form's own vector for this "
          "branch was undefined"},
+        {"special_case",
+         "q comes from a special case:  the arm solved again on the "
+         "degenerate condition in watch, then polished on the arm (repaired "
+         "mode;  in alternates, a further one)"},
         {"repaired_alternate",
          "in alternates:  a further joint-solution-vector that repair found "
          "from a seed of this branch"},

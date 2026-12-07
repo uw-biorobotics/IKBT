@@ -6,7 +6,7 @@
 #   and the behavior tree in ikbtfunctions/bt_assembly.py, so importing either
 #   does not trigger a solve.
 #
-#        python3 ikSolver.py <RobotName> [--perf] [--long]   ( no argument -> Wrist )
+#        python3 ikSolver.py <RobotName> [--perf] [--long] [--special]   ( no argument -> Wrist )
 #
 #   --perf  report per-call sympy timings, and name each slow call AS IT
 #           HAPPENS.  That heartbeat is the only thing that can print from
@@ -18,6 +18,11 @@
 #           under each solution, the equation(s) it was solved from and where
 #           each came from:  an element of one of the matrix equations, or a
 #           transform of other equations.
+#
+#   --special  after the solve, solve the arm again on each clean degenerate
+#           condition (special cases, redundancy_design.md §4.7), for
+#           solve_<R>(T, repair=True) to use.  Off by default while stage S4b
+#           is built.
 
 # Copyright 2017 University of Washington
 
@@ -84,6 +89,8 @@ def main(argv):
     LONG_FLAGS = ('--long', '--longreport')
     ik_driver.LONG_REPORT = any(a in LONG_FLAGS for a in argv)
     argv = [a for a in argv if a not in LONG_FLAGS]
+    special = '--special' in argv
+    argv = [a for a in argv if a != '--special']
 
 
     ########################################################
@@ -128,7 +135,7 @@ def main(argv):
     #  output_gen_full leaf.  This front end is the only caller that wants
     #  those files written.
     ikbt = build_default_bt(leaf_debug=False, solver_debug=False,
-                            codegen=not TEST_DATA_GENERATION)
+                            codegen=not TEST_DATA_GENERATION, special=special)
 
     #  Most of a solve is spent inside sp.simplify().  The meter is the only
     #  thing that can print DURING a blocking simplify, so it is useful when a

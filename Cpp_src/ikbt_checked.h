@@ -103,6 +103,22 @@ inline double sqrt_w(double u, WatchBuf &w, int k)
 }
 
 
+//  The guards inside a SPECIAL CASE (redundancy_design.md §4.7):  the same
+//  functions, NaN at an exact fault, recording nothing.  A special case's
+//  own degenerate conditions are left to the polish.  Chosen by the buffer
+//  type, so the generator prints the same guarded text.
+struct NoWatch {};
+
+inline double den_w(double D, NoWatch &, int) { return D != 0.0 ? D : NaN; }
+inline double atan2_w(double y, double x, NoWatch &, int)
+{
+    return (y != 0.0 || x != 0.0) ? std::atan2(y, x) : NaN;
+}
+inline double acos_w(double a, NoWatch &, int) { return (-1.0 <= a && a <= 1.0) ? std::acos(a) : NaN; }
+inline double asin_w(double a, NoWatch &, int) { return (-1.0 <= a && a <= 1.0) ? std::asin(a) : NaN; }
+inline double sqrt_w(double u, NoWatch &, int) { return u >= 0.0 ? std::sqrt(u) : NaN; }
+
+
 //  The guards continued to COMPLEX arguments, for ikin_complex(), the
 //  closed form closest() seeds from:  no watch value, and no NaN for an
 //  argument out of the real domain -- an arccosine past +-1 has a real part,
@@ -144,6 +160,15 @@ struct WatchInfo {
 };
 
 using RowsFn = std::function<std::vector<Eigen::VectorXd>(const Eigen::Matrix4d &, WatchBuf &)>;
+using SpecialRowsFn = std::function<std::vector<Eigen::VectorXd>(const Eigen::Matrix4d &)>;
+
+//  One special case:  the arm solved again on a clean degenerate condition
+//  (redundancy_design.md §4.7).  Repaired mode seeds from its rows where a
+//  watch value in watch_ks is below watch_tol.
+struct SpecialCase {
+    std::vector<int> watch_ks;               // the watch values whose conditions it solves
+    SpecialRowsFn rows;                      // its rows, JOINT_NAMES order, NaN in place
+};
 using CondFn = std::function<double(const Eigen::VectorXd &)>;
 
 struct CheckedArm {
@@ -166,6 +191,7 @@ struct CheckedArm {
     std::vector<std::vector<int>> slot_watches;   // which watch values each branch uses
     RowsFn rows;                             // the guarded closed form
     RowsFn rows_re;                          // real parts of it in complex arithmetic
+    std::vector<SpecialCase> specials;       // repaired mode's first seeds;  may be empty
     FkFn fk;
     JacFn jac;
     CondFn cond;
@@ -283,6 +309,7 @@ struct Found {
     Eigen::VectorXd q;
     int branch;
     int iterations;
+    bool special;                            // from a special case
 };
 
 struct Seed {
@@ -325,10 +352,93 @@ inline Eigen::VectorXd random_q(const CheckedArm &A, std::mt19937 &rng)
     return q;
 }
 
+//  Seeds from every special case whose conditions T is on or near (a watch
+//  value in its list below watch_tol).  A SPECIAL ROW FILLS A SLOT ITS
+//  CONDITION BROKE:  one whose watch value for that condition is below
+//  watch_tol and whose own vector fails the FK check.  Rows and broken
+//  slots are paired one to one, nearest first, by the slot's rows at the
+//  moved targets and its own vector;  a row left over goes to the nearest
+//  broken slot, as an alternate.  The twin of _special_seeds() in
+//  IK_checked<R>.py.
+inline std::vector<Seed> special_seeds(const CheckedArm &A, const Eigen::Matrix4d &T,
+                                       const std::vector<IKSolution> &slots,
+                                       const WatchBuf &w, const std::vector<Seed> &moved)
+{
+    std::vector<Seed> seeds;
+    for (const SpecialCase &sc : A.specials) {
+        std::vector<int> near;
+        for (int k : sc.watch_ks)
+            if (w.v[k] == w.v[k] && std::fabs(w.v[k]) < A.watch_tol)
+                near.push_back(k);
+        if (near.empty())
+            continue;
+        std::vector<int> broken;
+        for (const IKSolution &s : slots) {
+            bool hit = false;
+            for (int k : A.slot_watches[s.branch])
+                for (int j : near)
+                    hit = hit || k == j;
+            if (hit && !ok(A, s.q, T))
+                broken.push_back(s.branch);
+        }
+        if (broken.empty())
+            continue;
+        std::vector<Eigen::VectorXd> rows;
+        for (const Eigen::VectorXd &q : sc.rows(T))
+            if (finite(q))
+                rows.push_back(q);
+        auto dist = [&](const Eigen::VectorXd &q, int b) {
+            double d = INF;
+            for (const Seed &m : moved)
+                if (m.branch == b && finite(m.q))
+                    d = std::min(d, wrapped_max(A, q, m.q));
+            for (const IKSolution &s : slots)
+                if (s.branch == b && finite(s.q))
+                    d = std::min(d, wrapped_max(A, q, s.q));
+            return d;
+        };
+        struct Pair { double d; int i, b; };
+        std::vector<Pair> pairs;
+        for (int i = 0; i < (int) rows.size(); ++i)
+            for (int b : broken)
+                pairs.push_back({dist(rows[i], b), i, b});
+        std::stable_sort(pairs.begin(), pairs.end(), [](const Pair &x, const Pair &y) {
+            if (x.d != y.d) return x.d < y.d;
+            if (x.i != y.i) return x.i < y.i;
+            return x.b < y.b;
+        });
+        std::vector<bool> used_r(rows.size(), false);
+        std::vector<int> used_b;
+        for (const Pair &pr : pairs) {
+            if (used_r[pr.i] || std::find(used_b.begin(), used_b.end(), pr.b) != used_b.end())
+                continue;
+            seeds.push_back({rows[pr.i], pr.b});
+            used_r[pr.i] = true;
+            used_b.push_back(pr.b);
+        }
+        for (int i = 0; i < (int) rows.size(); ++i) {
+            if (used_r[i])
+                continue;
+            int bb = broken[0];
+            double best = INF;
+            for (int b : broken) {
+                const double d = dist(rows[i], b);
+                if (d < best) {
+                    best = d;
+                    bb = b;
+                }
+            }
+            seeds.push_back({rows[i], bb});
+        }
+    }
+    return seeds;
+}
+
 //  Every valid joint-solution-vector the seeds polish to, each with the
-//  branch that seeded it.
+//  branch that seeded it and whether it came from a special case.  The
+//  special cases' rows go first.
 inline std::vector<Found> repair(const CheckedArm &A, const Eigen::Matrix4d &T,
-                                 const std::vector<IKSolution> &slots)
+                                 const std::vector<IKSolution> &slots, const WatchBuf &w)
 {
     std::mt19937 rng(0);
     std::vector<Found> found;
@@ -339,7 +449,7 @@ inline std::vector<Found> repair(const CheckedArm &A, const Eigen::Matrix4d &T,
                 return true;
         return false;
     };
-    auto polish = [&](const std::vector<Seed> &seeds, int iters) {
+    auto polish = [&](const std::vector<Seed> &seeds, int iters, bool special) {
         int added = 0;
         for (const Seed &s : seeds) {
             if (!finite(s.q))
@@ -350,25 +460,32 @@ inline std::vector<Found> repair(const CheckedArm &A, const Eigen::Matrix4d &T,
             const SolveResult r = solve_numeric(A.fk, A.jac, s.q, T, A.w_rot,
                                                 A.polish_tol, iters);
             if (ok(A, r.q, T) && !known(r.q, 1e-6)) {
-                found.push_back({r.q, s.branch, r.iterations});
+                found.push_back({r.q, s.branch, r.iterations, special});
                 ++added;
             }
         }
         return added;
     };
 
-    //  1. every finite vector at T, wrong ones included;  2. the closed form
-    //  at three targets moved PERTURB off T, where the condition no longer
-    //  holds.
-    std::vector<Seed> seeds;
-    for (const IKSolution &s : slots)
-        seeds.push_back({s.q, s.branch});
+    //  The closed form at three targets moved PERTURB off T, where the
+    //  condition no longer holds:  seeds, and what says which branch a
+    //  special case's row is.
+    std::vector<Seed> moved;
     for (int k = 0; k < 3; ++k) {
         const std::vector<Eigen::VectorXd> rr = rows_at(A, perturb_T(T, rng, A.perturb));
         for (int b = 0; b < (int) rr.size(); ++b)
-            seeds.push_back({rr[b], b});
+            moved.push_back({rr[b], b});
     }
-    polish(seeds, A.polish_iter);
+
+    //  0. the special cases, exact on their conditions
+    polish(special_seeds(A, T, slots, w, moved), A.polish_iter, true);
+
+    //  1. every finite vector at T, wrong ones included;  2. the moved rows.
+    std::vector<Seed> seeds;
+    for (const IKSolution &s : slots)
+        seeds.push_back({s.q, s.branch});
+    seeds.insert(seeds.end(), moved.begin(), moved.end());
+    polish(seeds, A.polish_iter, false);
 
     //  The fallback:  a DLS multistart on the true arm, when the call at T
     //  was in trouble.  A find is credited to the branch of the nearest seed.
@@ -394,7 +511,7 @@ inline std::vector<Found> repair(const CheckedArm &A, const Eigen::Matrix4d &T,
                         bb = s.branch;
                     }
                 }
-                found.push_back({r.q, bb, r.iterations});
+                found.push_back({r.q, bb, r.iterations, false});
             }
         }
     }
@@ -418,7 +535,7 @@ inline std::vector<Found> repair(const CheckedArm &A, const Eigen::Matrix4d &T,
                 more.push_back({rr[b], b});
         }
         done = upto;
-        if (more.empty() || !polish(more, A.polish_iter))
+        if (more.empty() || !polish(more, A.polish_iter, false))
             break;
     }
     return found;
@@ -448,10 +565,11 @@ inline void place(const CheckedArm &A, const Eigen::Matrix4d &T,
             s.q = f.q;
             s.exists = true;
             s.undefined.clear();
-            s.source = "repaired";
+            s.source = f.special ? "special" : "repaired";
             s.fk_error = fk_error(A, f.q, T);
             s.cond_J = cond(A, f.q);
-            annotate(A, s, was_finite ? "repaired_wrong" : "repaired_undefined");
+            annotate(A, s, f.special ? "special_case"
+                           : was_finite ? "repaired_wrong" : "repaired_undefined");
         }
         for (const Found &f : mine) {
             if (keep && same(A, f.q, s.q))
@@ -459,10 +577,10 @@ inline void place(const CheckedArm &A, const Eigen::Matrix4d &T,
             IKSolution a;
             a.q = f.q;
             a.branch = s.branch;
-            a.source = "repaired";
+            a.source = f.special ? "special" : "repaired";
             a.fk_error = fk_error(A, f.q, T);
             a.cond_J = cond(A, f.q);
-            annotate(A, a, "repaired_alternate");
+            annotate(A, a, f.special ? "special_case" : "repaired_alternate");
             s.alternates.push_back(a);
         }
     }
@@ -480,7 +598,9 @@ inline void place(const CheckedArm &A, const Eigen::Matrix4d &T,
 //    repair = true    REPAIRED mode.  At a degenerate target (a watch value
 //                     below watch_tol), or where no branch is right, a wrong
 //                     or undefined slot is replaced by a polished vector that
-//                     passes the FK check.  A branch that is wrong away from
+//                     passes the FK check, seeded first from a special case
+//                     where T is on or near its condition (source "special").
+//                     A branch that is wrong away from
 //                     any degenerate condition (a spurious branch of the
 //                     closed form) is left alone, with its warning.
 inline std::vector<IKSolution> checked_solve(const CheckedArm &A, const Eigen::Matrix4d &T,
@@ -499,7 +619,7 @@ inline std::vector<IKSolution> checked_solve(const CheckedArm &A, const Eigen::M
             any_ok = any_ok || ok(A, s.q, T);
         }
         if (degenerate || !any_ok)
-            place(A, T, slots, checked_detail::repair(A, T, slots));
+            place(A, T, slots, checked_detail::repair(A, T, slots, w));
     }
     return slots;
 }

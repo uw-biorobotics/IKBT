@@ -50,8 +50,8 @@ SOLUTION_KEYS = [
      'division by zero, atan2(0, 0));  [] if none'),
     ('source',     'str',          'std::string',                  ALL,
      "'symbolic' (the closed form's own value), 'repaired' (polished by "
-     "damped least squares on the true arm), 'onevar', 'hybrid' or "
-     "'closest'"),
+     "damped least squares on the true arm), 'special' (from a special "
+     "case, polished), 'onevar', 'hybrid' or 'closest'"),
     ('alternates', 'list of dict', 'std::vector<IKSolution>',      SYM,
      'repaired mode:  further valid joint-solution-vectors seeded from this '
      'branch, each a dict like this one'),
@@ -112,6 +112,10 @@ WARNING_CODES = [
     ('repaired_undefined',    SYM,
      "q was found by repair:  the closed form's own vector for this branch "
      'was undefined'),
+    ('special_case',          SYM,
+     'q comes from a special case:  the arm solved again on the degenerate '
+     'condition in watch, then polished on the arm (repaired mode;  in '
+     'alternates, a further one)'),
     ('repaired_alternate',    SYM,
      'in alternates:  a further joint-solution-vector that repair found from '
      'a seed of this branch'),
