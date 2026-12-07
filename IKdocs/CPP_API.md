@@ -740,7 +740,7 @@ never brackets it at any resolution. C-Arm with `th_2` assumed has roots within 
 in a spike of slope 1000. And locate-seed-polish catches a root beside a **pole**, which stays finite
 at every sample so the edge probe never fires: C-Arm with `th_6` assumed has 1/cos(th_2) in its
 closed form, and before this mechanism the search missed the generating joint-pose at 12 of 25
-targets with th_2 1e-3 from ±π/2; now at none, down to 1e-9 (CLAUDE.md, DEV_NOTES).
+targets with th_2 1e-3 from ±π/2; now at none, down to 1e-9 (DEV_NOTES).
 
 ---
 

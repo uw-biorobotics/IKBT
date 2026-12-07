@@ -1485,7 +1485,7 @@ def link_transforms(Mech):
        modified-DH link transformation  {i-1}_{i}T  built from DH row i-1.
 
        The DH table always has six rows -- shorter arms pad with [0,0,0,0]
-       (see "Adding a robot" in CLAUDE.md) -- and a padding row yields the
+       (see robot_params() in ik_robots.py) -- and a padding row yields the
        identity, which is only noise in the report.  A row is a real joint iff
        it carries a joint variable in d or theta;  that is the same test
        Robot.__init__ uses to find max_index (ik_classes.py).'''

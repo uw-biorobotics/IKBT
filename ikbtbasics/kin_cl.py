@@ -263,7 +263,7 @@ class unknown(object):
             #  VERSION names, not solution names.  A solution is one branch of
             #  this unknown's own equation;  a version is one row of the
             #  complete solution matrix.  Different things, different names --
-            #  see "THE TWO NAMESPACES MUST STAY SEPARATE" in CLAUDE.md.
+            #  see "Terminology" in CLAUDE.md (solutions and versions).
             self.versionNames.append(self.name + 'v' + str(i+1))
 
         for d in self.dependencies:
