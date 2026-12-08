@@ -76,15 +76,6 @@ def kinematics_pickle(rname, dh, constants, pvals, vv, unks,
        exactly that reason (2026-09-27).  See TestSolver030.
     """
 
-    #  The kinematics are built for at most six DH rows until stage S6
-    #  (IKdocs/IKBT4_status_and_roadmap.md).  Say so here, rather than let
-    #  kin_cl fail somewhere inside forward_kinematics().
-    if dh.shape[0] > 6:
-        from ikbtfunctions.ik_robots import RobotModelError
-        raise RobotModelError(
-            f'{rname} has {dh.shape[0]} DH rows.  IKBT\'s kinematics take at most 6 '
-            'until stage S6 (n-row kinematics); see IKdocs/IKBT4_status_and_roadmap.md.')
-
     if not os.path.isdir(pickle_dir):  # if this doesn't exist, create it.
         print('Creating a new pickle directory: ./'+pickle_dir)
         os.mkdir(pickle_dir)
@@ -123,6 +114,13 @@ def kinematics_pickle(rname, dh, constants, pvals, vv, unks,
         if m is not None and getattr(m, 'ndof', None) is None:
             print('   Cached mechanism predates M.ndof -- recomputing.')
             m = R = unknowns = None
+
+        #  A pickle written before S6 has no row count N or split table.  Every
+        #  such pickle is a 6-row arm, and its equations were built the same
+        #  way, so fill them in rather than recompute.
+        if m is not None and getattr(m, 'N', None) is None:
+            m.N = m.DH.shape[0]
+            m.splits = kc.meqn_splits(m.N)
 
         #  invariant_gen's sp.simplify work, done once and kept in the
         #  pickle.  An older pickle without it is fine otherwise, so it is
@@ -295,7 +293,7 @@ class Robot:
             th = 3     # joint angle DH param index
             self.max_index = -99
             assert (self.Mech.DH[0,d]!=0 or self.Mech.DH[0,th] != 0), "You do not have a variable in first DH row!"
-            for i in [5,4,3,2,1]:
+            for i in range(Mech.DH.shape[0]-1, 0, -1):   # last row first
                 if(self.Mech.DH[i,d]!=0 or self.Mech.DH[i,th] != 0):
                     self.max_index = i  # end DOF of the current chain
                     break

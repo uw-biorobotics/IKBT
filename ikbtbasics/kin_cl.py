@@ -315,18 +315,39 @@ class matrix_equation:
         sp.pprint(notation_squeeze(self.Ts))
         return ' '
 
-#  Which split  T_0i^-1 * Td * T_j6^-1 = T_ij  each entry of
-#  mechanism.get_mequation_set() is, in list order:  entry k is MEQN_SPLITS[k].
-#  The first 8 are the historical set and keep their indices;  the other 13 of
-#  the 21 (0 <= i < j <= 6) follow.  (i, j) indexes T = [T_01, ..., T_56], so
-#  joint n (1-based) is in T[n-1], and the right-hand side T_ij holds joints
-#  i+1 .. j.
-_FIRST_8 = [(0,6), (1,6), (2,6), (3,6), (4,6), (5,6), (1,5), (2,4)]
-MEQN_SPLITS = _FIRST_8 + [(i, j) for i in range(6) for j in range(i+1, 7)
-                          if (i, j) not in _FIRST_8]
+#  Which split  T_0i^-1 * Td * T_jN^-1 = T_ij  each entry of
+#  mechanism.get_mequation_set() is, in list order:  entry k is
+#  meqn_splits(N)[k], where N is the number of DH rows.  (i, j) indexes
+#  T = [T_01, ..., T_(N-1)N], so joint n (1-based) is in T[n-1], and the
+#  right-hand side T_ij holds joints i+1 .. j.
+#
+#  The first N + 2 are the historical set (for N = 6:  the six left peels,
+#  then (1,5) and (2,4), which UR5 needs) and keep their indices;  the other
+#  splits with 0 <= i < j <= N follow.  N = 6 gives 21 splits, N = 7 gives 28.
+def meqn_splits(N=6):
+    first = [(i, N) for i in range(N)] + [(1, N-1), (2, N-2)]
+    return first + [(i, j) for i in range(N) for j in range(i+1, N+1)
+                    if (i, j) not in first]
+
+
+#  The 6-row table, kept for callers that predate meqn_splits().  Use
+#  M.splits, which matches the arm's own number of rows.
+MEQN_SPLITS = meqn_splits(6)
 
 
 class mechanism:
+    """The symbolic kinematics of one serial arm, built from its DH table.
+
+       ANY NUMBER OF DH ROWS, N.  An arm with fewer than six joints arrives
+       padded to 6 rows with all-zero rows (ik_robots.robot_params);  an arm
+       with more has as many rows as its table (RR7: 7, Panda7: 8, the 8th a
+       fixed flange).  Everything here loops over N:  Ts holds the N link
+       transforms, J66 is 6 x N, and get_mequation_set() returns one matrix
+       equation per split in meqn_splits(N).
+
+       TWO NAMES KEPT FROM THE 6-ROW DAYS, because thirty files read them:
+       T_06 is the base-to-hand transform T_0N, and J66 is the Jacobian
+       expressed in the hand frame N.  For N = 6 the names are literal."""
 
     def __init__(self, dh, params, varvect):
         self.DH = dh
@@ -334,11 +355,16 @@ class mechanism:
         self.params = params    # constant parameters a_4 etc
         self.pvals = {}         # dict for numerical param values
 
+        #  How many DH rows:  6 for every arm of 6 joints or fewer (padded),
+        #  more for a longer arm.
+        self.N = dh.shape[0]
+        self.splits = meqn_splits(self.N)
+
         #  HOW MANY JOINTS THIS ARM REALLY HAS.  A fixed property of the DH
-        #  table, so it is computed once, here.  The table is ALWAYS 6 rows --
-        #  shorter arms are padded with [0,0,0,0] -- so count the leading rows
-        #  whose joint cell carries a symbol.  Column 3 (theta) for a rotary
-        #  joint, column 2 (d) for a prismatic one.
+        #  table, so it is computed once, here.  Short arms are padded with
+        #  [0,0,0,0] rows, and a long arm may end in a fixed flange row, so
+        #  count the leading rows whose joint cell carries a symbol.  Column 3
+        #  (theta) for a rotary joint, column 2 (d) for a prismatic one.
         #
         #  NEVER COUNT THE UNKNOWN LIST INSTEAD.  kinematics_pickle() EXTENDS
         #  that list with sum-of-angle variables, and the one-variable branch
@@ -346,34 +372,25 @@ class mechanism:
         #  6-joint arm, and joint_triples() then stops at axes (3,4,5) and
         #  silently loses the Pieper triple at (4,5,6).  Assuming a joint known
         #  does not remove a joint.  (BH/Claude, 2026-09-27.)
+        #
+        #  A JOINT CELL HOLDS A JOINT VARIABLE, not merely a symbol:  Panda7's
+        #  fixed flange row has d = l_7, a constant parameter.  So a symbol
+        #  listed in params does not count.
+        consts = {str(c) for c in params}
         self.ndof = 0
-        for r in range(6):
+        for r in range(self.N):
             col = 3 if varvect[r] == 1 else 2
-            if not sp.sympify(dh[r, col]).free_symbols:
-                break                    # padding starts here
+            if not ({str(x) for x in sp.sympify(dh[r, col]).free_symbols}
+                    - consts):
+                break                    # padding or a fixed row starts here
             self.ndof = r + 1
-        self.jlims = np.array([ # numerical joint limits
-        [-np.pi, np.pi],
-        [-np.pi, np.pi],
-        [-np.pi, np.pi],
-        [-np.pi, np.pi],
-        [-np.pi, np.pi],
-        [-np.pi, np.pi]
-        ])
-        self.jnum = np.matrix(np.zeros(36).reshape(6,6))  # a place to store numerical Jacobian
+        self.jlims = np.array([[-np.pi, np.pi]] * self.N)   # numerical joint limits
+        self.jnum = np.matrix(np.zeros((6, self.N)))  # a place to store numerical Jacobian
 
 
     ###############  compute kinematic transforms and equations for the manipulator (including Jacobian)
     def forward_kinematics(self):
-
-        ###   set up symbolic variables
-        if(JACOBIAN):
-            # angular velocities of each link
-            (self.w_00, self.w_11, self.w_22, self.w_33, self.w_44, self.w_55, self.w_66) =           sp.symbols(('self.w_00','self.w_11','self.w_22','self.w_33','self.w_44','self.w_55','self.w_66'))
-
-            # linear velocities of each link
-            (self.v_00, self.v_11, self.v_22, self.v_33, self.v_44, self.v_55, self.v_66) =           sp.symbols(('self.v_00','self.v_11','self.v_22','self.v_33','self.v_44','self.v_55','self.v_66'))
-
+        N = self.N
 
         # standardize on the order "alpha N-1, a N-1, d N, theta N' for the DH table columns.
         al = 0   # Alpha_{n-1)
@@ -384,7 +401,7 @@ class mechanism:
         # find any alphas which are not n*90deg
         alpha_subs = {}
         #  Replace cos(alpha) and sin(alpha) expresssions with symbols representing constants
-        for i in range(6):
+        for i in range(N):
             alpha_i = self.DH[i,al]
             if not (sp.sin(alpha_i) == 0 or sp.cos(alpha_i) == 0):  # alpha is not "nice"
 
@@ -422,233 +439,109 @@ class mechanism:
                 alpha_subs[sp.cos(alpha_i)] = tmpvc  # we will make these subs in the T matrics
                 alpha_subs[sp.sin(alpha_i)] = tmpvs
 
-        #  symbolic 4x4 transforms for each link
-        self.T_01 = Link_S(self.DH[0,al], self.DH[0,a], self.DH[0,d], self.DH[0,th])
-        self.T_12 = Link_S(self.DH[1,al], self.DH[1,a], self.DH[1,d], self.DH[1,th])
-        self.T_23 = Link_S(self.DH[2,al], self.DH[2,a], self.DH[2,d], self.DH[2,th])
-        self.T_34 = Link_S(self.DH[3,al], self.DH[3,a], self.DH[3,d], self.DH[3,th])
-        self.T_45 = Link_S(self.DH[4,al], self.DH[4,a], self.DH[4,d], self.DH[4,th])
-        self.T_56 = Link_S(self.DH[5,al], self.DH[5,a], self.DH[5,d], self.DH[5,th])
+        #  Symbolic 4x4 transform of each link, T_(i-1)i, with the not-nice
+        #  sin/cos(alpha) replaced by constants (Raven-II has such alphas).
+        #  Replacing them by numbers instead is possible, but puts too many
+        #  float constants in the generated code.
+        self.Ts = [Link_S(self.DH[i,al], self.DH[i,a], self.DH[i,d],
+                          self.DH[i,th]).subs(alpha_subs).doit()
+                   for i in range(N)]
 
-        # there a fairly rare class of robots in which cos(al)/sin(al) does not
-        #evaluate to  {-1,0,1}! (Raven-II is a member!)
-        # We would like to substitute in numerical value instead of 'cos(al_1)' etc.
-        #  for better simplification downstream
-
-        if True:
-            # replace not-nice sin/cos(alpha) with constants
-            self.T_01 = self.T_01.subs(alpha_subs).doit()
-            self.T_12 = self.T_12.subs(alpha_subs).doit()
-            self.T_23 = self.T_23.subs(alpha_subs).doit()
-            self.T_34 = self.T_34.subs(alpha_subs).doit()
-            self.T_45 = self.T_45.subs(alpha_subs).doit()
-            self.T_56 = self.T_56.subs(alpha_subs).doit()
-        else:
-            # replace all constant parameters with numerical values
-            self.T_01 = self.T_01.subs(self.pvals).doit()
-            self.T_12 = self.T_12.subs(self.pvals).doit()
-            self.T_23 = self.T_23.subs(self.pvals).doit()
-            self.T_34 = self.T_34.subs(self.pvals).doit()
-            self.T_45 = self.T_45.subs(self.pvals).doit()
-            self.T_56 = self.T_56.subs(self.pvals).doit()
-            # (too many float constants in generated code so this is disabled)
-
-        #  here is the full FK derivation:
-        self.T_06 = sp.trigsimp(self.T_01 * self.T_12 * self.T_23 * self.T_34 * self.T_45 * self.T_56)
-
-        # list of T_ij matrices (used in inverse kinematics update
-        self.Ts = [self.T_01, self.T_12, self.T_23, self.T_34, self.T_45, self.T_56]
-
-        if(JACOBIAN):
-            # Rotation sub matrices:
-            self.R_01 = self.T_01[0:3, 0:3]
-            self.R_12 = self.T_12[0:3, 0:3]
-            self.R_23 = self.T_23[0:3, 0:3]
-            self.R_34 = self.T_34[0:3, 0:3]
-            self.R_45 = self.T_45[0:3, 0:3]
-            self.R_56 = self.T_56[0:3, 0:3]
-
-            # position offset vectors
-            self.P_01 = self.T_01[0:3, 3]
-            self.P_12 = self.T_12[0:3, 3]
-            self.P_23 = self.T_23[0:3, 3]
-            self.P_34 = self.T_34[0:3, 3]
-            self.P_45 = self.T_45[0:3, 3]
-            self.P_56 = self.T_56[0:3, 3]
-
+        #  here is the full FK derivation:  T_0N, multiplied left to right
+        P = self.Ts[0]
+        for T in self.Ts[1:]:
+            P = P * T
+        self.T_06 = sp.trigsimp(P)
 
         ###################################################
         #
         #   Select axes for application of sum-of-angles
         #
         #  Only trigsimp where consecutive axes are parallel;  elsewhere it
-        #  costs time and finds nothing.
-
-        simp = np.zeros(6)
-        for j in range(1,5):  # we will only trigsimp if \alpha_N-1 == {0,pi} signifying
-                            # parallel axes
+        #  costs time and finds nothing.  Rows 1 .. N-2 (for N = 6, rows 1-4,
+        #  as always).
+        simp = np.zeros(N)
+        for j in range(1, N-1):  # we will only trigsimp if \alpha_N-1 == {0,pi} signifying
+                                 # parallel axes
             if(self.DH[j,al] == 0 or self.DH[j,al] ==  sp.pi):
                 simp[j] = 1
 
-
         if(JACOBIAN):
-            # velocity propagation for the Jacobian matrix
-            ##########################
-            # angular
-            self.v_00 = sp.Matrix([0,0,0])
-            self.w_00 = sp.Matrix([0,0,0])
+            #  Velocity propagation (Craig ch. 5), link by link, in each
+            #  link's own frame.  w and v end in the hand frame N.
+            qd = [sp.Symbol(f'qd_{i+1}') for i in range(N)]
+            w = sp.Matrix([0,0,0])
+            v = sp.Matrix([0,0,0])
+            for i in range(N):
+                R = self.Ts[i][0:3, 0:3]
+                Pi = self.Ts[i][0:3, 3]
+                w_new = R.T * w
+                if(self.vv[i] == 1):
+                    w_new += sp.Matrix([0,0,qd[i]])
+                if(simp[i]):
+                    w_new = sp.trigsimp(w_new)
+                v_new = R.T*(v + w.cross(Pi))
+                if(self.vv[i] == 0):
+                    v_new += sp.Matrix([0,0,qd[i]])
+                if(simp[i]):
+                    v_new = sp.trigsimp(v_new)
+                w, v = w_new, v_new
 
-            self.w_11 = self.R_01.T * self.w_00
-            if(self.vv[0] == 1):
-                self.w_11 += sp.Matrix([0,0,qd_1])
-
-            self.w_22 = self.R_12.T * self.w_11
-            if(self.vv[1] == 1):
-                self.w_22 += sp.Matrix([0,0,qd_2])
-            if(simp[1]):
-                self.w_22 = sp.trigsimp(self.w_22)
-
-            self.w_33 = self.R_23.T * self.w_22
-            if(self.vv[2] == 1):
-                self.w_33 += sp.Matrix([0,0,qd_3])
-            if(simp[2]):
-                self.w_33 = sp.trigsimp(self.w_33)
-
-            self.w_44 = self.R_34.T * self.w_33
-            if(self.vv[3] == 1):
-                self.w_44 += sp.Matrix([0,0,qd_4])
-            if(simp[3]):
-                self.w_44 = sp.trigsimp(self.w_44)
-
-            self.w_55 = self.R_45.T * self.w_44
-            if(self.vv[4] == 1):
-                self.w_55 += sp.Matrix([0,0,qd_5])
-            if(simp[4]):
-                self.w_55 = sp.trigsimp(self.w_55)
-
-            self.w_66 = self.R_56.T * self.w_55
-            if(self.vv[5] == 1):
-                self.w_66 += sp.Matrix([0,0,qd_6])
-            if(simp[5]):
-                self.w_66 = sp.trigsimp(self.w_66)
-
-            #########################
-            ###linear
-            self.v_00 = sp.Matrix([0,0,0])
-
-            self.v_11 = self.R_01.T*(self.v_00 + self.w_00.cross(self.P_01))
-            if(self.vv[0] == 0):
-                self.v_11 += sp.Matrix([0,0,qd_1])
-
-            self.v_22 = self.R_12.T*(self.v_11 + self.w_11.cross(self.P_12))
-            if(self.vv[1] == 0):
-                self.v_22 += sp.Matrix([0,0,qd_2])
-            if(simp[1]):
-                self.v_22 = sp.trigsimp(self.v_22)
-
-            self.v_33 = self.R_23.T*(self.v_22 + self.w_22.cross(self.P_23))
-            if(self.vv[2] == 0):
-                self.v_33 += sp.Matrix([0,0,qd_3])
-            if(simp[2]):
-                self.v_33 = sp.trigsimp(self.v_33)
-
-            self.v_44 = self.R_34.T*(self.v_33 + self.w_33.cross(self.P_34))
-            if(self.vv[3] == 0):
-                self.v_44 += sp.Matrix([0,0,qd_4])
-            if(simp[3]):
-                self.v_44 = sp.trigsimp(self.v_44)
-
-            self.v_55 = self.R_45.T*(self.v_44 + self.w_44.cross(self.P_45))
-            if(self.vv[4] == 0):
-                self.v_55 += sp.Matrix([0,0,qd_5])
-            if(simp[4]):
-                self.v_55 = sp.trigsimp(self.v_55)
-
-            self.v_66 = self.R_56.T*(self.v_55 + self.w_55.cross(self.P_56))
-            if(self.vv[5] == 0):
-                self.v_66 += sp.Matrix([0,0,qd_6])
-            if(simp[5]):
-                self.v_66 = sp.trigsimp(self.v_66)
-
-            self.qdot = sp.Matrix([qd_1, qd_2, qd_3, qd_4, qd_5, qd_6])
-
-            self.J66  = ManipJacobian_S(self.v_66, self.w_66, self.qdot)
+            self.qdot = sp.Matrix(qd)
+            self.J66  = ManipJacobian_S(v, w, self.qdot)
 
 
     ###################################################
     #
     #   Compute the full set of FK equations for input
-    #     to an IK solver:
+    #     to an IK solver, one per split (i, j) of meqn_splits(N):
     #
-    #    Td         = T01*T12*....T56
-    #    T10*Td         = T12*....T56
-    #    T21*T10*Td     = T23*...T_56
+    #    T_0i^-1 * Td * T_jN^-1  =  T_(i)(i+1) * ... * T_(j-1)j
+    #
+    #  For N = 6 the first eight are the historical set:
+    #    Td                   = T01*T12*....T56
+    #    T10*Td               = T12*....T56
     #            . . .
     #    T54*T43*T32*T21*T10*Td = T56
+    #    T10*Td*T65           = T12*T23*T34*T45  (needed for UR5)
+    #    T21*T10*Td*T65*T54   = T23*T34
+    #  then the other 13 of the 21 (Oct '26).  An arm whose BASE joints
+    #  form the Pieper triple (Raven-II) needs the pure right peels among them.
     #
-    #  Aug '18 - also do some more:
-    #    T10*Td*T65 = T12*T23*T34*T45  (needed for UR5)
-    #    T21*T10*Td*T65*T54 = T23*T34
-    #
-    #  Oct '26 - and the other 13 of the 21 splits  T_0i^-1*Td*T_j6^-1 = T_ij,
-    #  appended after the 8 above.  MEQN_SPLITS (module level) records which
-    #  split each entry of the returned list is.
-
+    #  The products are formed in the same order as the original explicit
+    #  6-row code, so a 6-row arm gets exactly the same expressions.
 
     def get_mequation_set(self):
         self.Td = hf.ik_lhs()
+        T = self.Ts
+        N = self.N
+        nfirst = N + 2
         list = []
-        lhs = self.Td
-        rhs = self.T_01*self.T_12*self.T_23*self.T_34*self.T_45*self.T_56
-        list.append(matrix_equation(lhs,rhs))
-
-        self.T_06 = rhs
-
-        lhs = H_inv_S(self.T_01)*self.Td
-        rhs =           self.T_12*self.T_23*self.T_34*self.T_45*self.T_56
-        list.append(matrix_equation(lhs,rhs))
-
-        lhs = H_inv_S(self.T_12)*H_inv_S(self.T_01)*self.Td
-        rhs =                 self.T_23*self.T_34*self.T_45*self.T_56
-        list.append(matrix_equation(lhs,rhs))
-
-        lhs = H_inv_S(self.T_23)*H_inv_S(self.T_12)*H_inv_S(self.T_01)*self.Td
-        rhs =                           self.T_34*self.T_45*self.T_56
-        list.append(matrix_equation(lhs,rhs))
-
-        lhs = H_inv_S(self.T_34)*H_inv_S(self.T_23)*H_inv_S(self.T_12)*H_inv_S(self.T_01)*self.Td
-        rhs =                                     self.T_45*self.T_56
-        list.append(matrix_equation(lhs,rhs))
-
-        lhs = H_inv_S(self.T_45)*H_inv_S(self.T_34)*H_inv_S(self.T_23)*H_inv_S(self.T_12)*H_inv_S(self.T_01)*self.Td
-        rhs =                                               self.T_56
-        list.append(matrix_equation(lhs,rhs))
-
-        # Aug 18 new equations added
-
-        lhs = H_inv_S(self.T_01)*self.Td*H_inv_S(self.T_56)
-        rhs =                     self.T_12*self.T_23*self.T_34*self.T_45
-        list.append(matrix_equation(lhs,rhs))
-
-        lhs = H_inv_S(self.T_12)*H_inv_S(self.T_01)*self.Td*H_inv_S(self.T_56)*H_inv_S(self.T_45)
-        rhs =                          self.T_23*self.T_34
-        list.append(matrix_equation(lhs,rhs))
-
-        #  The remaining 13 of the 21 splits  T_0i^-1 * Td * T_j6^-1 = T_ij
-        #  (0 <= i < j <= 6), APPENDED so the 8 above keep their indices.
-        #  Includes every pure right-peel (Td*T65 = T01*...*T45 ...), which an
-        #  arm whose BASE joints form the Pieper triple (Raven-II) needs.
-        T = [self.T_01, self.T_12, self.T_23, self.T_34, self.T_45, self.T_56]
-        for (i, j) in MEQN_SPLITS[8:]:
-            lhs = self.Td
-            for k in range(i):
-                lhs = H_inv_S(T[k])*lhs
-            for k in range(5, j-1, -1):
-                lhs = lhs*H_inv_S(T[k])
-            rhs = sp.eye(4)
-            for k in range(i, j):
-                rhs = rhs*T[k]
+        for k, (i, j) in enumerate(self.splits):
+            if k < nfirst:
+                #  the historical set:  inverses multiplied left to right
+                #  (T_(i-1)i^-1 * ... * T_01^-1) * Td * (T_(j+1)... ^-1)
+                L = None
+                for m in range(i-1, -1, -1):
+                    L = H_inv_S(T[m]) if L is None else L*H_inv_S(T[m])
+                lhs = self.Td if L is None else L*self.Td
+                for m in range(N-1, j-1, -1):
+                    lhs = lhs*H_inv_S(T[m])
+                rhs = T[i]
+                for m in range(i+1, j):
+                    rhs = rhs*T[m]
+            else:
+                lhs = self.Td
+                for m in range(i):
+                    lhs = H_inv_S(T[m])*lhs
+                for m in range(N-1, j-1, -1):
+                    lhs = lhs*H_inv_S(T[m])
+                rhs = sp.eye(4)
+                for m in range(i, j):
+                    rhs = rhs*T[m]
             list.append(matrix_equation(lhs,rhs))
+            if (i, j) == (0, N):
+                self.T_06 = rhs
 
         return list
 
@@ -698,6 +591,7 @@ class TestSolver008(unittest.TestCase):
     def runTest(self):
         self.a_test_kin_cl()
         self.a_test_kequation()
+        self.a_test_n_rows()
 
     # test Latex output for kequation
     def a_test_kequation(self):   # another kequation test in ik_classes
@@ -742,7 +636,7 @@ class TestSolver008(unittest.TestCase):
         M.forward_kinematics()
 
         print(' - - - ')
-        m = M.T_01*M.T_12
+        m = M.Ts[0]*M.Ts[1]
         sp.pprint(notation_squeeze(m))
 
         fs = 'kinematics class FAIL'
@@ -770,6 +664,61 @@ class TestSolver008(unittest.TestCase):
             print(' --- Numerical Jacobian ---')
             pose = {th_1: 20*deg, th_2:45*deg, th_3:15*deg, th_4:-21.7*deg}
             M.Jacobian_N(pose)
+
+
+    def a_test_n_rows(self):
+        """S6:  a 7-joint arm plus a fixed flange row (N = 8 DH rows).
+
+           Checks the joint count (the flange's d = l_8 is a constant, not a
+           joint), the split table, and FK and Jacobian against plain numpy:
+           T_0N is the product of all N link transforms, and column i of J66
+           is the hand-frame twist (T^-1 dT/dq_i) by central differences."""
+        fs = 'n-row mechanism FAIL'
+        th = sp.symbols('th_1:8')
+        l_1, l_3, l_5, l_8 = sp.symbols('l_1 l_3 l_5 l_8')
+        al = [0, -sp.pi/2, sp.pi/2, sp.pi/2, -sp.pi/2, sp.pi/2, sp.pi/2, 0]
+        a_ = [0, 0, 0, l_3, 0, 0, 0, 0]
+        d_ = [l_1, 0, 0, 0, l_5, 0, 0, l_8]
+        dh = sp.Matrix([[al[i], a_[i], d_[i], th[i] if i < 7 else 0]
+                        for i in range(8)])
+        vv = [1]*7 + [0]
+        M = mechanism(dh, [l_1, l_3, l_5, l_8], vv)
+        self.assertEqual(M.N, 8, fs)
+        self.assertEqual(M.ndof, 7, fs + ' (the flange row is not a joint)')
+        M.forward_kinematics()
+        L = M.get_mequation_set()
+        self.assertEqual(len(L), len(meqn_splits(8)), fs)
+        self.assertEqual(len(L), 36, fs + ' (0 <= i < j <= 8)')
+        self.assertEqual(M.J66.shape, (6, 8), fs)
+
+        pv = {l_1: 0.33, l_3: 0.08, l_5: 0.38, l_8: 0.1}
+        rng = np.random.default_rng(7)
+
+        def fk(q):
+            T = np.eye(4)
+            for i in range(8):
+                row = [float(sp.sympify(dh[i, c]).subs(pv).subs(
+                       dict(zip(th, q)))) for c in range(4)]
+                T = T @ np.asarray(Link_N(*row), dtype=float)
+            return T
+
+        for _ in range(3):
+            q = rng.uniform(-np.pi, np.pi, 7)
+            sub = dict(pv); sub.update(dict(zip(th, q)))
+            T = np.array(M.T_06.subs(sub).evalf(), dtype=float)
+            self.assertLess(np.abs(T - fk(q)).max(), 1e-12, fs + ' (FK)')
+            T0 = np.array(L[0].Ts.subs(sub).evalf(), dtype=float)
+            self.assertLess(np.abs(T0 - fk(q)).max(), 1e-12, fs + ' (split 0)')
+            J = np.array(M.J66.subs(sub).evalf(), dtype=float)
+            h_ = 1e-6
+            for i in range(7):
+                dq = np.zeros(7); dq[i] = h_
+                dT = (fk(q + dq) - fk(q - dq)) / (2*h_)
+                X = np.linalg.inv(fk(q)) @ dT
+                tw = np.array([X[0, 3], X[1, 3], X[2, 3],
+                               X[2, 1], X[0, 2], X[1, 0]])
+                self.assertLess(np.abs(J[:, i] - tw).max(), 1e-7,
+                                fs + f' (Jacobian column {i+1})')
 
 
 #

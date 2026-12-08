@@ -295,13 +295,17 @@ LONG_REPORT_INTRO = r'''Under each variable is the equation it was solved from,
 
 def meqn_tex(R, k):
     r'''Matrix equation k, written as the split it is:
-       $(0T_i)^{-1} T_d (jT_6)^{-1} = iT_j$, factors equal to I left out.'''
-    if len(R.mequation_list) != len(kc.MEQN_SPLITS):
+       $(0T_i)^{-1} T_d (jT_N)^{-1} = iT_j$, factors equal to I left out;
+       N is the number of DH rows (6 for every arm of 6 joints or fewer).'''
+    M = getattr(R, 'Mech', None)
+    N = getattr(M, 'N', 6)
+    splits = getattr(M, 'splits', None) or kc.meqn_splits(N)
+    if len(R.mequation_list) != len(splits):
         return f'matrix equation {k + 1}'     # a test's hand-built list
-    i, j = kc.MEQN_SPLITS[k]
+    i, j = splits[k]
     lhs = ((r'\left({}^{0}T_{%d}\right)^{-1} ' % i if i > 0 else '')
            + 'T_d'
-           + (r' \left({}^{%d}T_{6}\right)^{-1}' % j if j < 6 else ''))
+           + (r' \left({}^{%d}T_{%d}\right)^{-1}' % (j, N) if j < N else ''))
     return f'${lhs} = {{}}^{{{i}}}T_{{{j}}}$'
 
 
@@ -1598,7 +1602,7 @@ def link_transforms(Mech):
        Robot.__init__ uses to find max_index (ik_classes.py).'''
 
     d, th = 2, 3                     # DH column indices for d_i and theta_i
-    #  forward_kinematics() stores the six link transforms in Mech.Ts.  Fall
+    #  forward_kinematics() stores the N link transforms in Mech.Ts.  Fall
     #  back to the individual attributes for FK pickles written before that
     #  list existed -- an old fk_eqns/*.p must not crash the report.
     Ts = getattr(Mech, 'Ts', None)
@@ -1622,14 +1626,15 @@ def link_transform_section(Robot):
 
     eol = '\n'
     links = link_transforms(Robot.Mech)
+    N = getattr(Robot.Mech, 'N', 6)
 
     s = r'''\section{Link Transformation Matrices}
 Each row of the table above generates one link transformation matrix,
 $^{i-1}_{i}T$, relating frame $i$ to frame $i-1$ (modified, or Craig,
 DH convention).  The product of these matrices, in order, is the forward
 kinematics given in the next section:
-\[ ^{0}_{6}T = {}^{0}_{1}T \; {}^{1}_{2}T \; {}^{2}_{3}T \;
-               {}^{3}_{4}T \; {}^{4}_{5}T \; {}^{5}_{6}T \]
+\[ ^{0}_{%d}T = ''' % N + r' \; '.join(r'{}^{%d}_{%d}T' % (i, i+1)
+                                  for i in range(N)) + r''' \]
 Throughout, $c_i = \cos \theta_i$ and $s_i = \sin \theta_i$.
 '''+eol
 

@@ -361,6 +361,22 @@ forms are, and measuring the `count_ops` of the 6×6 minors of the symbolic Jaco
 n = 7), in frame 3 and in frame 6 (which decides
 whether a symbolic null vector is practical, after 4.0). This is the stage that makes it 4.0.
 
+S6 is built in four steps:
+- **S6 step 1** (done, 2026-12-08): `kin_cl.mechanism` takes N DH rows. `Ts` holds the N link
+  transforms, `J66` is 6 × N, and `get_mequation_set()` returns one matrix equation per split of
+  `meqn_splits(N)` (21 for N = 6, 28 for N = 7). The names `T_06` and `J66` are kept for the
+  base-to-hand transform and the hand-frame Jacobian. A joint is a row whose joint cell holds a
+  symbol that is not a constant parameter, so Panda7's flange row (d = `l_7`) is not one. Checked:
+  all 34 robots in `ROBOT_LIST` get exactly the old FK, Jacobian and matrix equations; on RR7, Panda7
+  and RailPanda8 the FK matches a numeric product of the N link transforms; a 7-joint test arm's
+  Jacobian matches finite differences (TestSolver008).
+- **S6 step 2**: the consumers: `dh_analysis` numeric FK over all N rows (the flange), the
+  "frame 6" wording in the generated FK modules, the sum-of-angles tables.
+- **S6 step 3**: open the rank gate for n > 6; solve RR7, Panda7 and RailPanda8; record the free
+  joint chosen, closed-form sizes and the `count_ops` measurements above.
+- **S6 step 4**: closed-loop check, the declared record change (the three arms join `ROBOT_LIST`),
+  docs.
+
 **S7. C++ for redundant arms.** The generic `ikbt_redundant.h` and the generated sections, checked
 against python as the other three paths are.
 
