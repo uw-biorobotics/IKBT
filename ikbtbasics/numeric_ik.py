@@ -155,11 +155,12 @@ def fk_callable(M, ndof=None):
 
 
 def jacobian_callable(M, ndof=None):
-    '''q -> 6 x ndof Jacobian EXPRESSED IN FRAME 6 (that is what J66 is).
+    '''q -> 6 x ndof Jacobian EXPRESSED IN THE HAND FRAME, frame N (that is what J66 is).
 
-       ONLY THE FIRST ndof COLUMNS.  J66 is stored 6x6 for every robot, and the
-       surplus columns of a 4-DOF arm are not zero -- a padded DH row still gets
-       a column, as though the 0 in its joint cell were a joint.  Handing those
+       ONLY THE FIRST ndof COLUMNS.  J66 is stored 6 x N (N DH rows), and the
+       surplus columns are not zero -- a padded DH row of a 4-DOF arm, or
+       Panda7's fixed flange row, still gets a column, as though its joint
+       cell held a joint.  Handing those
        to the solver would let it move joints the arm does not have.
 
        Use jacobian_base() to rotate the result into the base frame, where the
@@ -175,7 +176,7 @@ def jacobian_callable(M, ndof=None):
 def jacobian_base(T, J66):
     '''J_0 = blkdiag(R_06, R_06) . J_66.
 
-       J66 is expressed in frame 6;  the residual is expressed in the base
+       J66 is expressed in the hand frame N;  the residual is expressed in the base
        frame, so the two must be brought into the same frame or every step is
        rotated by an arbitrary amount.'''
 
@@ -296,7 +297,7 @@ def solve_numeric(fk, jac, q0, T_d, w_rot, tol=1e-9,
     '''Refine the seed q0 so that fk(q) matches T_d.  Damped least squares.
 
            fk    q -> 4x4        (from fk_callable)
-           jac   q -> 6x6 in frame 6  (from jacobian_callable)
+           jac   q -> 6 x ndof in the hand frame  (from jacobian_callable)
 
        Returns a dict:  q, metric, iterations, converged, history, reason.
        reason is 'converged' (metric <= tol), 'stationary' (a local minimum

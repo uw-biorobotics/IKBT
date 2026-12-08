@@ -1602,7 +1602,7 @@ def fk_**IDENT**(q):
 
 
 def jacobian_**IDENT**(q):
-    '''In frame 6, which is the base frame here (no rotation).'''
+    '''In the hand frame, which is the base frame here (no rotation).'''
     J = np.zeros((6, 2))
     J[0, 1] = 1.0
     J[1, 0] = KAPPA

@@ -573,7 +573,7 @@ where every report's *Calling the IK* section points. A code carries no numbers:
 |---|---|---|
 | `Eigen::Matrix4d from_array(const double T[4][4])` | 116 | interop with a plain row-major C array |
 | `void to_array(const Eigen::Matrix4d &M, double T[4][4])` | 126 | the other direction |
-| `Eigen::MatrixXd jacobian_base(const Eigen::Matrix4d &T, const Eigen::MatrixXd &J66)` | 139 | `J_0 = blkdiag(R,R) . J_66` — frame 6 into the base frame. Here because every generated file includes this header, so it is callable whichever path wrote the file |
+| `Eigen::MatrixXd jacobian_base(const Eigen::Matrix4d &T, const Eigen::MatrixXd &J66)` | 139 | `J_0 = blkdiag(R,R) . J_66` — the hand frame (frame N, the last DH frame) into the base frame. Here because every generated file includes this header, so it is callable whichever path wrote the file |
 
 Line numbers are as of 2026-10-27 and will drift; the symbol names will not.
 
@@ -661,7 +661,7 @@ damping is for.
   joint limits and where the arm is now — none of which IKBT knows. 
  
 
-**The Jacobian must be expressed in frame 6**,   IKBT already computes and stores it as `J66`;
+**The Jacobian must be expressed in the hand frame** (frame N, the last DH frame),   IKBT already computes and stores it as `J66`;
 `solve_numeric()` rotates it into the base frame (J06) with `jacobian_base()`, from `ikbt_types.h`.
 The generated `jacobian()` returns J66 on every path, and `jacobian_base(fk(q), jacobian(q))` gives
 J06 in any robot's file.
@@ -787,8 +787,8 @@ whatever the path; 4.1, 4.2 and 4.3 are mutually exclusive, and your file has ex
 | symbol | what it is |
 |---|---|
 | `const char* const SOLUTION_PATH` | `"symbolic"`, `"onevar"` or `"hybrid"` — which path produced this file |
-| `Eigen::Matrix4d fk(const Eigen::VectorXd &q)` | q -> 4x4 transform of frame 6 in the base frame |
-| `Eigen::MatrixXd jacobian(const Eigen::VectorXd &q)` | q -> 6 x NDOF Jacobian **expressed in frame 6** |
+| `Eigen::Matrix4d fk(const Eigen::VectorXd &q)` | q -> 4x4 transform of the hand frame (frame N) in the base frame |
+| `Eigen::MatrixXd jacobian(const Eigen::VectorXd &q)` | q -> 6 x NDOF Jacobian **expressed in the hand frame** (frame N) |
 | `double cond(const Eigen::VectorXd &q)` | the condition number of the base-frame Jacobian, rotation rows scaled by `w_rot` = L_reach, so it does not change with the arm's size. `INF` where the arm is singular |
 | `FK_JOINT_NAMES[]`, `N_FK_JOINT_NAMES`, `NDOF` | the DH **chain** order a `q` must be in |
  

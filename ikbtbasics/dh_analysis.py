@@ -315,8 +315,10 @@ def L_reach(dh, pvals):
 def compile_rows(dh, pvals, vv, ndof):
     '''Pre-resolve every constant cell to a float, ONCE.
 
-       Returns (rows, slots, kinds, defaulted):  `rows` is an ndof x 4 float
-       array with 0.0 parked in each joint-variable slot, `slots` gives the
+       Returns (rows, slots, kinds, defaulted):  `rows` is an N x 4 float
+       array, one row per DH row (N = dh.shape[0], so a fixed flange row
+       after the last joint is kept:  Panda7's row 8), with 0.0 parked in
+       each joint-variable slot.  `slots` gives the
        (r,c) of each row's joint variable, `kinds` its type, and `defaulted`
        names any cell that had to fall back on DEFAULT_LENGTH/DEFAULT_ANGLE.
 
@@ -324,13 +326,16 @@ def compile_rows(dh, pvals, vv, ndof):
        is then pure numpy, with no sympy subs per sample.'''
 
     num = numeric_pvals(pvals)
-    rows = np.zeros((ndof, 4))
+    N = dh.shape[0]
+    rows = np.zeros((N, 4))
     slots, kinds, defaulted = [], [], []
 
-    for r in range(ndof):
-        (jr, jc), kind = joint_cell(dh, vv, r)
-        slots.append((jr, jc))
-        kinds.append(kind)
+    for r in range(N):
+        jr = jc = None
+        if r < ndof:                          # a joint row;  after it, fixed
+            (jr, jc), kind = joint_cell(dh, vv, r)
+            slots.append((jr, jc))
+            kinds.append(kind)
         for c in range(4):
             if (r, c) == (jr, jc):
                 continue                      # filled in per sample
@@ -342,10 +347,13 @@ def compile_rows(dh, pvals, vv, ndof):
     return rows, slots, kinds, defaulted
 
 
-def fk_numeric(rows, ndof):
-    '''T_0N from pre-resolved numeric rows.  Link_N is pure numpy.'''
+def fk_numeric(rows, ndof=None):
+    '''T_0N from pre-resolved numeric rows (compile_rows), over ALL N rows,
+       so a fixed flange row is included.  Link_N is pure numpy.  ndof is
+       not needed (the joint values are already in the rows);  it is kept
+       for old callers.'''
     T = np.matrix(np.eye(4))
-    for r in range(ndof):
+    for r in range(rows.shape[0]):
         T = T * Link_N(rows[r, AL], rows[r, A], rows[r, D], rows[r, TH])
     return T
 
@@ -798,6 +806,7 @@ class TestSolver019(unittest.TestCase):
         self.test_dhH_metric_is_zero_for_no_change()
         self.test_dhI_kinovalite_top_candidate()
         self.test_dhJ_compensation_adds_in_quadrature()
+        self.test_dhM_fixed_flange_row_is_in_the_fk()
         self.test_dhK_prismatic_route_is_blocked_not_dropped()
         self.test_dhL_latex_statement()
 
@@ -1042,6 +1051,35 @@ class TestSolver019(unittest.TestCase):
         #  alpha must render as a greek letter, not the raw 'al_' name
         self.assertNotIn('al_', tex, fs + " ('al_4' leaked into the LaTeX")
         self.assertIn(r'\alpha', tex, fs + ' (alpha not rendered)')
+
+    def test_dhM_fixed_flange_row_is_in_the_fk(self):
+        '''S6:  a 7-joint arm whose 8th DH row is a fixed flange (d = l_8,
+           Panda7's layout).  compile_rows() keeps all 8 rows, with joint
+           slots for the first 7 only, and fk_numeric() multiplies all 8:
+           the hand sits l_8 beyond frame 7 along its z axis.'''
+        fs = ' dh_analysis flange FAIL'
+        th = ['th_%d' % (i+1) for i in range(7)] + [0]
+        al = [0, -sp.pi/2, sp.pi/2, sp.pi/2, -sp.pi/2, sp.pi/2, sp.pi/2, 0]
+        a_ = [0, 0, 0, 'l_3', 0, 0, 0, 0]
+        d_ = ['l_1', 0, 0, 0, 'l_5', 0, 0, 'l_8']
+        dh = sp.Matrix([[sp.sympify(al[r]), sp.sympify(a_[r]),
+                         sp.sympify(d_[r]), sp.sympify(th[r])] for r in range(8)])
+        vv = [1]*7 + [0]
+        pv = {'l_1': 0.33, 'l_3': 0.08, 'l_5': 0.38, 'l_8': 0.1}
+        rows, slots, kinds, defaulted = compile_rows(dh, pv, vv, 7)
+        self.assertEqual(rows.shape, (8, 4), fs)
+        self.assertEqual(len(slots), 7, fs + ' (the flange is not a joint)')
+        self.assertEqual(defaulted, [], fs)
+        q = np.random.default_rng(3).uniform(-np.pi, np.pi, 7)
+        for i, (r, c) in enumerate(slots):
+            rows[r, c] = q[i]
+        T = np.asarray(fk_numeric(rows), dtype=float)
+        T7 = np.eye(4)
+        for r in range(7):
+            T7 = T7 @ np.asarray(Link_N(*rows[r]), dtype=float)
+        self.assertLess(np.abs(T[:3, 3] - (T7[:3, 3] + 0.1*T7[:3, 2])).max(),
+                        1e-12, fs + ' (flange offset missing)')
+        self.assertLess(np.abs(T[:3, :3] - T7[:3, :3]).max(), 1e-12, fs)
 
 
 def run_test():

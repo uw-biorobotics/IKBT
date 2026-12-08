@@ -370,8 +370,12 @@ S6 is built in four steps:
   all 34 robots in `ROBOT_LIST` get exactly the old FK, Jacobian and matrix equations; on RR7, Panda7
   and RailPanda8 the FK matches a numeric product of the N link transforms; a 7-joint test arm's
   Jacobian matches finite differences (TestSolver008).
-- **S6 step 2**: the consumers: `dh_analysis` numeric FK over all N rows (the flange), the
-  "frame 6" wording in the generated FK modules, the sum-of-angles tables.
+- **S6 step 2** (done, 2026-12-08): the code that uses the kinematics. `dh_analysis.compile_rows()`
+  and `fk_numeric()` keep every DH row, so a fixed flange row after the last joint (Panda7's row 8)
+  is in the numeric FK (TestSolver019 `test_dhM`); `axis_triple_check` reads all N rows. The
+  generated FK and Jacobian code, `numeric_ik`, CPP_API and the USER_MANUAL say "the hand frame
+  (frame N)" instead of "frame 6". `x2y2_transform` expands every sum-of-angles variable the arm's
+  scan made (from `R.kequation_aux_list`), not only the fixed table `th_12` ... `th_456`.
 - **S6 step 3**: open the rank gate for n > 6; solve RR7, Panda7 and RailPanda8; record the free
   joint chosen, closed-form sizes and the `count_ops` measurements above.
 - **S6 step 4**: closed-loop check, the declared record change (the three arms join `ROBOT_LIST`),

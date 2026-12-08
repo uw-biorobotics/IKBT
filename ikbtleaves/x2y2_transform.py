@@ -238,7 +238,15 @@ class x2z2_transform(b3.Action):
 
                     temp_r = temp_r.simplify()
                     
-                    temp_r = temp_r.subs(soa_expansions)
+                    #  Expand every sum-of-angles variable back into its
+                    #  joints:  the fixed table covers th_12 .. th_456, and
+                    #  R.kequation_aux_list holds the ones this arm's scan
+                    #  made (th_1234, th_67, ...).
+                    expand = dict(soa_expansions)
+                    expand.update({e.LHS: e.RHS
+                                   for e in getattr(R, 'kequation_aux_list', [])
+                                   if isinstance(e.LHS, sp.Symbol)})
+                    temp_r = temp_r.subs(expand)
                     
                     temp_r = temp_r.simplify()
                 

@@ -1038,7 +1038,7 @@ def fk_**IDENT**(q):
 
 
 def jacobian_**IDENT**(q):
-    '''In frame 6:  the base-frame columns rotated back by R^T.'''
+    '''In the hand frame:  the base-frame columns rotated back by R^T.'''
     t1, t2 = [float(v) for v in q]
     c, s = np.cos(t1 + t2), np.sin(t1 + t2)
     J0 = np.array([[-np.sin(t1) - s, -s], [np.cos(t1) + c, c], [0, 0],

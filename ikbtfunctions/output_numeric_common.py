@@ -40,7 +40,7 @@ ALLOWED_FUNCS = {'sin', 'cos', 'tan', 'asin', 'acos', 'atan', 'atan2',
 #  ikbtbasics/numeric_ik.jacobian_base().
 JACOBIAN_BASE_PY = """
 def jacobian_base(T, J66):
-    '''J_0 = blkdiag(R_06, R_06) . J_66 -- frame 6 into the base frame.'''
+    '''J_0 = blkdiag(R_0N, R_0N) . J_N -- the hand frame N into the base frame.'''
     R = np.asarray(T, dtype=float)[:3, :3]
     Z = np.zeros((3, 3))
     return np.vstack([np.hstack([R, Z]), np.hstack([Z, R])]) @ np.asarray(J66)
@@ -125,6 +125,7 @@ def write_fk_module(M, name, jacobian=True, dirname=DIR_NAME, what=None):
 
     ident = py_identifier(name)
     ndof = M.ndof
+    N = getattr(M, 'N', 6)     # DH rows;  the hand frame is frame N
     syms = nik.joint_symbols(M, ndof)
     pv = nik.pvals_numeric(M)
 
@@ -166,7 +167,9 @@ def write_fk_module(M, name, jacobian=True, dirname=DIR_NAME, what=None):
         unpack = ', '.join(str(s) for s in syms)
         print('', file=f)
         print('def fk_%s(q):' % ident, file=f)
-        print("    '''q -> 4x4 homogeneous transform of frame 6 in the base frame.'''", file=f)
+        print("    '''q -> 4x4 homogeneous transform of the hand frame (frame %d,"
+              % N, file=f)
+        print("       the last DH row) in the base frame.'''", file=f)
         print('    %s = [float(v) for v in q]' % unpack, file=f)
         print('    return ' + _matrix_py(T, '    '), file=f)
         print('', file=f)
@@ -174,9 +177,10 @@ def write_fk_module(M, name, jacobian=True, dirname=DIR_NAME, what=None):
         if jacobian:
             print('', file=f)
             print('def jacobian_%s(q):' % ident, file=f)
-            print("    '''q -> 6 x %d Jacobian, EXPRESSED IN FRAME 6." % ndof, file=f)
+            print("    '''q -> 6 x %d Jacobian, EXPRESSED IN THE HAND FRAME (frame %d)."
+                  % (ndof, N), file=f)
             print('', file=f)
-            print('       Frame 6, not the base frame.  jacobian_base(fk(q), J),', file=f)
+            print('       Not the base frame.  jacobian_base(fk(q), J),', file=f)
             print('       below, rotates it into the base frame, which is where', file=f)
             print('       a pose error lives.', file=f)
             print("    '''", file=f)

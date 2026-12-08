@@ -105,7 +105,7 @@ DLS_CORE = '''
 
 
 def jacobian_base(T, J66):
-    """J_0 = blkdiag(R_06, R_06) . J_66 -- frame 6 into the base frame."""
+    """J_0 = blkdiag(R_0N, R_0N) . J_N -- the hand frame N into the base frame."""
     R = np.asarray(T)[:3, :3]
     Z = np.zeros((3, 3))
     return np.vstack([np.hstack([R, Z]), np.hstack([Z, R])]) @ np.asarray(J66)

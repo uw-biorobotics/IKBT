@@ -853,7 +853,7 @@ def generated_files_section(orig_name, solved_name, hybrid=None, onevar=None,
     ####  python
     sec += r'\subsection{Python}' + eol
     fk_true = (_tt(f'fk_{rid}(q)') + r' gives $T$;  ' + _tt(f'jacobian_{rid}(q)')
-               + r' the Jacobian in frame 6, and {\tt jacobian\_base(T, J)}'
+               + r' the Jacobian in the hand frame (the last DH frame), and {\tt jacobian\_base(T, J)}'
                r' rotates it into the base frame.')
     if hybrid:
         rows = [

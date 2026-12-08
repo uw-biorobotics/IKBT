@@ -131,7 +131,7 @@ inline void to_array(const Eigen::Matrix4d &M, double T[4][4])
 }
 
 
-//  J_0 = blkdiag(R_06, R_06) . J_66 -- frame 6 into the base frame.
+//  J_0 = blkdiag(R_0N, R_0N) . J_N -- the hand frame N into the base frame.
 //
 //  Here, not with the numerics, because every generated file's jacobian()
 //  returns J_66 and every generated file includes this header:  so the

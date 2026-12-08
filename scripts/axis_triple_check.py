@@ -31,9 +31,10 @@ from ikbtbasics.pykinsym import Link_N
 from ikbtbasics.dh_analysis import triple_report, joint_triples
 
 def numeric_rows(dh, vv, pvals, q, ndof):
-    '''Substitute pvals + a joint configuration; return 6 rows of floats.'''
+    '''Substitute pvals + a joint configuration; return one row of floats
+       per DH row (6, or more for an arm with more than 6 joints).'''
     rows = []
-    for r in range(6):
+    for r in range(dh.shape[0]):
         vals = []
         for c in range(4):
             e = sp.sympify(dh[r, c])

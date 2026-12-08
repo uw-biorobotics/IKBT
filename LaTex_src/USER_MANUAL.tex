@@ -105,7 +105,7 @@ These hold for every generated file, in both languages.
 
 \begin{itemize}
 \item \textbf{end-effector-pose $T$} ---   a $4\times4$
-  homogeneous transform of frame 6 (the last DH frame) in the base frame
+  homogeneous transform of the hand frame (frame $N$, the last DH frame) in the base frame
   specifying position and orientation of the end effector.
 \item \textbf{joint-pose $q$ or $\theta$} --- a joint vector, one value per joint, in
   \textbf{DH chain order}.  Their names are in  \code{JOINT_NAMES[]}.
@@ -546,7 +546,7 @@ code & method & meaning \\
 \begin{lstlisting}
 fk = load('CodeGen/Python/FK_numericPuma.py')
 T  = fk.fk_Puma(q)                 # 4x4 numpy array
-J6 = fk.jacobian_Puma(q)           # 6 x 6, EXPRESSED IN FRAME 6
+J6 = fk.jacobian_Puma(q)           # 6 x 6, EXPRESSED IN THE HAND FRAME
 J0 = fk.jacobian_base(T, J6)       # the same, rotated into the base frame
 c  = fk.cond_Puma(q)               # Jacobian condition number (huge: singular)
 \end{lstlisting}

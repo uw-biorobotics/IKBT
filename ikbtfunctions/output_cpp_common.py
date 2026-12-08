@@ -403,6 +403,7 @@ def fk_body_cpp(M, name, f, jacobian=True, owner=None, inline=True):
     ident = cpp_identifier(name)
     sfx = fk_suffix(name, owner)
     ndof = M.ndof
+    N = getattr(M, 'N', 6)     # DH rows;  the hand frame is frame N
     syms = nik.joint_symbols(M, ndof)
     pv = nik.pvals_numeric(M)
 
@@ -434,8 +435,8 @@ def fk_body_cpp(M, name, f, jacobian=True, owner=None, inline=True):
     print('const int NDOF%s = %d;' % (sfx, ndof), file=f)
     print('', file=f)
 
-    print('//  q -> 4x4 homogeneous transform of frame 6 in the base frame.%s'
-          % what_arm, file=f)
+    print('//  q -> 4x4 homogeneous transform of the hand frame (frame %d, the last\n'
+          '//  DH row) in the base frame.%s' % (N, what_arm), file=f)
     print('%sEigen::Matrix4d fk%s(const Eigen::VectorXd &q)' % (kw, sfx), file=f)
     print('{', file=f)
     print(joint_unpack_cpp(syms), file=f)
@@ -446,10 +447,10 @@ def fk_body_cpp(M, name, f, jacobian=True, owner=None, inline=True):
     print('', file=f)
 
     if jacobian:
-        print('//  q -> 6 x %d Jacobian, EXPRESSED IN FRAME 6.%s'
-              % (ndof, what_arm), file=f)
+        print('//  q -> 6 x %d Jacobian, EXPRESSED IN THE HAND FRAME (frame %d).%s'
+              % (ndof, N, what_arm), file=f)
         print('//', file=f)
-        print('//  Frame 6, not the base frame.  jacobian_base(fk(q), J)', file=f)
+        print('//  Not the base frame.  jacobian_base(fk(q), J)', file=f)
         print('//  rotates it into the base frame, which is where a pose', file=f)
         print('//  error lives;  it is in Cpp_src/ikbt_types.h, which this', file=f)
         print('//  file includes.', file=f)
