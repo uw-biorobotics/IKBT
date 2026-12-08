@@ -2089,6 +2089,14 @@ cannot break a solve.  It is run **by hand**;  nothing in the pipeline calls it.
 
 Output is a static SVG — open it in a browser or Inkscape, and export from there if a raster is wanted.
 
+**Free variables** (S5 step 5, 2026-12-07). The one-variable path's assumed variable and a redundant
+arm's free joints are inputs to the closed form, so no edge and no row of the solution matrix
+mentions them. `output_latex.free_variable_users()` reads their users off the solutions; the graph
+file gets one `free <var>` line each, their edges, and their names in `deps=`. The tube map gives each
+free variable a column of its own at the left (level 0, alone: every other variable starts at level
+1) and a square-cornered station that every line calls at. The report's TikZ figure follows the same
+rule, with a square box. `format 1` is kept: an older reader skips the `free` line.
+
 ## Shared C++ headers: one copy, relative includes
 
 `Cpp_src/` **is** source too, on exactly that precedent: hand-written C++ headers

@@ -688,10 +688,16 @@ in the command line).
 how & what \\
 \midrule
 \code{python3 -m scripts.tube_map <R>}
-  & Produce   the solution graph drawn as a ``London Tube Map'' ---
-    one coloured line per complete solution, one station per version of each
-    variable (\file{graphs/<R>_tube.svg}).  Reads only \file{graphs/<R>_graph.txt}.  On
-    the hybrid path use the simplified arm's name. \\\hline
+  & Draws the solution graph as a London Tube map,
+    \file{graphs/<R>_tube.svg}.  Each joint-solution-vector is one coloured
+    line, and each version of a variable is one station.  The script reads only
+    \file{graphs/<R>_graph.txt}; on the hybrid path, give the simplified arm's
+    name.
+
+    Free variables get square stations in the first column.  A free variable is
+    an input to the closed form: the variable assumed known on the
+    one-variable path, or a free joint of a redundant arm.  The report's
+    solution graph draws them as square boxes in its top row. \\\hline
 \code{python3 fkOnly.py <R>}
   & Forward kinematics only:  \file{LaTex/fk_equations_<R>.tex},
     \file{CodeGen/Python/FK_equations<R>.py} (a readable dump of the symbolic

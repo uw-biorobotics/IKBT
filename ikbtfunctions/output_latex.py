@@ -629,6 +629,29 @@ def known_math(known):
     return theta_expand(sp.latex(sp.Symbol(str(known))))
 
 
+def free_variable_users(Robot, onevar=None, redundant=None):
+    """{free variable: [variables whose solutions use it]}, in solve order.
+
+       A FREE variable is an input to the closed form, not something it solves
+       for:  the one-variable path's assumed variable, or a redundant arm's
+       free joints.  The solver treated it as a parameter, so no graph edge
+       mentions it;  its users are read off the solutions themselves.  {} on
+       the symbolic and hybrid paths."""
+
+    if onevar and onevar.get('known'):
+        free = [str(onevar['known'])]
+    elif redundant:
+        free = [str(f) for f in redundant.get('free') or []]
+    else:
+        return {}
+    out = {}
+    for f in free:
+        out[f] = [nd.unknown.name for nd in Robot.solution_nodes
+                  if any(f in {str(x) for x in sp.sympify(sol).free_symbols}
+                         for sol in nd.unknown.solutions)]
+    return out
+
+
 def onevar_assumption_section(onevar):
     r"""The part of a ONE-VARIABLE report that says what was assumed.
 
@@ -1152,7 +1175,7 @@ def output_latex_solution(Robot, variables, groups, hybrid=None, R_true=None,
     LHS = ik_lhs()
     RHS = kc.notation_squeeze(Robot.Mech.T_06)   # see kin_cl.mechanism.T_06
 
-    fksection += sp.latex(LHS) + r' \\'+eol
+    fksection += sp.latex(LHS) + r' = \\'+eol
 
     COLUMNS = True
     if COLUMNS:
@@ -1162,7 +1185,7 @@ def output_latex_solution(Robot, variables, groups, hybrid=None, R_true=None,
         fksection += sp.latex(RHS)
     fksection += r'\end{dmath}'+eol
 
-    fksection += 'Note: column numbers use math notation rather than python indeces.'+eol
+    fksection += 'Note: column numbers use math notation rather than python indices.'+eol
 
     LF.sections.append(fksection.splitlines())
 
@@ -1307,20 +1330,19 @@ def output_latex_solution(Robot, variables, groups, hybrid=None, R_true=None,
     #  which, is exactly what a list of pairs does not show.  The listing stays
     #  because it is the exact data;  the figure is what a reader looks at.
     edgesection = r'\section{Solution Graph}' + eol
-    known, known_users, known_note = None, [], ''
+    free_users = free_variable_users(Robot, onevar, redundant)
+    free_note = ''
+    if free_users:
+        fl = list(free_users)
+        free_note = (r'  A square box is a \emph{free} variable, an input to the'
+                     r' closed form rather than something it solves for: $'
+                     + '$, $'.join(known_math(f) for f in fl) + r'$ ('
+                     + (r'assumed known, Section~\ref{sec:onevarsearch}'
+                        if onevar else
+                        r'free joint' + ('s' if len(fl) > 1 else '')
+                        + r' of a redundant arm, Section~\ref{sec:redundant}')
+                     + r').')
     try:
-        #  ONE-VARIABLE:  the assumed variable is a root of the graph, with an
-        #  arrow to every variable whose solution uses it.  No edge records
-        #  that -- it was a parameter to the solver -- so read it off the
-        #  solutions themselves.
-        if onevar and onevar.get('known'):
-            known = str(onevar['known'])
-            known_users = [nd.unknown.name for nd in Robot.solution_nodes
-                           if any(known in {str(f) for f in
-                                            sp.sympify(sol).free_symbols}
-                                  for sol in nd.unknown.solutions)]
-            known_note = (r'  $' + known_math(known) + r'^{*}$ is the variable'
-                          r' assumed known (Section~\ref{sec:onevarsearch}).')
         edgesection += gl.solution_graph_tikz(
             [nd.unknown.name for nd in Robot.solution_nodes], graph, eol,
             caption=('Solution order graph for ' + fixed_name
@@ -1328,23 +1350,23 @@ def output_latex_solution(Robot, variables, groups, hybrid=None, R_true=None,
                      r' variable to one that becomes solvable once it is known.'
                      r'  Rows are dependency depth, so the graph reads top to'
                      r' bottom in solution order and every variable sits below'
-                     r' everything it needs.' + known_note),
-            label='fig:solgraph', known=known, known_users=known_users)
+                     r' everything it needs.' + free_note),
+            label='fig:solgraph', free_users=free_users)
     except Exception as e:
         #  A drawing must never cost the report:  the listing below carries the
         #  same information, so a figure that will not build is a lost nicety.
-        print('  solution graph figure skipped -- %s: %s' % (type(e).__name__, e))
+        print(f'  solution graph figure skipped -- {type(e).__name__}: {e}')
 
     edgesection += eol + r'''The same graph as an edge list:
 \begin{verbatim}
 '''
 
-    #  The assumed variable's edges are not in the graph (see above);  they
-    #  are written in the same form as the real ones, starred like the figure.
+    #  A free variable's edges are not in the graph (see above);  they are
+    #  written in the same form as the real ones, starred.
     edge_lines = [str(edge) for edge in graph]
-    if known:
-        edge_lines += [f'Edge:{a} depends on: {known}*  ({a}-->{known}*)'
-                       for a in known_users]
+    for f, users in free_users.items():
+        edge_lines += [f'Edge:{a} depends on: {f}*  ({a}-->{f}*)'
+                       for a in users]
 
     i = 0
     sameline = '     '
@@ -1359,9 +1381,10 @@ def output_latex_solution(Robot, variables, groups, hybrid=None, R_true=None,
         edgesection+= line + sepstr
 
     edgesection +=  r'\end{verbatim} '+eol
-    if known:
-        edgesection += (r'$^{*}$ ' + r'{\tt ' + tex_name(known) + r'} is the'
-                        r' variable assumed known.' + eol)
+    if free_users:
+        edgesection += (r'$^{*}$ a free variable (an input):  {\tt '
+                        + ', '.join(tex_name(f) for f in free_users) + '}.'
+                        + eol)
 
     LF.sections.append(edgesection.splitlines())
 
@@ -1379,23 +1402,29 @@ def output_latex_solution(Robot, variables, groups, hybrid=None, R_true=None,
         with open(f'graphs/{solved_name}_graph.txt', 'w') as gf:
             gf.write(f'#  IKBT solution graph:  {solved_name}{eol}')
             gf.write(f'#  col <n> <var> nsol= nver= deps= method=<to eol>{eol}')
+            gf.write(f'#  free <var>   an input to the closed form, not in the rows{eol}')
             gf.write(f'#  edge <var> <the var it depends on>{eol}')
             gf.write(f'#  row <n> <one version name per column>{eol}')
             gf.write(f'format 1{eol}')
             gf.write(f'robot {solved_name}{eol}')
             if orig_name != solved_name:   # hybrid: Robot is the derived arm
                 gf.write(f'true_robot {orig_name}{eol}')
+            for f in free_users:
+                gf.write(f'free {f}{eol}')
             for i, nd in enumerate(Robot.solution_nodes):
                 u = nd.unknown
                 #  sorted by solve order: dependencies is a SET, and an
                 #  unstable order would make the file undiffable
                 dl = sorted(u.dependencies, key=lambda d: d.solveorder)
-                deps = ','.join(str(d.symbol) for d in dl) or '-'
+                dn = [f for f in free_users if u.name in free_users[f]]
+                dn += [str(d.symbol) for d in dl]
+                deps = ','.join(dn) or '-'
                 gf.write(f'col {i+1} {u.name} nsol={u.nsolutions} '
                          f'nver={u.nversions} deps={deps} '
                          f'method={u.solvemethod or "-"}{eol}')
-            for a, b in sorted(set((str(e.StartNode), str(e.dependsOn))
-                                   for e in graph)):
+            pairs = {(str(e.StartNode), str(e.dependsOn)) for e in graph}
+            pairs |= {(a, f) for f in free_users for a in free_users[f]}
+            for a, b in sorted(pairs):
                 gf.write(f'edge {a} {b}{eol}')
             for i, row in enumerate(solution_rows(Robot, groups)):
                 gf.write(f'row {i+1} {" ".join(str(v) for v in row)}{eol}')
@@ -1412,18 +1441,26 @@ def output_latex_solution(Robot, variables, groups, hybrid=None, R_true=None,
     #  and AUX_NAMES.
     keep, jcols, soa = pose_columns(Robot)
     rows = solution_rows(Robot, groups)
+    #  A free variable is an input, so it has no versions and is not a column
+    #  of the solution matrix;  it is the same in every row.  It is shown as
+    #  the FIRST column(s), the way it heads the solution graph, starred.
+    free = list(free_variable_users(Robot, onevar, redundant))
+    fcols = [f + '*' for f in free]
 
     solsection = r'\section{Solution Set}'+eol
     solsection += (r'The following are the sets of joint solutions (joint-poses)'
                    r' for this manipulator, one row per joint-pose, columns in the order'
-                   + eol + '$' + '$, $'.join(version_tex(c) for c in jcols)
+                   + eol + '$' + '$, $'.join(version_tex(c) for c in free + jcols)
                    + '$:' + eol)
     solsection += r'\begin{verbatim}' + eol
 
     for r in rows:
-        solsection += str(tuple(r[i] for i in keep))+eol
+        solsection += str(tuple(fcols + [r[i] for i in keep]))+eol
 
     solsection += r'\end{verbatim}'+eol
+    if free:
+        solsection += (r'A starred entry is a free variable:  an input to the'
+                       r' closed form, the same in every row.' + eol + eol)
 
     if soa:
         solsection += (r'Sum-of-angle intermediates ($'
@@ -1437,16 +1474,17 @@ def output_latex_solution(Robot, variables, groups, hybrid=None, R_true=None,
 
 
     ####################  Solution sets Table form
-    colstr = '|' + 'l|'*len(keep)
+    colstr = '|' + 'l|'*(len(free) + len(keep))
     tablestr = (r'\section{Solution Set (table)} \begin{tabular}{' + colstr
                 + r'}\hline' + eol)
     #  A HEADER ROW.  Without one the reader has to infer which joint each
     #  column holds from the version names, and solve order is not chain order,
     #  so that inference is wrong as often as not.
     tablestr += (' & '.join(r'\textbf{$' + version_tex(c) + r'$}'
-                            for c in jcols) + r'\\\hline' + eol)
+                            for c in free + jcols) + r'\\\hline' + eol)
     for r in rows:
-        cells = [version_tex(r[i]) for i in keep]
+        cells = ([version_tex(f) + '^{*}' for f in free]
+                 + [version_tex(r[i]) for i in keep])
         tablestr += ' & '.join('$' + c + '$' for c in cells) + r'\\\hline' + eol
     tablestr += r'\end{tabular}'+eol
 
@@ -1671,7 +1709,7 @@ def output_FK_equations(Robot):
         fksection += sp.latex(RHS)
     fksection += r'\end{dmath}'+eol
 
-    fksection += 'Note: column numbers use math notation rather than python indeces.'+eol
+    fksection += 'Note: column numbers use math notation rather than python indices.'+eol
 
     LF.sections.append(fksection.splitlines())
 

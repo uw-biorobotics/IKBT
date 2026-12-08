@@ -348,6 +348,10 @@ as planned: The given-variable branch with p free joints, chosen by
 admissibility and solvability. `IK_conditional` takes p arguments. The search samples the chart
 and polishes without one. The sum-of-angles scan is generalized to sums of any length, which the
 planar arms need (S0). Planar4R is the first end-to-end solve.
+S5 step 5: free variables (a redundant arm's free joints, the one-variable path's assumed
+variable) are drawn in the report's solution graph as square boxes alone in the top row, starred in
+the edge list and the solution-set tables, written as `free <var>` lines in `graphs/<R>_graph.txt`,
+and given their own first column in the tube map.
 
 **S6. More than six joints.** IKBT's kinematics are built for exactly 6 DH rows (`T_01..T_56`,
 `range(6)`, the symbols to `th_6`, the 6×6 numeric Jacobian). S6 makes every one of them take any

@@ -156,13 +156,17 @@ def _tex_label(name):
     return s.replace('th_', r'\theta_')
 
 
-def _levels(names, deps):
+def _levels(names, deps, free=()):
     """{name: row}, where a variable sits one row below everything it needs.
 
        A variable with no dependencies is a root at row 0.  Every other one
        goes one row below the deepest thing it depends on, so every arrow
        points DOWNWARD and the drawing reads top to bottom in the order the
        solver could have discovered them.
+
+       free    variables given as inputs (the one-variable path's assumed
+               variable, a redundant arm's free joints).  They alone make row
+               0;  every other variable then starts at row 1.
 
        The `seen` set guards against a loop in the dependencies.  There
        should never be one -- a variable cannot depend on something solved
@@ -177,7 +181,10 @@ def _levels(names, deps):
         if n in seen:
             return 0                      # cycle: stop, do not recurse
         seen = seen | {n}
-        d = 0
+        if n in free:
+            level[n] = 0
+            return 0
+        d = 1 if free else 0
         for p in deps.get(n, ()):
             if p in names:
                 d = max(d, depth(p, seen) + 1)
@@ -190,7 +197,7 @@ def _levels(names, deps):
 
 
 def solution_graph_tikz(order, edges, eol='\n', caption=None, label=None,
-                        known=None, known_users=()):
+                        free_users=None):
     r"""A TikZ figure of the solution graph, or '' if there is nothing to draw.
 
        order    variable names, in SOLVE order
@@ -206,10 +213,12 @@ def solution_graph_tikz(order, edges, eol='\n', caption=None, label=None,
 
        Rows come from the dependency depth rather than from solve order.
 
-       known        ONE-VARIABLE path only:  the variable assumed known.  The
-                    solver treated it as a parameter, so no edge mentions it;
-                    it is drawn as an extra root, marked with an asterisk.
-       known_users  the variables whose solutions use it -- its arrows.
+       free_users   {free variable: [variables whose solutions use it]}.  A
+                    FREE variable is an input to the closed form:  the
+                    one-variable path's assumed variable, or a redundant arm's
+                    free joints.  The solver treated it as a parameter, so no
+                    edge mentions it.  It is drawn as a square box, alone in
+                    the top row, with an arrow to each variable that uses it.
     """
 
     order = [str(n) for n in order]
@@ -221,14 +230,14 @@ def solution_graph_tikz(order, edges, eol='\n', caption=None, label=None,
         a, b = str(e.StartNode), str(e.dependsOn)
         if a in order and b in order and a != b:
             deps.setdefault(a, set()).add(b)
-    if known:
-        known = str(known)
-        for a in known_users:
+    free = [str(f) for f in (free_users or {})]
+    for f in free:
+        for a in free_users[f]:
             if str(a) in order:
-                deps.setdefault(str(a), set()).add(known)
-        order = [known] + order
+                deps.setdefault(str(a), set()).add(f)
+    order = free + [n for n in order if n not in free]
 
-    level = _levels(order, deps)
+    level = _levels(order, deps, set(free))
     rows = {}
     for n in order:                       # solve order preserved within a row
         rows.setdefault(level[n], []).append(n)
@@ -258,9 +267,10 @@ def solution_graph_tikz(order, edges, eol='\n', caption=None, label=None,
         x0 = -DX * (len(row) - 1) / 2.0   # centre each row on the axis
         for i, n in enumerate(row):
             pos[n] = (x0 + i * DX, -r * DY)
-            tex = _tex_label(n) + (r'^{*}' if n == known else '')
-            out += (r'  \node (%s) at (%.2f,%.2f) {$%s$};'
-                    % (_tikz_name(n), pos[n][0], pos[n][1], tex) + eol)
+            shape = '[rectangle, minimum size=8mm]' if n in free else ''
+            out += (r'  \node%s (%s) at (%.2f,%.2f) {$%s$};'
+                    % (shape, _tikz_name(n), pos[n][0], pos[n][1],
+                       _tex_label(n)) + eol)
 
     #  Drawn b -> a:  b unlocks a.  deps[a] holds what a needs, so the arrow
     #  is emitted the other way round from how the dependency is stored.

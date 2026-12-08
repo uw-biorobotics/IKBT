@@ -16,6 +16,10 @@
 #              holding one variable or several
 #     station  one VERSION of that variable (th_4v5)
 #     line     one complete solution -- one row of Robot.solListMatrix
+#     free     a variable that is an INPUT to the closed form (the one-variable
+#              path's assumed variable, a redundant arm's free joints).  It has
+#              one square station, in a column of its own at the left, and
+#              every line calls there.
 #
 #   A column is a depth and not a solve position because THE SOLUTION GRAPH IS
 #   NOT A TREE and must not be drawn as one.  Arm_3 solves th_2 and then th_123,
@@ -56,7 +60,8 @@ def read_graph(path):
        and an older reader should keep working.  `format` is checked so that a
        genuinely incompatible file says so instead of drawing nonsense.'''
 
-    G = {'robot': '?', 'true_robot': None, 'cols': [], 'edges': [], 'rows': []}
+    G = {'robot': '?', 'true_robot': None, 'cols': [], 'edges': [], 'rows': [],
+         'free': []}
 
     with open(path) as f:
         for raw in f:
@@ -74,6 +79,8 @@ def read_graph(path):
                 G['robot'] = rest
             elif key == 'true_robot':
                 G['true_robot'] = rest
+            elif key == 'free':
+                G['free'].append(rest.split()[0])
             elif key == 'col':
                 G['cols'].append(_parse_col(rest))
             elif key == 'edge':
@@ -90,6 +97,13 @@ def read_graph(path):
         if len(r) != n:
             raise ValueError(f'{path}: row {i+1} has {len(r)} entries but there '
                              f'are {n} columns')
+
+    #  A free variable is not a column of the file:  it has no versions.  It
+    #  becomes the first column(s) here, the same single station in every row.
+    fcols = [{'var': f, 'nsol': 1, 'nver': 1, 'deps': [], 'free': True,
+              'method': 'free: an input'} for f in G['free']]
+    G['cols'] = fcols + G['cols']
+    G['rows'] = [list(G['free']) + r for r in G['rows']]
     return G
 
 
@@ -133,14 +147,21 @@ def dependency_levels(cols):
 
        Deps are resolved against columns solved EARLIER, which drops the
        self-reference a sum-of-angles variable carries (th_23 lists th_23) and
-       would stop any other cycle from looping here too.'''
+       would stop any other cycle from looping here too.
+
+       Free variables (inputs) alone make level 0;  when there are any, every
+       other variable starts at level 1.'''
 
     when = {col['var']: i for i, col in enumerate(cols)}
+    base = 1 if any(col.get('free') for col in cols) else 0
     depth = []
     for i, col in enumerate(cols):
+        if col.get('free'):
+            depth.append(0)
+            continue
         d = [depth[when[v]] for v in col['deps']
              if v in when and when[v] < i]
-        depth.append(1 + max(d) if d else 0)
+        depth.append(1 + max(d) if d else base)
     return depth
 
 
@@ -464,7 +485,10 @@ def draw(G, title=None):
     name = title or f'{G["robot"]} Solution Graph'
     out.append(text(MARGIN + 52, TITLE_H / 2 - 4, name, size=27,
                     anchor='start', weight='bold'))
-    sub = f'IKBT  ·  {ncol} variables'
+    nfree = len(G['free'])
+    sub = f'IKBT  ·  {ncol - nfree} variables'
+    if nfree:
+        sub += f' + {nfree} free'
     if len(levels) < ncol:
         sub += f'  ·  {len(levels)} dependency levels'
     sub += f'  ·  {nline} solution' + ('s' if nline != 1 else '')
@@ -482,11 +506,14 @@ def draw(G, title=None):
             col = cols[c]
             out.append(text(X[c], y, parts_of(col['var']), size=25,
                             weight='bold'))
-            out.append(text(X[c], y + 21, f'{ordinal(nth_of[c])} solved',
+            out.append(text(X[c], y + 21, 'given' if col.get('free') else
+                            f'{ordinal(nth_of[c] - len(G["free"]))} solved',
                             size=11.5, fill=GREY))
             out.append(text(X[c], y + 38, col['method'] or '-', size=11.5,
                             fill=GREY, style='italic'))
-            if col['deps']:
+            if col.get('free'):
+                pass
+            elif col['deps']:
                 need = ', '.join(pretty_ascii(d) for d in col['deps'])
                 out.append(text(X[c], y + 55, f'needs {need}', size=11.5,
                                 fill=GREY))
@@ -530,18 +557,27 @@ def draw(G, title=None):
             y = ypos(c, s)
             o0 = off(c, s, bund[0])
             o1 = off(c, s, bund[-1])
-            if len(bund) == 1:
+            if len(bund) == 1 and cols[c].get('free'):
+                out.append(f'<rect x="{X[c] - R_TICK:.1f}" '
+                           f'y="{y + o0 - R_TICK:.1f}" width="{2*R_TICK:.1f}" '
+                           f'height="{2*R_TICK:.1f}" fill="#FFFFFF" '
+                           f'stroke="{INK}" stroke-width="2.4"/>')
+                ytop = y + o0 - R_TICK
+            elif len(bund) == 1:
                 out.append(f'<circle cx="{X[c]:.1f}" cy="{y + o0:.1f}" '
                            f'r="{R_TICK}" fill="#FFFFFF" stroke="{INK}" '
                            f'stroke-width="2.4"/>')
                 ytop = y + o0 - R_TICK
             else:
                 #  An interchange:  one capsule over the whole bundle, which is
-                #  how a real map says "these lines meet here".
+                #  how a real map says "these lines meet here".  A free
+                #  variable's station is square-cornered, like its box in the
+                #  report's solution graph.
                 h = (o1 - o0) + W_CAP
+                rx = 2.0 if cols[c].get('free') else W_CAP / 2
                 out.append(f'<rect x="{X[c] - W_CAP/2:.1f}" '
                            f'y="{y + o0 - W_CAP/2:.1f}" width="{W_CAP:.1f}" '
-                           f'height="{h:.1f}" rx="{W_CAP/2:.1f}" '
+                           f'height="{h:.1f}" rx="{rx:.1f}" '
                            f'fill="#FFFFFF" stroke="{INK}" stroke-width="2.8"/>')
                 ytop = y + o0 - W_CAP / 2
             out.append(text(X[c], ytop - 9, parts_of(s), size=13.5,
