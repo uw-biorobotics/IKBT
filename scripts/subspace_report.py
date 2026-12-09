@@ -6,9 +6,9 @@
 #       python3 -m scripts.subspace_report Puma RR7   # just these
 #
 #   The measurement IKdocs/redundancy_design.md §1.2 rests on, re-run rather
-#   than quoted.  Exits 1 if a robot in ROBOT_LIST is one the tree cannot
-#   handle -- redundant with more than 6 joints (roadmap S6) -- or if the exact
-#   and float64 ranks disagree.  A redundant arm with at most 6 joints is
+#   than quoted.  Exits 1 if a robot in ROBOT_LIST has more than 6 joints
+#   (those belong in the slower LONG_ROBOTS), or if the exact and float64
+#   ranks disagree.  A redundant arm with at most 6 joints is
 #   solved on the redundant path (S5).
 #
 #   Copyright 2026 University of Washington
@@ -19,7 +19,7 @@
 import sys
 import time
 
-from ikbtfunctions.ik_robots import (ALL_ROBOTS, ROBOT_LIST, REDUNDANT_ROBOTS,
+from ikbtfunctions.ik_robots import (ALL_ROBOTS, ROBOT_LIST, LONG_ROBOTS, REDUNDANT_ROBOTS,
                                      RobotModelError)
 from ikbtbasics.subspace import from_model, likely_cause
 
@@ -28,7 +28,7 @@ def main(argv):
     names = argv[1:] or sorted(ALL_ROBOTS)
     bad = []
     print(f'{"robot":<16} {"n":>2} {"m":>2} {"kr":>2}  {"arith":<6} '
-          f'{"set":<10} cause')
+          f'{"sets":<15} cause')
     for name in names:
         t0 = time.time()
         try:
@@ -36,18 +36,20 @@ def main(argv):
         except RobotModelError as e:
             print(f'{name:<16} invalid model file:  {str(e).splitlines()[-1].strip()}')
             continue
-        which = ('full' if name in ROBOT_LIST else
-                 'redundant' if name in REDUNDANT_ROBOTS else '-')
+        #  a robot can be in several test-robot-sets
+        which = ','.join(t for t, s in (('full', ROBOT_LIST), ('long', LONG_ROBOTS),
+                                        ('redundant', REDUNDANT_ROBOTS))
+                         if name in s) or '-'
         arith = 'exact' if s['exact'] else '60-dig'
         cause = likely_cause(s) or ''
         print(f'{name:<16} {s["n"]:>2} {s["m"]:>2} {s["kr"]:>2}  {arith:<6} '
-              f'{which:<10} {cause}  ({time.time() - t0:.2f} s)')
+              f'{which:<15} {cause}  ({time.time() - t0:.2f} s)')
         if s['float_m'] != s['m']:
             bad.append(f'{name}: exact rank {s["m"]}, float64 rank '
                        f'{s["float_m"]}')
-        if name in ROBOT_LIST and s['kr'] != 0 and s['n'] > 6:
-            bad.append(f'{name} is in ROBOT_LIST but is redundant with '
-                       f'{s["n"]} joints (more than 6:  roadmap S6)')
+        if name in ROBOT_LIST and s['n'] > 6:
+            bad.append(f'{name} is in ROBOT_LIST but has {s["n"]} joints:  '
+                       'arms with more than 6 belong in LONG_ROBOTS')
     for b in bad:
         print(f'PROBLEM:  {b}')
     return 1 if bad else 0

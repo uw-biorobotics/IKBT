@@ -1,6 +1,6 @@
 # IKBT 4.0: implementation stages, status and roadmap
 
-*2026-12-05, branch `KinRedunancy`.*
+*2026-12-09, branch `KinRedunancy`.*
 
 **This document owns the stage numbers.** Every other planning document refers to a stage by its
 id here (S0 … S8, with sub-stages such as S1b) and points back to this list. An id names a unit of
@@ -32,7 +32,7 @@ id, never by release.
 | S4c | … warn | warning codes: the `warnings` key holds codes from one table, on every path and in both languages, each defined in USER_MANUAL; the ψ-dependence classification; a one-variable solve near a degenerate condition of T alone says so, an empty answer included (done) | | §4.6 |
 | S4d | … repair on the one-variable path | `repair=True` near a degenerate condition of T alone: search at a target moved off it, polish back onto T, both languages (done) | | §4.6 |
 | **S5** | Redundant solver | the given-variable branch with p free joints, `IK_redundant<R>.py` returning the family dict, `numeric_only` filled in, sums of angles of any length; every redundant arm with n ≤ 6 (Planar4R, Planar5R) solved end to end; kr ≤ 2 (built in Python, 2026-12-07; Planar4R and Planar5R in `ROBOT_LIST`; `numeric_only` stays a stub until an arm needs it) | 4.0 | `redundancy_design.md` §3.4, §4.3 |
-| **S6** | More than six joints | kinematics for any number of DH rows n; RR7, Panda7 and RailPanda8 solved end to end | 4.0 | `redundancy_design.md` §5.8 |
+| **S6** | More than six joints | kinematics for any number of DH rows n; Panda7 and RailPanda8 solved end to end, in the test-robot-set `LONG_ROBOTS`; RR7 measured, not solved | 4.0 | `redundancy_design.md` §5.8 |
 | **S7** | C++ for redundant arms | `ikbt_redundant.h`, `output_cpp_redundant.py`, `--redundant` | 4.0 | `redundancy_design.md` §5.9 |
 | **S8** | Release | docs, a new checked-in record, `release-4.0`, tag v4.0 | **v4.0** | below |
 
@@ -65,10 +65,14 @@ each in its own commit with its own diff:
 - **S4d** (done): none. Repair runs only when the caller asks for it, which no recorded test does.
 - **S5** (done): Planar4R and Planar5R moved from `REDUNDANT_ROBOTS` to `ROBOT_LIST`. The full test
   run added their two rows, `solved (redundant)`, and came back with the other 32 robots unchanged.
-- **S6**: RR7, Panda7 and RailPanda8 move the same way in the stage that solves them, adding entries to the
-  record without changing the existing ones.
+- **S6**: none in the full test run's record. Panda7 and RailPanda8 take 15 minutes or more each, so
+  they go in a test-robot-set of their own, `LONG_ROBOTS`, run by `robot_tests --long` with its
+  own checked-in record, `tests/records/long_run.json` (BH, 2026-12-09), and stay in
+  `REDUNDANT_ROBOTS` (every redundant test arm, solvable or not). The full test run stays at 34
+  robots.
 
-After 4.0: kr ≥ 3 (random sampling of ψ), p = kr + 1 free joints, the arm-angle chart, merging pieces into components, the
+After 4.0: RR7 and any arm with no closed form for any choice of free joints (`numeric_only`: a
+search over the free joint and one assumed joint together), kr ≥ 3 (random sampling of ψ), p = kr + 1 free joints, the arm-angle chart, merging pieces into components, the
 symbolic null vector.
 
 **Not stages:** the degeneracy plan's three **IK modes** (symbolic, checked, repaired) are the ways
@@ -117,8 +121,8 @@ detailed enough to implement from: modules, BT nodes, stages and tests.
 
 All prototypes are throwaway scripts outside the repo.
 
-**What is still assumed:** the chart sampling and pieces for kr ≥ 2, kinematics for n > 6, and the performance of
-every piece.
+**What is still assumed:** the chart sampling and pieces for kr = 2 on a spatial arm (RailPanda8), and the
+performance of every piece.
 
 ## The stages in more detail
 
@@ -188,7 +192,8 @@ run does not change.
 
      Dimensions from the paper, in cm: a_1 = 12.319, a_2 = −10.795, a_3 = −7.938, a_4 = 7.938,
      a_5 = −4.92, a_6 = 4.92, d_3 = d_5 = 54.61. Its rank and banner work from the DH table at once
-     (S3a). Solving it needs n-row kinematics (S6).
+     (S3a). It is not solved in 4.0: with any one joint free, the remaining 6R arm has an offset at
+     every joint and no closed form, so it waits for `numeric_only` (measured in S6).
 
    - **Panda7**: the Franka Emika Panda (FR3 has the same kinematics) with all 7 joints, a current
      arm with non-zero offsets at the elbow and wrist. n = 7, m = 6, kr = 1. Franka's published
@@ -355,11 +360,12 @@ and given their own first column in the tube map.
 
 **S6. More than six joints.** IKBT's kinematics are built for exactly 6 DH rows (`T_01..T_56`,
 `range(6)`, the symbols to `th_6`, the 6×6 numeric Jacobian). S6 makes every one of them take any
-number of rows n, with no special case for 7. An arm with n < 6 keeps working as today. Then RR7,
-Panda7 and RailPanda8 are solved end to end, recording which free joint `given_rank` picks and how large the closed
-forms are, and measuring the `count_ops` of the 6×6 minors of the symbolic Jacobian (seven for
-n = 7), in frame 3 and in frame 6 (which decides
-whether a symbolic null vector is practical, after 4.0). This is the stage that makes it 4.0.
+number of rows n, with no special case for 7. An arm with n < 6 keeps working as today. Then
+Panda7 and RailPanda8 are solved end to end, recording which free joint `given_rank` picks and how
+large the closed forms are. RR7 is measured but not solved (redefined 2026-12-09, BH): its rank, why
+no free joint gives a closed form, and the `count_ops` of the 6×6 minors of its symbolic Jacobian
+(seven for n = 7), in frame 3 and in the hand frame (which decides whether a symbolic null vector is
+practical, after 4.0). Solving it needs `numeric_only`, after 4.0. This is the stage that makes it 4.0.
 
 S6 is built in four steps:
 - **S6 step 1** (done, 2026-12-08): `kin_cl.mechanism` takes N DH rows. `Ts` holds the N link
@@ -376,18 +382,20 @@ S6 is built in four steps:
   generated FK and Jacobian code, `numeric_ik`, CPP_API and the USER_MANUAL say "the hand frame
   (frame N)" instead of "frame 6". `x2y2_transform` expands every sum-of-angles variable the arm's
   scan made (from `R.kequation_aux_list`), not only the fixed table `th_12` ... `th_456`.
-- **S6 step 3** (in progress): open the rank gate for n > 6; solve RR7, Panda7 and RailPanda8;
-  record the free joint chosen, closed-form sizes and the `count_ops` measurements above.
+- **S6 step 3** (in progress): open the rank gate for n > 6; solve Panda7 and RailPanda8;
+  record the free joint chosen, closed-form sizes, and RR7's measurements above. The two solved
+  arms go in the test-robot-set `LONG_ROBOTS` (`robot_tests --long`, its own record).
   Done (2026-12-08): the gate is open. Panda7 solves symbolically with th_7 free (16 branches),
   after three changes for arms of more than 6 rows: free joints ranked by 3-unknown equations when
   none gives a 1-unknown one, invariants mined from the splits ending at the last moving frame,
   and a larger invariant size limit (`MAX_OPS_LONG`). Robot files end at the last joint's frame
   (Franka's flange row removed from Panda7 and RailPanda8). Open: half of Panda7's branches miss
-  T, as on the 6-joint Panda, and 4 of 28 optima sit at a branch's edge; RailPanda8 not tried;
-  RR7 has no closed form with one joint free and waits for `numeric_only`. Measurements:
+  T, as on the 6-joint Panda (the extra ± square-root combinations the record already accepts for
+  Panda), and 4 of 28 optima sit at a branch's edge; RailPanda8 running. RR7 has no closed form
+  with one joint free: measured, left for `numeric_only` after 4.0. Measurements:
   DEV_NOTES, "More than six joints (S6)".
-- **S6 step 4**: closed-loop check, the declared record change (the three arms join `ROBOT_LIST`),
-  docs.
+- **S6 step 4**: closed-loop check, the first long test run's record (`tests/records/long_run.json`
+  for Panda7 and RailPanda8), docs.
 
 **S7. C++ for redundant arms.** The generic `ikbt_redundant.h` and the generated sections, checked
 against python as the other three paths are.

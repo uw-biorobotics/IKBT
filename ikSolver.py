@@ -104,7 +104,8 @@ def main(argv):
         if robot.lower() == 'list':
             for rn in ikr.ALL_ROBOTS:
                 print(f'   {rn}')
-            print(f'   (redundant test arms, not yet solvable:  {", ".join(ikr.REDUNDANT_ROBOTS)})')
+            print(f'   (redundant test arms:  {", ".join(ikr.REDUNDANT_ROBOTS)};'
+                  f'  more than 6 joints, slow:  {", ".join(ikr.LONG_ROBOTS)})')
             quit()
 
     banner()

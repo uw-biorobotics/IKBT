@@ -96,7 +96,7 @@ def ik_lhs():  # generate a simple Left Hand side matrix
 
 
 #
-#  Print a progress bar.  lmax = your full job
+#  Print progress as "xx% complete" lines.  lmax = your full job
 #                         l = your current iteration
 #   if l<0,  clear the bar.
 #   default bar length = 25
@@ -107,13 +107,13 @@ def prog_bar(l, lmax, length=25,  msg = ''):
         sys.stdout.flush()
         return
 
-    ratio = float(l)/float(lmax)
-    n = int(length*ratio)
-    n2 = length - n
-    stringval = '='*n + '.'*int(n2) + '] '+msg
-    percent =  int(100*ratio)
-    sys.stdout.write(('\r [%3d%s] ['+stringval) % (percent, '%'))
-    sys.stdout.flush()
+    #  One flushed line each time another 5% is done, never a '\r' redraw:
+    #  a redraw turns into one huge line in a log.  `length` is unused, kept
+    #  for the callers.
+    percent = int(100 * l / lmax)
+    before = int(100 * (l - 1) / lmax)
+    if l == 1 or percent // 5 != before // 5:
+        print(f'   {msg}:  {percent:3d}% complete', flush=True)
     return
 
 

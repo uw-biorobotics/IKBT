@@ -3,11 +3,14 @@
 #   robot_tests.py --  ONE test run that answers all three questions we ask of
 #                      a change:  what solves, what crashed, and is the
 #                      generated code correct.  It runs a TEST-ROBOT-SET:
-#                      --quick (QUICK_ROBOTS, below) or --full (ROBOT_LIST).
+#                      --quick (QUICK_ROBOTS, below), --full (ROBOT_LIST)
+#                      or --long (LONG_ROBOTS, the arms with more than 6
+#                      joints, 15 min or more each, with their own record).
 #
 #       python3 -m scripts.robot_tests --quick      # fast: 7 robots, a few min
 #       python3 -m scripts.robot_tests --full       # all of ROBOT_LIST, codegen + IK
 #       python3 -m scripts.robot_tests --full --diff
+#       python3 -m scripts.robot_tests --long --diff  # n > 6 arms, own record
 #       python3 -m scripts.robot_tests --robots Puma Wrist --codegen --closed-loop
 #
 #   Exit status is 1 when a robot broke a rule (artifacts owed, self edge, closed loop)
@@ -52,13 +55,19 @@ import sys
 import time
 import traceback
 
-from ikbtfunctions.ik_robots import ROBOT_LIST
+from ikbtfunctions.ik_robots import ROBOT_LIST, LONG_ROBOTS
 
 
 #  Where the checked-in record lives.  It is fixturing, so it sits with the
 #  tests rather than in the repo root.
 DEFAULT_RECORD = os.path.join('tests', 'records', 'full_run.json')
 DEFAULT_SUMMARY = os.path.join('tests', 'records', 'full_run.txt')
+#  The long test run's record (--long):  its own, so the full test run's
+#  record and its diff stay the same whether or not the slow arms were run.
+LONG_RECORD = os.path.join('tests', 'records', 'long_run.json')
+#  Per-robot limit for --long:  one solve of an arm with more than 6 joints
+#  takes 15 min or more (Panda7:  16 min), past DEFAULT_TIMEOUT.
+LONG_TIMEOUT = 4 * 3600
 DEFAULT_LOGDIR = os.path.join('logs', 'robot_tests')
 
 #  Bump when a field that diff_records() compares changes meaning, so an old
@@ -991,6 +1000,10 @@ def main(argv=None):
                          'loop on, nothing saved' % len(QUICK_ROBOTS))
     ap.add_argument('--full', action='store_true',
                     help='all of ROBOT_LIST with codegen and closed loop on')
+    ap.add_argument('--long', action='store_true',
+                    help='the long test run: LONG_ROBOTS (more than 6 joints, '
+                         '15 min or more each), codegen and closed loop on, '
+                         'record in %s' % LONG_RECORD)
     ap.add_argument('--codegen', action='store_true',
                     help='generate the report and code (needed for --closed-loop)')
     ap.add_argument('--closed-loop', action='store_true', dest='closed_loop',
@@ -1010,7 +1023,7 @@ def main(argv=None):
     ap.add_argument('--new', metavar='NEW',
                     help='with --diff: compare OLD against this existing '
                          'record instead of running a fresh test run')
-    ap.add_argument('--timeout', type=float, default=DEFAULT_TIMEOUT,
+    ap.add_argument('--timeout', type=float, default=None,
                     help='per-robot wall-clock limit, seconds (default: %d).  '
                          'A hang backstop, not a performance target.'
                          % DEFAULT_TIMEOUT)
@@ -1021,6 +1034,8 @@ def main(argv=None):
                     help='say why each failing IK branch failed')
 
     a = ap.parse_args(argv)
+    #  a --diff on fewer robots than the record holds compares only those
+    subset = bool(a.robots) or a.quick
 
     if a.child:
         return run_child(a.child, codegen=a.codegen)
@@ -1033,6 +1048,17 @@ def main(argv=None):
         a.no_save = True
     if a.full:
         a.codegen = a.closed_loop = True
+    if a.long:
+        if a.quick or a.full:
+            ap.error('--long is its own test run:  not with --quick or --full')
+        a.robots = a.robots or LONG_ROBOTS
+        a.codegen = a.closed_loop = True
+        if a.out == DEFAULT_RECORD:
+            a.out = LONG_RECORD
+        if a.diff == DEFAULT_RECORD:
+            a.diff = LONG_RECORD
+    if a.timeout is None:
+        a.timeout = LONG_TIMEOUT if a.long else DEFAULT_TIMEOUT
 
     if a.closed_loop and not a.codegen:
         ap.error('--closed-loop needs --codegen: there is nothing to check '
@@ -1113,7 +1139,7 @@ def main(argv=None):
     if old is not None:
         rows = diff_records(old, record)
         #  A subset run cannot speak for the robots it did not run.
-        if a.robots:
+        if subset:
             keep = set(names)
             rows = [r for r in rows if r[1] in keep]
             print('  (subset run: only %d robots compared)' % len(keep))

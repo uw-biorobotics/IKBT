@@ -41,6 +41,7 @@ There are six questions worth asking of a change, and one command for each.
 | 2 | Is the tree still well-formed? | `python3 -m tests.bt_assembly_test` | ~5 s |
 | 3 | Did any path through the tree stop delivering? | `python3 -m scripts.robot_tests --quick` | ~5 min |
 | 4 | Did anything move, anywhere, on any robot? | `python3 -m scripts.robot_tests --full --diff` | hours |
+| 4b | ... on the arms with more than 6 joints? | `python3 -m scripts.robot_tests --long --diff` | 15 min or more per arm |
 | 5 | Does the generated C++ still say what the generated Python says? | `python3 -m scripts.cpp_closed_loop_check --strict --keep` | ~2 min |
 | 6 | Does the hybrid method give the *right* answers, not just ones that reach the end-effector-pose? | `python3 -m scripts.hybrid_test` | ~3 min |
 
@@ -86,9 +87,9 @@ shows symbolic mode wrong, checked mode flagging it and repaired mode right.
 `TestSolver037` (`ikbtbasics/subspace.py`) checks the generic rank from the DH table against
 arms whose rank is known: the five redundant test arms, square arms of 3 to 6 joints, the two whose
 alpha is not a multiple of pi/2, each banner cause on an arm built to have it, and a table with no
-`pvals`. `TestSolver038` (`ikbtleaves/redundancy.py`) runs the gate's leaves, and the whole default
-tree on every arm in `REDUNDANT_ROBOTS`: each stops at the gate in seconds, writes nothing, and
-creates no FK pickle.
+`pvals`. `TestSolver038` (`ikbtleaves/redundancy.py`) runs the gate's leaves, and the rank gate
+alone on every arm in `REDUNDANT_ROBOTS` (all five redundant test arms): each is found redundant in
+seconds, without touching the FK.
 `TestSolver039` (`ikbtbasics/nullspace.py`) checks the null-space basis, guards and merits on
 Planar4R by hand (its planar Jacobian, a finite difference of its hand-worked closed form with
 th_1 given, Cauchy-Binet), on Planar5R (kr = 2) and the three spatial test arms against the SVD
@@ -116,7 +117,10 @@ The tree is the same for every robot, so this needs no robot and takes seconds.
 
 **One program answers all three end-to-end questions**, over a **test-robot-set**
 (a hard-coded list of robot names): `--full` runs `ROBOT_LIST` (`ik_robots.py`), `--quick` runs
-the six `QUICK_ROBOTS`, one per path through the tree. A robot can be in several sets or in none;
+the seven `QUICK_ROBOTS`, one per path through the tree, and `--long` runs `LONG_ROBOTS`, the arms
+with more than 6 joints (Panda7, RailPanda8), which take 15 minutes or more each. The long test
+run has its own checked-in record, `tests/records/long_run.json`, and a per-robot limit of 4 h,
+so the full test run and its record are the same whether or not it was run. A robot can be in several sets or in none;
 each set's comment says why those robots. It forks one child per
 robot (`PYTHONHASHSEED=0`), solves, and hands the result back as fenced JSON.
 
@@ -131,6 +135,7 @@ robot (`PYTHONHASHSEED=0`), solves, and hands the result back as fenced JSON.
 python3 -m scripts.robot_tests --quick            # 7 robots, one per tree path
 python3 -m scripts.robot_tests --full            # all 34, codegen + IK check
 python3 -m scripts.robot_tests --full --diff     # ... and compare to the record
+python3 -m scripts.robot_tests --long --diff     # arms with more than 6 joints, own record
 python3 -m scripts.robot_tests --robots Puma Wrist --codegen --closed-loop
 python3 -m scripts.robot_tests --quick --list     # what the seven robots stand for
 ```

@@ -113,7 +113,7 @@ vectors afterwards, as the one-variable path already does.
 ```bash
 python3 ikSolver.py Planar4R            # n=4, m=3, kr=1
 python3 ikSolver.py Planar5R            # n=5, m=3, kr=2
-python3 ikSolver.py RR7                 # n=7, m=6, kr=1 (needs the n-row work, §5.8)
+python3 ikSolver.py RR7                 # n=7, m=6, kr=1 (no closed form: needs numeric_only, after 4.0)
 ```
 
 To add a robot, the user adds one file, `Robot_Models/<name>.json` (§5.6). An optional joint-limit
@@ -708,7 +708,7 @@ owns the numbering. This design is built in:
 | **S4c** warn | warning codes on every path; the ψ-dependence classification; the one-variable warning at a degenerate condition of T alone (§4.6) |
 | **S4d** one-variable repair | `repair=True` at a degenerate condition of T alone: search just off it, polish back onto T (§4.6) |
 | **S5** redundant solver | `given_rank` / `install_given` with p and role, `IK_conditional` with p arguments, `IK_redundant<R>.py` and its family dict, report sections, closed-loop redundant mode; `numeric_only` filled in; sums of angles of any length (§3.4, §4.3, §5.5, §5.7, §5.8, §5.10) |
-| **S6** more than six joints | kinematics for any n, RR7, Panda7 and RailPanda8 end to end, with the measurements listed in the roadmap (§5.8) |
+| **S6** more than six joints | kinematics for any n, Panda7 and RailPanda8 end to end (test-robot-set `LONG_ROBOTS`); RR7 measured, not solved: it needs `numeric_only`, after 4.0 (§5.8) |
 | **S7** C++ | `ikbt_redundant.h`, `output_cpp_redundant.py`, `--redundant` (§5.9) |
 
 S3a is worth doing on its own. Even before anything can solve a redundant arm, a mistaken DH table

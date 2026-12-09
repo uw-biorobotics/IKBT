@@ -53,7 +53,8 @@ Never write a bare "pose". In anything written for this project, say which one i
 - **joint-solution-vector**: one complete joint vector `q` returned by an IK call for a given `T`
   (one per branch of the solution). Not "row", or "solution" on its own.
 - **test-robot-set**: a hard-coded list of robot names that a test runs, with a comment saying
-  why those robots (`ROBOT_LIST`, the full set; `QUICK_ROBOTS`, the quick set). A robot can be in
+  why those robots (`ROBOT_LIST`, the full set; `QUICK_ROBOTS`, the quick set; `LONG_ROBOTS`,
+  the arms with more than 6 joints, slow, with their own record `tests/records/long_run.json`). A robot can be in
   several or none; its JSON file does not say which. **test run**: one `robot_tests` run over a
   test-robot-set (full test run, quick test run). **checked-in record**: the stored outcome of
   the full test run (`tests/records/full_run.json`, `.txt`), which `--diff` compares against; a
@@ -90,6 +91,7 @@ python3 -m scripts.robot_tests --quick    # quick test run: every BT path, 7 rob
 python3 -m scripts.robot_tests --quick --list  # what those seven robots stand for
 python3 -m scripts.robot_tests --full    # all 34, codegen + IK check, record the outcome
 python3 -m scripts.robot_tests --full --diff  # ... and diff it against the checked-in record
+python3 -m scripts.robot_tests --long --diff  # arms with more than 6 joints (15+ min each), own record
 python3 -m scripts.axis_triple_check       # DH joint-axis geometry vs. numeric FK (exit 1 on mismatch)
 python3 -m scripts.subspace_report         # n, generic rank m, kr for every robot, from the DH tables
 

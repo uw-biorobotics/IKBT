@@ -155,7 +155,7 @@ class numeric_only(b3.Action):
        a damped-least-squares solve, with no closed form
        (redundancy_design.md §3.4).
 
-       NOT BUILT YET:  says so, sets `no_progress` so the caller reports no
+       NOT BUILT (after 4.0):  says so, sets `no_progress` so the caller reports no
        solution, and FAILs.  Nothing is written.'''
 
     def __init__(self):
@@ -166,12 +166,12 @@ class numeric_only(b3.Action):
     def tick(self, tick):
         bb = tick.blackboard
         sub = bb.get('subspace') or {}
-        print(f'\n{self.Name}:  IKBT cannot solve a redundant arm yet '
+        print(f'\n{self.Name}:  no choice of free joints tried gave a closed form '
               f'({sub.get("name", "this arm")}:  {sub.get("n")} joints, '
               f'rank {sub.get("m")}).\n'
-              '              The redundant solver is planned for IKBT 4.0 '
-              '(IKdocs/IKBT4_status_and_roadmap.md).\n'
-              '              Nothing is written.\n')
+              '              A purely numerical solve for such an arm (numeric_only) '
+              'comes after IKBT 4.0\n'
+              '              (IKdocs/IKBT4_status_and_roadmap.md).  Nothing is written.\n')
         bb.set('no_progress', True)
         return b3.FAILURE
 
@@ -188,7 +188,7 @@ class TestSolver038(unittest.TestCase):
         self.test_rgA_gate_on_a_name()
         self.test_rgB_gate_on_a_callers_robot()
         self.test_rgC_conditions()
-        self.test_rgD_gate_on_arms_with_more_than_6_joints()
+        self.test_rgD_gate_on_every_redundant_arm()
         self.test_rgE_load_kinematics()
         self.test_rgF_planar4r_solves_with_a_free_joint()
 
@@ -231,12 +231,12 @@ class TestSolver038(unittest.TestCase):
         self.assertEqual(self.tick(is_square(), bb), b3.SUCCESS)
         self.assertEqual(self.tick(is_redundant(), bb), b3.FAILURE)
 
-    def test_rgD_gate_on_arms_with_more_than_6_joints(self):
-        '''The rank gate alone on each test arm with more than 6 joints:
-           redundant (kr > 0), in seconds, from the DH table, without
-           building or touching the FK.  Since S6 the tree then goes on to
-           load and solve such an arm, which takes many minutes, so that is
-           left to the closed-loop check, not this suite.'''
+    def test_rgD_gate_on_every_redundant_arm(self):
+        '''The rank gate alone on each redundant test arm:  redundant
+           (kr > 0), in seconds, from the DH table, without building or
+           touching the FK.  The solve after it takes many minutes on an arm
+           with more than 6 joints, so it is left to the closed-loop check
+           (Planar4R's is test_rgF).'''
         import os
         from ikbtfunctions.ik_robots import REDUNDANT_ROBOTS
         for name in REDUNDANT_ROBOTS:
@@ -247,7 +247,6 @@ class TestSolver038(unittest.TestCase):
             t0 = time.time()
             self.assertEqual(self.tick(subspace_rank(), bb), b3.SUCCESS, name)
             self.assertGreater(bb.get('subspace')['kr'], 0, name)
-            self.assertGreater(bb.get('subspace')['n'], 6, name)
             self.assertLess(time.time() - t0, 10, name)
             self.assertIsNone(bb.get('Robot'), name)
             self.assertEqual(os.path.isfile(pickle), had, name)
