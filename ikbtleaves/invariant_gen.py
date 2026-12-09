@@ -28,6 +28,7 @@
 #   Developed by Blake Hannaford
 #   BioRobotics Lab, University of Washington
 
+import time
 import unittest
 
 import sympy as sp
@@ -60,6 +61,21 @@ MAX_UNKNOWNS = 2
 #  Reject invariants that simplify to a monster.  A huge equation slows every
 #  downstream scan and produces an unreadable report even if it does solve.
 MAX_OPS = 80
+
+#  The same limit for an arm with more than 6 DH rows.  With a joint declared
+#  free, its symbols stay in every equation, so the invariants are bigger:
+#  on Panda7 with th_7 free the best one (|P|^2 of (0T_2)^-1 Td (6T_7)^-1,
+#  one unknown) has 184 operations, where the 6-joint Panda's has 37.
+MAX_OPS_LONG = 200
+
+#  Do not simplify a raw invariant bigger than this (count_ops):  keep it as
+#  it is, and the MAX_UNKNOWNS filter then drops it.  sp.simplify of one such
+#  expression can take hours:  on Panda7 (S6) the left side of
+#  (0T_7)^-1 Td = 7T_8 holds all 7 joints in 1525 operations.  The largest
+#  raw invariant on any robot in ROBOT_LIST is 663 (Raven-II), so 700 changes
+#  nothing for them.  A 7-joint expression this big is very unlikely to
+#  simplify down to 2 unknowns.
+MAX_RAW_OPS = 700
 
 
 #####################################################################
@@ -192,6 +208,9 @@ def simplify_cached(expr):
     try:
         return _SIMPLIFIED[expr]
     except KeyError:
+        if sp.count_ops(expr) > MAX_RAW_OPS:
+            _SIMPLIFIED[expr] = expr          # too big to simplify (above)
+            return expr
         ident = twist_identities(expr)
         e = sp.expand(expr).subs(ident) if ident else expr
         out = _SIMPLIFIED[expr] = sp.simplify(e)
@@ -214,7 +233,12 @@ def precompute_simplifications(R, unknowns):
         meqns = meqns[:N_MEQNS]
     soa_defs = soa_subs_dict(R, unknowns)
     out = {}
-    for Meq in meqns:
+    t0 = time.time()
+    for k, Meq in enumerate(meqns):
+        #  one flushed line per matrix equation:  on a 7-joint arm each can
+        #  take many minutes, and a silent log looks like a hung run
+        print(f'   invariants: {100*k//len(meqns)}% complete'
+              f' ({time.time() - t0:.0f} s)', flush=True)
         for name, f in INVARIANTS:
             for raw in f(Meq.Td, Meq.Ts):
                 simple = out[raw] = simplify_cached(raw)
@@ -309,15 +333,45 @@ def is_redundant(flat, known):
 #   Generation
 #
 
+def mined_meqns(R, unknowns):
+    '''[(k, matrix equation k)] for the matrix equations to mine.
+
+       Normally the first N_MEQNS.  But when the last DH rows hold no unknown
+       -- Panda7 with th_7 declared free, whose rows 7 and 8 are then
+       constant -- those rows only make every invariant bigger.  So find j,
+       the last frame that still moves with an unknown, and mine the splits
+       that end there instead:  (i, j) for i < j, then (1, j-1) and
+       (2, j-2), the same pattern as the first N_MEQNS of a 6-row arm.  For
+       Panda7 with th_7 free, j = 6 and these are exactly the 6-joint
+       Panda's equations, (0T_i)^-1 Td (6T_8)^-1 = iT_6.'''
+    meqns = list(enumerate(R.mequation_list))
+    first = meqns[:N_MEQNS] if N_MEQNS is not None else meqns
+    M = getattr(R, 'Mech', None)
+    splits = getattr(M, 'splits', None)
+    #  Only for more than 6 rows:  a short arm's padding rows are constant
+    #  too, but its first N_MEQNS already are the equations that work.
+    if splits is None or len(splits) != len(meqns) or M.N <= 6:
+        return first                     # 6 rows, or a test's hand-built list
+    unk = {u.symbol for u in unknowns}   # solved or not:  fixed for the solve
+    j = M.N
+    while j > 1 and not (sp.Matrix(M.DH[j-1, :]).free_symbols & unk):
+        j -= 1
+    if j == M.N:
+        return first
+    want = [(i, j) for i in range(j)] + [(1, j-1), (2, j-2)]
+    where = {s: k for k, s in enumerate(splits)}
+    return [meqns[where[s]] for s in want if s in where]
+
+
 def generate_invariants(R, unknowns, debug=False):
     '''Mine R.mequation_list for scalar invariants worth solving.
 
        Returns a list of kequation, NOT yet appended to anything -- keeping the
        computation separate from the side effect is what makes it testable.'''
 
-    meqns = R.mequation_list
-    if N_MEQNS is not None:
-        meqns = meqns[:N_MEQNS]
+    picked = mined_meqns(R, unknowns)
+    meqns = [Meq for _, Meq in picked]
+    max_ops = MAX_OPS_LONG if getattr(getattr(R, 'Mech', None), 'N', 6) > 6 else MAX_OPS
 
     soa_defs = soa_subs_dict(R, unknowns)
     if debug:
@@ -330,7 +384,7 @@ def generate_invariants(R, unknowns, debug=False):
     known += [sp.expand(e.LHS - e.RHS) for e in R.kequation_aux_list]
 
     keepers = []
-    for k, Meq in enumerate(meqns):
+    for k, Meq in picked:
         for name, f in INVARIANTS:
             lhs_raw, rhs_raw = f(Meq.Td, Meq.Ts)
 
@@ -347,7 +401,7 @@ def generate_invariants(R, unknowns, debug=False):
             #  nunk > MAX_UNKNOWNS lands in L3p, which no solver consumes.
             if nunk < 1 or nunk > MAX_UNKNOWNS:
                 continue
-            if nops > MAX_OPS:
+            if nops > max_ops:
                 if debug:
                     print('invariant_gen:    -- too big (%d ops), discarding' % nops)
                 continue

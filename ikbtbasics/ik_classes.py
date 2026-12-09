@@ -170,6 +170,13 @@ def kinematics_pickle(rname, dh, constants, pvals, vv, unks,
                 print('   WARNING (sums of angles): ' + line, flush=True)
         except Exception as e:
             print(f'   sums of angles not checked -- {type(e).__name__}: {e}', flush=True)
+
+        #  Store once BEFORE the invariant simplification, which on a 7-joint
+        #  arm takes hours:  a run stopped there keeps its FK and sum-of-angles
+        #  scan, and the next load completes the simplification (above).
+        print(' Storing kinematics pickle (before simplifying) for ' + rname, flush=True)
+        with open(name, 'wb') as pf:
+            pickle.dump([m, R, unks], pf, protocol=pprotocol)
         attach_simplify_cache(R, unks)
 
         print(' Storing kinematics pickle for '+rname + '('+name+')')

@@ -351,8 +351,8 @@ def robot_params(name):
        or an invalid file.
 
        A table with fewer than six rows is padded with fixed all-zero rows
-       (vv 0) to the six the kinematics expect until stage S6;  one with more
-       is returned as it is, for the analyses that read any number of rows.'''
+       (vv 0) to six, so every arm of 6 joints or fewer has the same 21
+       matrix equations;  one with more rows is returned as it is.'''
 
     name = hybrid_test_base(name) or name
     model, dh, vv, params, pvals, unks, notes = load_model(name)

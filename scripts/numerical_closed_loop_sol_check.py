@@ -74,8 +74,10 @@ TOL = 1e-7
 HYBRID_TOL = 1e-6
 
 #  The joint vector used to build the target pose.  Arbitrary, but fixed, so a
-#  failure is reproducible.  Truncated to the arm's real DOF.
-Q_PROBE = [0.4, -0.6, 0.7, 0.9, -0.5, 0.3]
+#  failure is reproducible.  Truncated to the arm's real DOF;  the 7th and
+#  8th values (S6) serve arms with more than 6 joints, and leave every
+#  shorter arm's probe as it was.
+Q_PROBE = [0.4, -0.6, 0.7, 0.9, -0.5, 0.3, 0.8, -0.2]
 
 #  Joint-space tolerance for "this returned solution IS the probe".  Looser
 #  than TOL because the hybrid answer is iterative (see HYBRID_TOL), and a

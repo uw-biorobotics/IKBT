@@ -94,13 +94,11 @@ class load_kinematics(b3.Action):
 
            SUCCESS  Robot, unknowns and eqns_1u/2u/3pu are on the blackboard
                     -- or a caller brought its own Robot, which is kept;
-                    or the arm is redundant, which nothing loads (below)
-           FAILURE  the kinematics cannot be built (more than 6 DH rows),
+           FAILURE  the robot file cannot be turned into kinematics,
                     with `no_progress` set
 
-       A redundant arm with more than 6 joints is not loaded:  the
-       kinematics are built for at most 6 DH rows until roadmap S6, so it
-       goes straight to numeric_only and its message.'''
+       Any number of DH rows is loaded (since S6), so a 7-joint arm such as
+       Panda7 gets its kinematics here like any other.'''
 
     def __init__(self):
         super(load_kinematics, self).__init__()
@@ -110,11 +108,6 @@ class load_kinematics(b3.Action):
     def tick(self, tick):
         bb = tick.blackboard
         if bb.get('Robot') is not None:
-            return b3.SUCCESS
-        sub = bb.get('subspace')
-        if sub is not None and sub['kr'] > 0 and sub['n'] > 6:
-            print(f'{self.Name}:  {sub["name"]} has {sub["n"]} joints;  '
-                  'kinematics for more than 6 are not built yet (roadmap S6)')
             return b3.SUCCESS
         from ikbtfunctions.ik_driver import load_robot, init_blackboard
         from ikbtfunctions.ik_robots import RobotModelError
@@ -195,7 +188,7 @@ class TestSolver038(unittest.TestCase):
         self.test_rgA_gate_on_a_name()
         self.test_rgB_gate_on_a_callers_robot()
         self.test_rgC_conditions()
-        self.test_rgD_redundant_arm_stops_before_the_fk()
+        self.test_rgD_gate_on_arms_with_more_than_6_joints()
         self.test_rgE_load_kinematics()
         self.test_rgF_planar4r_solves_with_a_free_joint()
 
@@ -238,24 +231,25 @@ class TestSolver038(unittest.TestCase):
         self.assertEqual(self.tick(is_square(), bb), b3.SUCCESS)
         self.assertEqual(self.tick(is_redundant(), bb), b3.FAILURE)
 
-    def test_rgD_redundant_arm_stops_before_the_fk(self):
-        '''The whole default tree on each redundant test arm with more than
-           6 joints:  the gate, no FK, numeric_only, no solution -- in
-           seconds, where RR7 used to crash in the kinematics.  (A redundant
-           arm with n <= 6 goes on to the free-joint branch:  test_rgF.)'''
+    def test_rgD_gate_on_arms_with_more_than_6_joints(self):
+        '''The rank gate alone on each test arm with more than 6 joints:
+           redundant (kr > 0), in seconds, from the DH table, without
+           building or touching the FK.  Since S6 the tree then goes on to
+           load and solve such an arm, which takes many minutes, so that is
+           left to the closed-loop check, not this suite.'''
         import os
-        from ikbtfunctions.ik_driver import run_solver, solved_anything
-        from ikbtfunctions.bt_assembly import build_default_bt
         from ikbtfunctions.ik_robots import REDUNDANT_ROBOTS
         for name in REDUNDANT_ROBOTS:
             pickle = f'fk_eqns/{name}_pickle.p'
             had = os.path.isfile(pickle)
+            bb = b3.Blackboard()
+            bb.set('robot_name', name)
             t0 = time.time()
-            R, unks, bb = run_solver(name, None, build_default_bt(quiet=True))
-            self.assertIsNone(R, name)
-            self.assertFalse(solved_anything(bb), name)
+            self.assertEqual(self.tick(subspace_rank(), bb), b3.SUCCESS, name)
             self.assertGreater(bb.get('subspace')['kr'], 0, name)
+            self.assertGreater(bb.get('subspace')['n'], 6, name)
             self.assertLess(time.time() - t0, 10, name)
+            self.assertIsNone(bb.get('Robot'), name)
             self.assertEqual(os.path.isfile(pickle), had, name)
 
     def test_rgE_load_kinematics(self):

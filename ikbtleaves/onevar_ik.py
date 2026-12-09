@@ -47,6 +47,7 @@ import b3 as b3          # behavior trees
 
 from ikbtbasics.ik_classes   import kinematics_pickle
 from ikbtfunctions.ik_robots import robot_params
+from ikbtfunctions.helperfunctions import count_unknowns
 
 
 def fresh_problem(name):
@@ -60,14 +61,24 @@ def fresh_problem(name):
     return R, unks
 
 
-def rank_by_restock(counts, min_new=1, limit=None):
+def rank_by_restock(counts, min_new=1, limit=None, by_three=False):
     '''Rank the unknowns on which one to *assume* is known.
 
        Rank variables by:  most new 1-unknown equations, then most 2-unknown, then the
-       SIMPLEST of those equations (count_ops), then chain position.  '''
+       SIMPLEST of those equations (count_ops), then chain position.
+
+       by_three (redundant arms only):  when NO candidate gives a 1-unknown
+       equation, rank by the most 3-unknown equations instead.  Panda7 needs
+       this:  fixing th_7 leaves the 6-joint Panda, which has no element
+       equation with fewer than 3 unknowns and solves only after the
+       transforms (invariants, x2y2) make some.  th_7 leaves 10 such
+       equations, more than any other joint.  '''
 
     usable = [c for c in counts if c['n1'] >= min_new]
     usable.sort(key=lambda c: (-c['n1'], -c['n2'], c['ops'], c['index']))
+    if not usable and by_three:
+        usable = [c for c in counts if c.get('n3', 0) > 0]
+        usable.sort(key=lambda c: (-c['n3'], c['index']))
     return usable if limit is None else usable[:limit]
 
 
@@ -162,12 +173,15 @@ class onevar_rank(b3.Action):
                 'n1':  len(L1),
                 'n2':  len(L2),
                 'n3p': len(L3p),
+                'n3':  sum(1 for e in L3p
+                           if count_unknowns(reduced, e.LHS)
+                              + count_unknowns(reduced, e.RHS) == 3),
                 'ops': sum(int(sp.count_ops(e.LHS)) + int(sp.count_ops(e.RHS))
                            for e in L1),
             })
 
         ranked = rank_by_restock(counts, min_new=self.min_new_eqns,
-                                 limit=self.max_candidates)
+                                 limit=self.max_candidates, by_three=self.free)
         bb.set('onevar_candidates', ranked)
 
         if not ranked:
@@ -177,7 +191,7 @@ class onevar_rank(b3.Action):
 
         print('\n', self.Name, f': {name} -- best of {len(counts)} candidates'
               f" is {ranked[0]['symbol']} ({ranked[0]['n1']} new 1-unknown"
-              f" equations, {ranked[0]['n2']} with two)")
+              f" equations, {ranked[0]['n2']} with two, {ranked[0]['n3']} with three)")
 
         if self.BHdebug:
             print('   %-8s %5s %5s %6s %6s' % ('known', 'L1', 'L2', 'L3p', 'ops'))
@@ -363,6 +377,16 @@ class TestSolver028(unittest.TestCase):
         self.assertEqual(len(rank_by_restock(self.synthetic(
             ('th_1', 5, 1, 1, 1), ('th_2', 4, 1, 1, 2), ('th_3', 3, 1, 1, 3)),
             limit=2)), 2, fs + ' (limit ignored)')
+
+        #  a redundant arm with no 1-unknown equation for any candidate
+        #  (Panda7):  ranked by 3-unknown equations, but only when asked
+        c = self.synthetic(('th_4', 0, 0, 0, 4), ('th_7', 0, 0, 0, 7),
+                           ('th_5', 0, 0, 0, 5))
+        for d, n3 in zip(c, (8, 10, 0)):
+            d['n3'] = n3
+        self.assertEqual(rank_by_restock(c), [], fs + ' (square arm unchanged)')
+        self.assertEqual([d['symbol'] for d in rank_by_restock(c, by_three=True)],
+                         ['th_7', 'th_4'], fs + ' (by_three)')
 
     def test_ovC_rank_leaf_measures_a_real_robot(self):
         '''End to end on Wrist:  every unknown measured, best first, and the

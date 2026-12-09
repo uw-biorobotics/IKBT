@@ -2118,3 +2118,42 @@ directory**. The headers' own `#include "ikbt_*.h"` lines need no handling eithe
 siblings inside `Cpp_src/` and find each other there. A robot's directory must keep its
 position relative to `Cpp_src/`; to build it elsewhere, carry `Cpp_src/` along at the same
 depth.
+
+## More than six joints (S6): measurements, 2026-12-08
+
+**Timings, cold FK cache** (one core). RR7 (7 rows, 28 matrix equations): FK 16 s, sum-of-angles
+scan about 8 min, invariant simplification about 25 min. Panda7 with Franka's flange row (8 rows,
+36 equations): scan about 30 min, and the simplification ran for hours. Two of its first eight
+matrix equations, $({}^0T_6)^{-1}T_d = {}^6T_8$ and $({}^0T_7)^{-1}T_d = {}^7T_8$, have 6 and 7
+joints on the left, in raw invariants of up to 1525 operations. Hence `MAX_RAW_OPS = 700` (the
+largest raw invariant on any ROBOT_LIST arm is 663, Raven-II), and the flange row was dropped. The
+7-row Panda7 simplifies its invariants in about 10.5 min.
+
+**Why Panda7 did not solve at first, in order.**
+1. The free-joint ranking counted only new 1-unknown equations. On Panda7 no joint gives any (nor
+   does the 6-joint Panda: no element equation has fewer than 3 unknowns; it starts from
+   invariants). Fallback for redundant arms: rank by 3-unknown equations; th_7 gives 10, the most.
+2. The invariants were mined from the first 8 splits, which all end at the last frame and carry
+   th_7. `mined_meqns()` now mines the splits ending at the last frame that moves with an unknown
+   (frame 6 when th_7 is free): Panda's own equations.
+3. Those invariants are bigger than Panda's: the best, |P|² of $({}^0T_2)^{-1}T_d({}^6T_7)^{-1}$
+   with one unknown, has 254 operations with the flange row and 184 without (Panda: 37, from
+   split (1,6)), against `MAX_OPS = 80`. `MAX_OPS_LONG = 200` for arms of more than 6 rows.
+   The alternative, not built: compute the wrist frame $T\,({}^6T_7(\theta_7))^{-1}$ numerically
+   and give it fresh symbols, which makes the reduced problem exactly Panda's.
+
+With all three, Panda7 solves in 16 min (pass 1, 15 min of it simplifying invariants), order
+th_4, th_5, th_6, th_1, th_2, th_3, 16 branches. Closed-loop check: probe recovered, but 728 of
+1476 joint vectors miss T. At a given th_7, branches 4-11 are exact (1e-16) and the other eight
+miss by 0.68, as on the 6-joint Panda (checked-in record: 8 of 16 miss). 4 of the 28 optima miss T
+by 5e-7: each sits where its branch stops being correct, where the merit is still rising, just
+inside `ACCEPT_TOL` (6.4e-7).
+
+**RR7** does not solve: fixing any one joint leaves a 6R arm with an offset at every joint, no
+Pieper triple, and no 1-, 2- or 3-unknown equation for any candidate. It needs a search over the
+free joint and one assumed joint together (`numeric_only`, still a stub). Left for later.
+
+**6x6 minors of RR7's symbolic Jacobian** (Berkowitz determinant, not simplified, count_ops),
+for the question whether a symbolic null vector is practical: in the hand frame 25k-471k per
+minor (the Jacobian's entries total 2239); in frame 3, 13k-43k (entries 466). Each takes under
+2 s to form.

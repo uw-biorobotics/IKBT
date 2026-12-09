@@ -127,7 +127,11 @@ any file can be deleted at the cost of recomputing it), `CodeGen/Python/`, `Code
 **Source:**
 
 - `Robot_Models/`: one JSON file per robot. To add a robot, add a file; there is no python to
-  edit (format: the docstring of `ikbtfunctions/ik_robots.py`).
+  edit (format: the docstring of `ikbtfunctions/ik_robots.py`). A file ends at the last joint's
+  frame: no fixed row for a flange or tool. As usual in IK, the caller applies those offsets
+  (Panda's flange, then a gripper bolted to it): to place the tool at `T_tool`, solve for
+  `T = T_tool * (T_offset)^-1`, where `T_offset` is the fixed transform from the last joint's
+  frame to the tool.
 - `LaTex_src/`: `IK_preamble.tex` and `IK_close.tex`, which `output_latex.py` inlines into each
   report, and `USER_MANUAL.tex`. They are kept out of `LaTex/` so wiping the reports
   (`LaTex_src/cleanLaTexFolder`) cannot take them.

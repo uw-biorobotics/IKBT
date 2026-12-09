@@ -376,8 +376,16 @@ S6 is built in four steps:
   generated FK and Jacobian code, `numeric_ik`, CPP_API and the USER_MANUAL say "the hand frame
   (frame N)" instead of "frame 6". `x2y2_transform` expands every sum-of-angles variable the arm's
   scan made (from `R.kequation_aux_list`), not only the fixed table `th_12` ... `th_456`.
-- **S6 step 3**: open the rank gate for n > 6; solve RR7, Panda7 and RailPanda8; record the free
-  joint chosen, closed-form sizes and the `count_ops` measurements above.
+- **S6 step 3** (in progress): open the rank gate for n > 6; solve RR7, Panda7 and RailPanda8;
+  record the free joint chosen, closed-form sizes and the `count_ops` measurements above.
+  Done (2026-12-08): the gate is open. Panda7 solves symbolically with th_7 free (16 branches),
+  after three changes for arms of more than 6 rows: free joints ranked by 3-unknown equations when
+  none gives a 1-unknown one, invariants mined from the splits ending at the last moving frame,
+  and a larger invariant size limit (`MAX_OPS_LONG`). Robot files end at the last joint's frame
+  (Franka's flange row removed from Panda7 and RailPanda8). Open: half of Panda7's branches miss
+  T, as on the 6-joint Panda, and 4 of 28 optima sit at a branch's edge; RailPanda8 not tried;
+  RR7 has no closed form with one joint free and waits for `numeric_only`. Measurements:
+  DEV_NOTES, "More than six joints (S6)".
 - **S6 step 4**: closed-loop check, the declared record change (the three arms join `ROBOT_LIST`),
   docs.
 
