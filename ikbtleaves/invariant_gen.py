@@ -65,8 +65,10 @@ MAX_OPS = 80
 #  The same limit for an arm with more than 6 DH rows.  With a joint declared
 #  free, its symbols stay in every equation, so the invariants are bigger:
 #  on Panda7 with th_7 free the best one (|P|^2 of (0T_2)^-1 Td (6T_7)^-1,
-#  one unknown) has 184 operations, where the 6-joint Panda's has 37.
-MAX_OPS_LONG = 200
+#  one unknown) has 184 operations, where the 6-joint Panda's has 37.  On
+#  RailPanda8 with d_1 and th_8 free the same invariant has 201:  the rail
+#  adds -2*Py*l_1 and -2*Pz*d_1 to its known side.  300 leaves room for both.
+MAX_OPS_LONG = 300
 
 #  Do not simplify a raw invariant bigger than this (count_ops):  keep it as
 #  it is, and the MAX_UNKNOWNS filter then drops it.  sp.simplify of one such
@@ -336,14 +338,17 @@ def is_redundant(flat, known):
 def mined_meqns(R, unknowns):
     '''[(k, matrix equation k)] for the matrix equations to mine.
 
-       Normally the first N_MEQNS.  But when the last DH rows hold no unknown
-       -- Panda7 with th_7 declared free, whose rows 7 and 8 are then
-       constant -- those rows only make every invariant bigger.  So find j,
-       the last frame that still moves with an unknown, and mine the splits
-       that end there instead:  (i, j) for i < j, then (1, j-1) and
-       (2, j-2), the same pattern as the first N_MEQNS of a 6-row arm.  For
-       Panda7 with th_7 free, j = 6 and these are exactly the 6-joint
-       Panda's equations, (0T_i)^-1 Td (6T_8)^-1 = iT_6.'''
+       Normally the first N_MEQNS.  But when DH rows at either end of the
+       chain hold no unknown -- a joint there was declared free -- those rows
+       only make every invariant bigger.  So find b, the number of leading
+       rows with no unknown, and j, the last frame that still moves with an
+       unknown, and mine the 6-row arm's pattern of splits shifted onto
+       frames b..j:  (b+i, j) for b+i < j, then (b+1, j-1) and (b+2, j-2).
+       Split (i, j) is the equation (0T_i)^-1 Td (jT_N)^-1 = iT_j.
+       Panda7 with th_7 free:  b = 0, j = 6, Panda's own equations.
+       RailPanda8 with the rail d_1 and th_8 free:  b = 1, j = 7, again
+       Panda's equations, with the rail's fixed transform moved to the
+       known side.'''
     meqns = list(enumerate(R.mequation_list))
     first = meqns[:N_MEQNS] if N_MEQNS is not None else meqns
     M = getattr(R, 'Mech', None)
@@ -353,12 +358,16 @@ def mined_meqns(R, unknowns):
     if splits is None or len(splits) != len(meqns) or M.N <= 6:
         return first                     # 6 rows, or a test's hand-built list
     unk = {u.symbol for u in unknowns}   # solved or not:  fixed for the solve
+    moves = lambda r: bool(sp.Matrix(M.DH[r, :]).free_symbols & unk)
     j = M.N
-    while j > 1 and not (sp.Matrix(M.DH[j-1, :]).free_symbols & unk):
+    while j > 1 and not moves(j-1):
         j -= 1
-    if j == M.N:
+    b = 0
+    while b < j - 1 and not moves(b):
+        b += 1
+    if (b, j) == (0, M.N):
         return first
-    want = [(i, j) for i in range(j)] + [(1, j-1), (2, j-2)]
+    want = [(i, j) for i in range(b, j)] + [(b+1, j-1), (b+2, j-2)]
     where = {s: k for k, s in enumerate(splits)}
     return [meqns[where[s]] for s in want if s in where]
 
@@ -516,6 +525,7 @@ class TestSolver012(unittest.TestCase):
         self.test_invI_skips_when_everything_is_solved()
         self.test_invJ_drops_duplicate_candidates_within_one_run()
         self.test_invK_is_off_by_default()
+        self.test_invL_mined_splits_skip_constant_end_rows()
 
     #################################################################
     #  helpers
@@ -574,6 +584,28 @@ class TestSolver012(unittest.TestCase):
 
     #################################################################
     #  positive cases
+
+    def test_invL_mined_splits_skip_constant_end_rows(self):
+        '''mined_meqns() on an 8-row arm shaped like RailPanda8 (a hand-built
+           mechanism, no FK):  with no joint free it mines the first N_MEQNS;
+           with row 8 free, the splits ending at frame 7;  with rows 1 and 8
+           free (the rail d_1 and th_8), the 6-row pattern shifted onto frames
+           1..7, i.e. Panda's equations.'''
+        from types import SimpleNamespace
+        from ikbtbasics.kin_cl import meqn_splits
+        fs = ' mined_meqns FAIL'
+        q = sp.symbols('d_1 th_2 th_3 th_4 th_5 th_6 th_7 th_8')
+        DH = sp.Matrix([[0, 0, q[0], 0]] + [[0, 0, 0, t] for t in q[1:]])
+        splits = meqn_splits(8)
+        Mech = SimpleNamespace(DH=DH, N=8, splits=splits)
+        R = SimpleNamespace(Mech=Mech, mequation_list=list(range(len(splits))))
+        unk = lambda free: [SimpleNamespace(symbol=v) for v in q if str(v) not in free]
+        got = lambda free: [splits[k] for k, _ in mined_meqns(R, unk(free))]
+        self.assertEqual(got(set()), splits[:N_MEQNS], fs + ' (nothing free)')
+        self.assertEqual(got({'th_8'}), [(i, 7) for i in range(7)] + [(1, 6), (2, 5)],
+                         fs + ' (tool end)')
+        self.assertEqual(got({'d_1', 'th_8'}), [(i, 7) for i in range(1, 7)] + [(2, 6), (3, 5)],
+                         fs + ' (both ends)')
 
     def test_invA_fires_on_puma_like_meqn(self):
         '''||P||^2 must fire and must hand back a ONE-unknown equation, where

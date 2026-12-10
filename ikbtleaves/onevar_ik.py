@@ -41,6 +41,9 @@
 #   Developed by Blake Hannaford
 #   BioRobotics Lab, University of Washington
 
+import contextlib
+import io
+
 import sympy as sp
 
 import b3 as b3          # behavior trees
@@ -68,17 +71,25 @@ def rank_by_restock(counts, min_new=1, limit=None, by_three=False):
        SIMPLEST of those equations (count_ops), then chain position.
 
        by_three (redundant arms only):  when NO candidate gives a 1-unknown
-       equation, rank by the most 3-unknown equations instead.  Panda7 needs
-       this:  fixing th_7 leaves the 6-joint Panda, which has no element
-       equation with fewer than 3 unknowns and solves only after the
-       transforms (invariants, x2y2) make some.  th_7 leaves 10 such
-       equations, more than any other joint.  '''
+       equation, the equation counts say little (RailPanda8:  the three sets
+       with the most 3-unknown equations all free th_3 and solve nothing),
+       so rank by the shape of the arm that is left, then by 3-unknown
+       equations:
+         1. it keeps a Pieper triple (three consecutive axes that meet at a
+            point or are parallel, all three still unknown:  `triple`);
+         2. its joints are one unbroken stretch of the chain, i.e. the free
+            joints sit at the ends (`ends`), so what is left is an ordinary
+            shorter arm between two fixed transforms;
+         3. most 3-unknown equations.
+       Panda7 picks th_7 (left:  the 6-joint Panda, shoulder triple (1,2,3)).
+       RailPanda8 tries th_7,th_8 and then d_1,th_8 (left:  Panda again).'''
 
     usable = [c for c in counts if c['n1'] >= min_new]
     usable.sort(key=lambda c: (-c['n1'], -c['n2'], c['ops'], c['index']))
     if not usable and by_three:
         usable = [c for c in counts if c.get('n3', 0) > 0]
-        usable.sort(key=lambda c: (-c['n3'], c['index']))
+        usable.sort(key=lambda c: (-c.get('triple', False), -c.get('ends', False),
+                                   -c['n3'], c['index']))
     return usable if limit is None else usable[:limit]
 
 
@@ -157,6 +168,13 @@ class onevar_rank(b3.Action):
         if self.free:
             sub = bb.get('subspace') or {}
             sets = [tuple(s) for s in sub.get('admissible', [])]
+            #  the arm's Pieper triples, as joint-name triples (rank_by_restock)
+            from ikbtbasics.dh_analysis import pieper_triples
+            with contextlib.redirect_stdout(io.StringIO()):
+                dh, _, _, pvals, joints = robot_params(name)
+            joints = [str(u.symbol) for u in joints]   # the joints, in chain order
+            triples = [[joints[j - 1] for j in t['axes']]
+                       for t in pieper_triples(dh, pvals, len(joints))]
         else:
             sets = [(str(u.symbol),) for u in unks]
         index = {str(u.symbol): u.n for u in unks}
@@ -165,7 +183,11 @@ class onevar_rank(b3.Action):
         for names in sets:
             reduced = [v for v in unks if str(v.symbol) not in names]
             L1, L2, L3p = R0.scan_for_equations(reduced)
+            #  positions of the joints left unknown (free=True only)
+            left = [i for i, j in enumerate(joints) if j not in names] if self.free else []
             counts.append({
+                'triple': self.free and any(not set(t) & set(names) for t in triples),
+                'ends':   bool(left) and left[-1] - left[0] + 1 == len(left),
                 'robot':  name,
                 'symbol': ','.join(names),
                 'symbols': list(names),
@@ -191,7 +213,9 @@ class onevar_rank(b3.Action):
 
         print('\n', self.Name, f': {name} -- best of {len(counts)} candidates'
               f" is {ranked[0]['symbol']} ({ranked[0]['n1']} new 1-unknown"
-              f" equations, {ranked[0]['n2']} with two, {ranked[0]['n3']} with three)")
+              f" equations, {ranked[0]['n2']} with two, {ranked[0]['n3']} with three"
+              f"{', keeps a Pieper triple' if ranked[0]['triple'] else ''}"
+              f"{', free joints at the chain ends' if self.free and ranked[0]['ends'] else ''})")
 
         if self.BHdebug:
             print('   %-8s %5s %5s %6s %6s' % ('known', 'L1', 'L2', 'L3p', 'ops'))
@@ -387,6 +411,18 @@ class TestSolver028(unittest.TestCase):
         self.assertEqual(rank_by_restock(c), [], fs + ' (square arm unchanged)')
         self.assertEqual([d['symbol'] for d in rank_by_restock(c, by_three=True)],
                          ['th_7', 'th_4'], fs + ' (by_three)')
+
+        #  RailPanda8's case:  the most 3-unknown equations come from a set
+        #  that breaks the arm's only Pieper triple;  a set that keeps it,
+        #  with the free joints at the ends of the chain, goes first.
+        c = self.synthetic(('th_3,th_6', 0, 0, 0, 3), ('d_1,th_8', 0, 0, 0, 1),
+                           ('th_5,th_6', 0, 0, 0, 5), ('th_7,th_8', 0, 0, 0, 7))
+        for d, n3, tri, ends in zip(c, (21, 11, 18, 18), (False, True, True, True),
+                                    (False, True, False, True)):
+            d.update(n3=n3, triple=tri, ends=ends)
+        self.assertEqual([d['symbol'] for d in rank_by_restock(c, by_three=True)],
+                         ['th_7,th_8', 'd_1,th_8', 'th_5,th_6', 'th_3,th_6'],
+                         fs + ' (Pieper triple, then chain ends, then n3)')
 
     def test_ovC_rank_leaf_measures_a_real_robot(self):
         '''End to end on Wrist:  every unknown measured, best first, and the

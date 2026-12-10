@@ -252,7 +252,7 @@ class unknown(object):
         self.versionNames = []
         self.nsolutions = len(self.solutions)
         for n, sol in enumerate(self.solutions, start=1):
-            self.dependencies.update(get_deps(unknowns, sol))
+            self.dependencies.update(hf.get_deps(unknowns, sol))
             self.solutionNames.append(self.name + 's' + str(n))
 
         nver = len(self.solutions)

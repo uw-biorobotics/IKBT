@@ -233,7 +233,8 @@ once, in `Cpp_src/ikbt_search.h`.
 A redundant arm (rank m < n joints) has infinitely many joint-poses per end-effector-pose. The tree
 declares n - m joints free (the one-variable leaves with `free = True`) and solves the rest in
 closed form; `IK_redundant<R>.py`'s `solve_<R>(T)` returns the best joint-poses by manipulability.
-The solve records `redundant_source`, never `onevar_source`. Test arms: Planar4R, Planar5R.
+The solve records `redundant_source`, never `onevar_source`. Test arms: Planar4R, Planar5R, Panda7,
+RailPanda8.
 Details: `IKdocs/redundancy_design.md` §4.3 "As built".
 
 ### The hybrid path (`ikbtleaves/hybrid_ik.py`, `output_hybrid_python.py`)
@@ -361,9 +362,10 @@ Keep commit messages to 5 lines or less.
 
 ## Still open
 
-S5, the redundant solver, is built in Python for arms with up to 6 joints (Planar4R, Planar5R,
-both in `ROBOT_LIST`). Next: S6 (more than 6 joints) and S7 (C++)
-(`IKdocs/IKBT4_status_and_roadmap.md`).
+The redundant solver is built in Python. Planar4R and Planar5R are in `ROBOT_LIST`; Panda7 (th_7
+free) and RailPanda8 (d_1 and th_8 free) solve and are in `LONG_ROBOTS`. RR7 has no closed form
+with any joint free and waits for `numeric_only`, after 4.0. Next: S6 step 4 (the first long test
+run's record, docs), then S7 (C++) (`IKdocs/IKBT4_status_and_roadmap.md`).
 
 Deferred: IKFast-style symbolic special-case branches (solve the arm again on a clean degenerate
 condition). A working start is parked on branch `S4b-special-cases`; on Stanford it gave no

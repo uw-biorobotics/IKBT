@@ -382,7 +382,7 @@ S6 is built in four steps:
   generated FK and Jacobian code, `numeric_ik`, CPP_API and the USER_MANUAL say "the hand frame
   (frame N)" instead of "frame 6". `x2y2_transform` expands every sum-of-angles variable the arm's
   scan made (from `R.kequation_aux_list`), not only the fixed table `th_12` ... `th_456`.
-- **S6 step 3** (in progress): open the rank gate for n > 6; solve Panda7 and RailPanda8;
+- **S6 step 3** (done, 2026-12-09): open the rank gate for n > 6; solve Panda7 and RailPanda8;
   record the free joint chosen, closed-form sizes, and RR7's measurements above. The two solved
   arms go in the test-robot-set `LONG_ROBOTS` (`robot_tests --long`, its own record).
   Done (2026-12-08): the gate is open. Panda7 solves symbolically with th_7 free (16 branches),
@@ -391,8 +391,10 @@ S6 is built in four steps:
   and a larger invariant size limit (`MAX_OPS_LONG`). Robot files end at the last joint's frame
   (Franka's flange row removed from Panda7 and RailPanda8). Open: half of Panda7's branches miss
   T, as on the 6-joint Panda (the extra ± square-root combinations the record already accepts for
-  Panda), and 4 of 28 optima sit at a branch's edge; RailPanda8 running. RR7 has no closed form
-  with one joint free: measured, left for `numeric_only` after 4.0. Measurements:
+  Panda), and 4 of 28 optima sit at a branch's edge. RailPanda8 solves (2026-12-09) with d_1 and
+  th_8 free (16 branches, 14.5 min), after the free-joint ranking learned to keep a Pieper triple
+  and the invariants to skip constant rows at the base end; all 16 optima reach T. RR7 has no
+  closed form with one joint free: measured, left for `numeric_only` after 4.0. Measurements:
   DEV_NOTES, "More than six joints (S6)".
 - **S6 step 4**: closed-loop check, the first long test run's record (`tests/records/long_run.json`
   for Panda7 and RailPanda8), docs.

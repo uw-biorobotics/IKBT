@@ -2149,6 +2149,30 @@ miss by 0.68, as on the 6-joint Panda (checked-in record: 8 of 16 miss). 4 of th
 by 5e-7: each sits where its branch stops being correct, where the merit is still rising, just
 inside `ACCEPT_TOL` (6.4e-7).
 
+**RailPanda8 (2026-12-09).** n = 8, kr = 2. Cold FK cache: FK and sum-of-angles scan about
+33 min. Three things stood in the way, in order:
+1. The free-joint ranking by 3-unknown equations put every pair containing th_3 first. th_3 is
+   in the arm's only Pieper triple, the shoulder (joints 2, 3, 4), and those attempts solved
+   nothing (28 s, 29 s, 29 min). `rank_by_restock` now ranks first by "the remaining arm keeps a
+   Pieper triple", then by "the free joints sit at the ends of the chain", then by 3-unknown
+   equations. d_1 + th_8 leaves exactly Panda; it ranked 22nd of 28 before, 2nd now, behind
+   th_7 + th_8 (which keeps the triple too, and solves nothing in 19 min).
+2. `mined_meqns()` trimmed constant rows only at the tool end. With the rail d_1 free, row 1 is
+   constant too, and the invariants still carried it. It now trims both ends: splits (1,7)..(6,7),
+   (2,6), (3,5), Panda's own pattern one frame along.
+3. The invariant that unlocks the solve, |P|^2 of split (3,7) in th_5 alone, has 201 operations
+   (Panda7's counterpart: 184): the rail adds -2*Py*l_1 and -2*Pz*d_1 on the known side.
+   `MAX_OPS_LONG` went from 200 to 300.
+
+Then it solves in 14.5 min with d_1 and th_8 free, order th_5, th_6, th_7, th_2, th_3, th_4, 16
+branches. Closed-loop check: probe recovered; 132 of 280 joint vectors miss T. At the probe's free
+values branches 4-11 are exact (2e-16) and the other eight miss by 0.9, as on Panda. All 16
+optima reach T to 5e-15, none at a branch's edge.
+
+A throwaway script that imports `onevar_ik` before `ik_driver` broke `kin_cl`: it receives
+`get_deps`, `Node` and `Edge` through a loop of `import *` lines that works only in `ikSolver.py`'s
+import order. `kin_cl` now calls `hf.get_deps`; `Node` and `Edge` still depend on the order.
+
 **RR7** does not solve: fixing any one joint leaves a 6R arm with an offset at every joint, no
 Pieper triple, and no 1-, 2- or 3-unknown equation for any candidate. It needs a search over the
 free joint and one assumed joint together (`numeric_only`, still a stub). Left for later.
