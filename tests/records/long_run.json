@@ -1,0 +1,105 @@
+{
+ "closed_loop": true,
+ "codegen": true,
+ "complaints": {
+  "Panda7": [
+   "728 of 1476 returned joint vectors miss the target"
+  ],
+  "RailPanda8": [
+   "132 of 280 returned joint vectors miss the target"
+  ]
+ },
+ "n_robots": 2,
+ "record_version": 2,
+ "robots": {
+  "Panda7": {
+   "branch": "redundant",
+   "closed_loop": {
+    "good": 748,
+    "note": "28 optima;  probe recovered",
+    "path": "redundant",
+    "recovered": true,
+    "total": 1476
+   },
+   "codegen_run": true,
+   "error": null,
+   "hybrid": null,
+   "methods": {
+    "th_1": "atan2(y,x)",
+    "th_2": "simultaneous eqn",
+    "th_3": "simultaneous eqn",
+    "th_4": "sinANDcos",
+    "th_5": "arcsin",
+    "th_6": "sinANDcos"
+   },
+   "n_solutions": 16,
+   "n_solved": 6,
+   "n_unknowns": 6,
+   "name": "Panda7",
+   "no_progress": false,
+   "onevar": null,
+   "redundant": {
+    "attempt": 1,
+    "free": [
+     "th_7"
+    ],
+    "of": 3
+   },
+   "solution_set_error": null,
+   "status": "solved (redundant)",
+   "wall_s": 915.64,
+   "written": [
+    "cond",
+    "fk",
+    "redundant",
+    "tex"
+   ],
+   "written_derived": []
+  },
+  "RailPanda8": {
+   "branch": "redundant",
+   "closed_loop": {
+    "good": 148,
+    "note": "16 optima;  probe recovered",
+    "path": "redundant",
+    "recovered": true,
+    "total": 280
+   },
+   "codegen_run": true,
+   "error": null,
+   "hybrid": null,
+   "methods": {
+    "th_2": "atan2(y,x)",
+    "th_3": "simultaneous eqn",
+    "th_4": "simultaneous eqn",
+    "th_5": "sinANDcos",
+    "th_6": "arcsin",
+    "th_7": "sinANDcos"
+   },
+   "n_solutions": 16,
+   "n_solved": 6,
+   "n_unknowns": 6,
+   "name": "RailPanda8",
+   "no_progress": false,
+   "onevar": null,
+   "redundant": {
+    "attempt": 2,
+    "free": [
+     "d_1",
+     "th_8"
+    ],
+    "of": 3
+   },
+   "solution_set_error": null,
+   "status": "solved (redundant)",
+   "wall_s": 2258.11,
+   "written": [
+    "cond",
+    "fk",
+    "redundant",
+    "tex"
+   ],
+   "written_derived": []
+  }
+ }
+}

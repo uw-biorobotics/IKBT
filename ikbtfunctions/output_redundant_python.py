@@ -134,6 +134,15 @@ def _climb(f, psi, step, lo, hi, periodic, xtol, max_iter=400):
     return psi, best
 
 
+def wrap_from(q, low, revolute):
+    """Each revolute joint moved by a whole number of turns into
+       [low, low + 2 pi);  prismatic joints unchanged.  The closed form builds
+       joints from sums (th_1 = th_123 - th_2 - th_3), so its raw angles can be
+       several radians outside any limit while the arm is well inside it."""
+    q = np.asarray(q, dtype=float)
+    return np.where(revolute, low + (q - low) % (2 * np.pi), q)
+
+
 def _same_q(a, b, revolute, tol):
     d = np.asarray(a, dtype=float) - np.asarray(b, dtype=float)
     d = np.where(revolute, (d + np.pi) % (2 * np.pi) - np.pi, d)
@@ -372,13 +381,14 @@ def merit_{ident}(q, limits=None):
     """What solve_{ident} maximizes:  the manipulability at q, times, when
        limits is given (a list of (low, high) per joint, JOINT_NAMES order),
        a merit that is 1 while every joint is in the middle of its range and
-       falls smoothly to 0 at a limit."""
+       falls smoothly to 0 at a limit.  A revolute joint is scored at the
+       turn of its angle that starts at its low limit."""
     S = np.linalg.svd(_scaled_jacobian(q), compute_uv=False)
     w = float(np.prod(S[:M_RANK]))
     if limits is None:
         return w
     lim = np.asarray(limits, dtype=float)
-    u = (np.asarray(q, dtype=float) - lim[:, 0]) / (lim[:, 1] - lim[:, 0])
+    u = (wrap_from(q, lim[:, 0], REVOLUTE) - lim[:, 0]) / (lim[:, 1] - lim[:, 0])
     mu = np.minimum(_smootherstep(u / BETA), _smootherstep((1 - u) / BETA))
     return w * float(np.prod(mu))
 
@@ -408,10 +418,13 @@ def solve_{ident}(T, limits=None, n_grid=N_GRID):
     found, _ = search_family(T, cond_ik.ikin_{ident}_given, true_fk.fk_{ident},
                              mfun, SEARCH_LO, SEARCH_HI, PERIODIC, n_grid,
                              ACCEPT_TOL, W_ROT, REVOLUTE, DEDUP_TOL)
+    #  Revolute joints come back in [-pi, pi), or, when limits is given,
+    #  at the turn merit_{ident} scored:  inside the limits when it can be.
+    low = -np.pi if limits is None else np.asarray(limits, dtype=float)[:, 0]
     optima = []
     for s in found:
         ns = nullspace_{ident}(s['q'])
-        d = {{'q': np.where(REVOLUTE, (s['q'] + np.pi) % (2 * np.pi) - np.pi, s['q']),
+        d = {{'q': wrap_from(s['q'], low, REVOLUTE),
              'branch': s['branch'], 'exists': True, 'undefined': [],
              'source': 'redundant', 'alternates': [],
              'fk_error': s['fk_error'], 'cond_J': ns['cond_J'],
@@ -483,6 +496,7 @@ class TestSolver042(unittest.TestCase):
         self.test_rdE_two_free_joints()
         self.test_rdF_pieces_wrap_only_when_periodic()
         self.test_rdG_unreachable_target()
+        self.test_rdH_wrap_from()
 
     @staticmethod
     def rotz(a):
@@ -571,6 +585,15 @@ class TestSolver042(unittest.TestCase):
         br = lambda T, a: [[self.phi(T) - a, a]]
         opt, nf = self.run_search(br, lambda q: 1.0, T=T)
         self.assertEqual((opt, nf), ([], 0))
+
+    def test_rdH_wrap_from(self):
+        '''A revolute joint 2 pi (or 4 pi) off lands at the same angle at or
+           above its low end;  a prismatic one is untouched.'''
+        W = self.ns['wrap_from']
+        rev = np.array([True, True, False])
+        q = np.array([0.3 + 2 * np.pi, -0.4 - 4 * np.pi, 5.0])
+        w = W(q, np.array([-np.pi, 0.0, -1.0]), rev)
+        self.assertTrue(np.allclose(w, [0.3, 2 * np.pi - 0.4, 5.0]))
 
 
 def run_test():

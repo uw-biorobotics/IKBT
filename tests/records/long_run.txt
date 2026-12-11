@@ -1,0 +1,36 @@
+IKBT full test run record
+2 robots, codegen on, closed loop on
+
+robot              status            solved   solns closed loop    artifacts
+------------------------------------------------------------------------------
+Panda7             solved (redundant)   6/6        16 748/1476 redundant cond, fk, redundant, tex
+RailPanda8         solved (redundant)   6/6        16 148/280 redundant cond, fk, redundant, tex
+------------------------------------------------------------------------------
+  solved (redundant): 2
+
+Notes
+--------------------------------------------------------------
+Panda7             REDUNDANT, free joint(s) th_7 (candidate 1 of 3) -- solved counts exclude them
+RailPanda8         REDUNDANT, free joint(s) d_1, th_8 (candidate 2 of 3) -- solved counts exclude them
+
+FAILURES
+--------------------------------------------------------------
+Panda7             728 of 1476 returned joint vectors miss the target
+RailPanda8         132 of 280 returned joint vectors miss the target
+
+Solution methods  (recorded, not compared)
+--------------------------------------------------------------
+Panda7
+    th_1     atan2(y,x)
+    th_2     simultaneous eqn
+    th_3     simultaneous eqn
+    th_4     sinANDcos
+    th_5     arcsin
+    th_6     sinANDcos
+RailPanda8
+    th_2     atan2(y,x)
+    th_3     simultaneous eqn
+    th_4     simultaneous eqn
+    th_5     sinANDcos
+    th_6     arcsin
+    th_7     sinANDcos

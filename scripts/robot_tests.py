@@ -1112,6 +1112,15 @@ def main(argv=None):
     print(format_summary(record))
     print('  %d robots in %.0f s' % (len(names), time.time() - t0))
 
+    #  A subset run would replace a checked-in record with a few of its robots.
+    #  It may write elsewhere (-o), never there.
+    if (not a.no_save and subset
+            and os.path.abspath(a.out) in (os.path.abspath(DEFAULT_RECORD),
+                                           os.path.abspath(LONG_RECORD))):
+        print(f'  not saved: a run of {len(names)} robots does not replace the '
+              f'checked-in record {a.out}.  Use -o to save it elsewhere.')
+        a.no_save = True
+
     if not a.no_save:
         summary = a.summary
         if summary is None:

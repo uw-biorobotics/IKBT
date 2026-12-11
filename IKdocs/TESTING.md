@@ -670,10 +670,9 @@ will not load, or whose DH table no longer matches, is silently recomputed.
   thing. `robot_tests` refuses rather than producing a nonsense diff.
 - **`RECORD_VERSION` mismatches are rejected loudly.** Recapture the record
   rather than diffing across versions.
-- **`--robots` writes the record too.** `robot_tests --robots A B ...` saves its
-  outcome to `tests/records/full_run.json` and `.txt` like `--full` does,
-  overwriting the checked-in record with a few robots' worth. Pass
-  `-o <scratch>/x.json` for a subset, or `git checkout tests/records/` after.
+- **A `--robots` run never writes a checked-in record.** `robot_tests --robots A B ...`
+  (with or without `--long`) leaves `full_run.json` and `long_run.json` alone and
+  says so; pass `-o <scratch>/x.json` to keep its outcome.
 - **`Issue4` is in no test-robot-set** — for wall time, not for solving. It
   is still runnable by name.
 
