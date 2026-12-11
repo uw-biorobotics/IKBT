@@ -32,7 +32,7 @@ id, never by release.
 | S4c | … warn | warning codes: the `warnings` key holds codes from one table, on every path and in both languages, each defined in USER_MANUAL; the ψ-dependence classification; a one-variable solve near a degenerate condition of T alone says so, an empty answer included (done) | | §4.6 |
 | S4d | … repair on the one-variable path | `repair=True` near a degenerate condition of T alone: search at a target moved off it, polish back onto T, both languages (done) | | §4.6 |
 | **S5** | Redundant solver | the given-variable branch with p free joints, `IK_redundant<R>.py` returning the family dict, `numeric_only` filled in, sums of angles of any length; every redundant arm with n ≤ 6 (Planar4R, Planar5R) solved end to end; kr ≤ 2 (built in Python, 2026-12-07; Planar4R and Planar5R in `ROBOT_LIST`; `numeric_only` stays a stub until an arm needs it) | 4.0 | `redundancy_design.md` §3.4, §4.3 |
-| **S6** | More than six joints | kinematics for any number of DH rows n; Panda7 and RailPanda8 solved end to end, in the test-robot-set `LONG_ROBOTS`; RR7 measured, not solved | 4.0 | `redundancy_design.md` §5.8 |
+| **S6** | More than six joints | kinematics for any number of DH rows n; Panda7 and RailPanda8 solved end to end, in the test-robot-set `LONG_ROBOTS`; RR7 measured, not solved (done, 2026-12-11) | 4.0 | `redundancy_design.md` §5.8 |
 | **S7** | C++ for redundant arms | `ikbt_redundant.h`, `output_cpp_redundant.py`, `--redundant` | 4.0 | `redundancy_design.md` §5.9 |
 | **S8** | Release | docs, a new checked-in record, `release-4.0`, tag v4.0 | **v4.0** | below |
 
@@ -69,7 +69,8 @@ each in its own commit with its own diff:
   they go in a test-robot-set of their own, `LONG_ROBOTS`, run by `robot_tests --long` with its
   own checked-in record, `tests/records/long_run.json` (BH, 2026-12-09), and stay in
   `REDUNDANT_ROBOTS` (every redundant test arm, solvable or not). The full test run stays at 34
-  robots.
+  robots. The first long test run (2026-12-11, 53 min) recorded both `solved (redundant)` with 16
+  branches; its closed-loop failures are the extra branches that never reach T, as on Panda.
 
 After 4.0: RR7 and any arm with no closed form for any choice of free joints (`numeric_only`: a
 search over the free joint and one assumed joint together), kr ≥ 3 (random sampling of ψ), p = kr + 1 free joints, the arm-angle chart, merging pieces into components, the
@@ -81,7 +82,7 @@ are the two run-time steps of a hybrid solve, unrelated to these stages.
 
 ## How far ahead of the code are we?
 
-**S0 is done (2026-12-03), S1 is released as v3.0.1 (2026-12-04), S2 is done, and S3a (the rank gate), S3b (null space, guards, merits), S3m (every length in metres), S3c (L_reach, the closest end-effector-pose) and S4a (locate, seed, polish) are built (2026-12-05), S4c (warning codes, the warning at a degenerate condition of T alone) (2026-12-06), and S4d (one-variable repair) (2026-12-07): S4 is done. S5, the redundant solver, is built in Python (2026-12-07).** Every robot is a file in `Robot_Models/`, read
+**S0 is done (2026-12-03), S1 is released as v3.0.1 (2026-12-04), S2 is done, and S3a (the rank gate), S3b (null space, guards, merits), S3m (every length in metres), S3c (L_reach, the closest end-effector-pose) and S4a (locate, seed, polish) are built (2026-12-05), S4c (warning codes, the warning at a degenerate condition of T alone) (2026-12-06), and S4d (one-variable repair) (2026-12-07): S4 is done. S5, the redundant solver, is built in Python (2026-12-07). S6, more than six joints, is done (2026-12-11). Next: S7, C++ for redundant arms.** Every robot is a file in `Robot_Models/`, read
 by a validating loader, and the five test arms are in, in the test-robot-set `REDUNDANT_ROBOTS`. Beyond that there
 are about 2,600 lines of design and theory (1,700 in the Markdown notes, 900 in the paper),
 detailed enough to implement from: modules, BT nodes, stages and tests.
@@ -396,8 +397,11 @@ S6 is built in four steps:
   and the invariants to skip constant rows at the base end; all 16 optima reach T. RR7 has no
   closed form with one joint free: measured, left for `numeric_only` after 4.0. Measurements:
   DEV_NOTES, "More than six joints (S6)".
-- **S6 step 4**: closed-loop check, the first long test run's record (`tests/records/long_run.json`
-  for Panda7 and RailPanda8), docs.
+- **S6 step 4** (done, 2026-12-11): the first long test run's record (`tests/records/long_run.json`
+  for Panda7 and RailPanda8, 53 min), docs. Panda7: 748 of 1476 joint-solution-vectors reach T;
+  RailPanda8: 148 of 280. The rest come from the extra ± square-root branches, as on Panda. Fixed
+  along the way: the joint-limit merit scores each revolute joint at the turn inside its limits;
+  a `--robots` run no longer overwrites a checked-in record.
 
 **S7. C++ for redundant arms.** The generic `ikbt_redundant.h` and the generated sections, checked
 against python as the other three paths are.

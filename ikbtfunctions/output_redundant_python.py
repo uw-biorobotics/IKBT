@@ -143,9 +143,12 @@ def wrap_from(q, low, revolute):
     return np.where(revolute, low + (q - low) % (2 * np.pi), q)
 
 
-def _same_q(a, b, revolute, tol):
+def _same_q(a, b, revolute, tol, w_rot):
+    """True when a and b differ by less than tol in every joint:  radians for
+       a revolute joint (modulo 2 pi), units of w_rot (L_reach) for a
+       prismatic one."""
     d = np.asarray(a, dtype=float) - np.asarray(b, dtype=float)
-    d = np.where(revolute, (d + np.pi) % (2 * np.pi) - np.pi, d)
+    d = np.where(revolute, (d + np.pi) % (2 * np.pi) - np.pi, d / w_rot)
     return bool(np.max(np.abs(d)) < tol)
 
 
@@ -214,7 +217,7 @@ def search_family(T, branches, fk, merit, lo, hi, periodic, n_grid,
     found.sort(key=lambda s: -s['merit'])
     optima = []
     for s in found:
-        if not any(_same_q(s['q'], o['q'], revolute, dedup_tol) for o in optima):
+        if not any(_same_q(s['q'], o['q'], revolute, dedup_tol, w_rot) for o in optima):
             optima.append(s)
     return optima, n_feasible
 '''
@@ -315,7 +318,8 @@ def _sibling(filename, modname):
         p('#  A sample is a solution only if FK reproduces T this closely:')
         p('#  a millionth of L_reach.')
         p(f'ACCEPT_TOL     = {1e-6 * w_rot!r}')
-        p('#  Two joint-poses closer than this in every joint are one optimum.')
+        p('#  Two joint-poses closer than this in every joint are one optimum')
+        p('#  (radians;  a prismatic joint in units of L_reach).')
         p('DEDUP_TOL      = 1e-5')
         p('SINGULAR_COND  = 1e8')
         p('#  The joint-limit merit is flat over the middle (1 - 2 BETA) of each range.')

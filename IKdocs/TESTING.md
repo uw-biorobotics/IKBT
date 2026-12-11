@@ -119,7 +119,8 @@ The tree is the same for every robot, so this needs no robot and takes seconds.
 (a hard-coded list of robot names): `--full` runs `ROBOT_LIST` (`ik_robots.py`), `--quick` runs
 the seven `QUICK_ROBOTS`, one per path through the tree, and `--long` runs `LONG_ROBOTS`, the arms
 with more than 6 joints (Panda7, RailPanda8), which take 15 minutes or more each. The long test
-run has its own checked-in record, `tests/records/long_run.json`, and a per-robot limit of 4 h,
+run has its own checked-in record, `tests/records/long_run.json` (and `.txt`; about 55 min for both
+arms), and a per-robot limit of 4 h,
 so the full test run and its record are the same whether or not it was run. A robot can be in several sets or in none;
 each set's comment says why those robots. It forks one child per
 robot (`PYTHONHASHSEED=0`), solves, and hands the result back as fenced JSON.

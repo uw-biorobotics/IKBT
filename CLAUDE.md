@@ -364,8 +364,8 @@ Keep commit messages to 5 lines or less.
 
 The redundant solver is built in Python. Planar4R and Planar5R are in `ROBOT_LIST`; Panda7 (th_7
 free) and RailPanda8 (d_1 and th_8 free) solve and are in `LONG_ROBOTS`. RR7 has no closed form
-with any joint free and waits for `numeric_only`, after 4.0. Next: S6 step 4 (the first long test
-run's record, docs), then S7 (C++) (`IKdocs/IKBT4_status_and_roadmap.md`).
+with any joint free and waits for `numeric_only`, after 4.0. S6 is done: `tests/records/long_run.json`
+holds the first long test run. Next: S7 (C++) (`IKdocs/IKBT4_status_and_roadmap.md`).
 
 Deferred: IKFast-style symbolic special-case branches (solve the arm again on a clean degenerate
 condition). A working start is parked on branch `S4b-special-cases`; on Stanford it gave no

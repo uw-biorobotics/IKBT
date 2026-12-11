@@ -837,7 +837,7 @@ def print_diff(rows):
 #    Human-readable summary
 #
 
-def format_summary(record):
+def format_summary(record, title='IKBT test run record'):
     '''The same data as the JSON, laid out for a person.
 
        NO TIMING COLUMNS.  Wall time is not compared and is not a property of
@@ -848,7 +848,7 @@ def format_summary(record):
     lines = []
     robots = record['robots']
 
-    lines.append('IKBT full test run record')
+    lines.append(title)
     lines.append('%d robots, codegen %s, closed loop %s'
                  % (record['n_robots'],
                     'on' if record.get('codegen') else 'off',
@@ -965,7 +965,7 @@ def load_record(path):
     return rec
 
 
-def save_record(record, path, summary_path=None):
+def save_record(record, path, summary_path=None, title='IKBT test run record'):
     d = os.path.dirname(path)
     if d and not os.path.isdir(d):
         os.makedirs(d)
@@ -976,7 +976,7 @@ def save_record(record, path, summary_path=None):
 
     if summary_path:
         with open(summary_path, 'w') as f:
-            f.write(format_summary(record))
+            f.write(format_summary(record, title))
         print('  wrote ' + summary_path)
 
 
@@ -1109,7 +1109,9 @@ def main(argv=None):
                         verbose=a.verbose)
 
     print('')
-    print(format_summary(record))
+    title = ('IKBT test run record' if subset else
+             'IKBT long test run record' if a.long else 'IKBT full test run record')
+    print(format_summary(record, title))
     print('  %d robots in %.0f s' % (len(names), time.time() - t0))
 
     #  A subset run would replace a checked-in record with a few of its robots.
@@ -1126,7 +1128,7 @@ def main(argv=None):
         if summary is None:
             summary = (os.path.splitext(a.out)[0] + '.txt'
                        if a.out != DEFAULT_RECORD else DEFAULT_SUMMARY)
-        save_record(record, a.out, summary)
+        save_record(record, a.out, summary, title)
 
     rc = 0
 

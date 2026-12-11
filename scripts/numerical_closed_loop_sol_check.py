@@ -601,7 +601,7 @@ def check_redundant(name, verbose=False):
     q_true = np.array([float(x) for x in Q_PROBE[:ndof]])
     T = np.asarray(fk(q_true), dtype=float)
     miss = lambda q: float(np.max(np.abs(np.asarray(fk(q), dtype=float) - T)))
-    rev = revolute_joints(name)
+    rev = [bool(x) for x in mod.REVOLUTE]   # not revolute_joints():  no FK cache needed
 
     with contextlib.redirect_stdout(io.StringIO()):
         try:

@@ -2181,3 +2181,17 @@ free joint and one assumed joint together (`numeric_only`, still a stub). Left f
 for the question whether a symbolic null vector is practical: in the hand frame 25k-471k per
 minor (the Jacobian's entries total 2239); in frame 3, 13k-43k (entries 466). Each takes under
 2 s to form.
+
+**The first long test run (S6 step 4, 2026-12-11).** `robot_tests --long`, 3185 s for both arms
+(warm FK caches). Panda7: th_7 free, 16 branches, 748 of 1476 joint-solution-vectors reach T.
+RailPanda8: d_1 and th_8 free (candidate 2 of 3), 16 branches, 148 of 280. The same numbers as
+the S6 step 3 measurements above; the misses are the extra ± square-root branches, as on Panda.
+The run exits 1 on them, as the full test run does on Panda.
+
+**Joint limits and the turn of an angle.** The closed form builds joints from sums
+(th_1 = th_123 - th_2 - th_3), so its raw angles reach 5.8 rad on Planar4R. The joint-limit merit
+scored those raw angles, and gave 0 to a joint-pose well inside its limits but one turn off. On
+Planar4R with limits ±3.0, one target of eight returned a merit of 1.91 where 5.06 exists. The
+merit now moves each revolute joint into [low, low + 2π) first (`wrap_from` in `REDUNDANT_CORE`),
+`solve_<R>` returns that turn, and the eight targets match a brute-force scan of the free joint.
+De-duplication of optima now measures a prismatic joint in units of L_reach.

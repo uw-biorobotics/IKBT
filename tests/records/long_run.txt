@@ -1,4 +1,4 @@
-IKBT full test run record
+IKBT long test run record
 2 robots, codegen on, closed loop on
 
 robot              status            solved   solns closed loop    artifacts
