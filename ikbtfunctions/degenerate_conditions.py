@@ -184,11 +184,13 @@ def _tt(s):
 #  WHAT THE DICTIONARIES HOLD IS DEFINED ONCE, in the USER_MANUAL, whose key
 #  and warning-code tables TestSolver036 holds to solution_keys.py.  A report
 #  names the calls its robot has and points there.
-MANUAL_REF = (r'What each of these returns --- the keys of each dictionary (C++:'
-              r' the members of \texttt{ikbt::IKSolution}) and the warning codes'
-              r' \texttt{warnings} can hold --- is defined once for every robot,'
-              r' in the IKBT User Manual (\texttt{IKdocs/USER\_MANUAL.pdf}),'
-              r' Sections \emph{Return values} and \emph{Warning codes}.')
+MANUAL_REF = (r'The IKBT User Manual (\texttt{IKdocs/USER\_MANUAL.pdf}) lists every'
+              r' key these dictionaries can hold, with its meaning, in Section'
+              r' \emph{Return values};  in C++ each key is a member of the same'
+              r' name (of \texttt{ikbt::IKSolution}, or \texttt{ikbt::IKFamily}'
+              r' for a redundant arm).  Its Section \emph{Warning codes} lists'
+              r' the codes the \texttt{warnings} list can hold.  Both are the'
+              r' same for every robot.')
 
 
 def calling_section(name, B=None, path='symbolic', derived=None):
@@ -199,7 +201,7 @@ def calling_section(name, B=None, path='symbolic', derived=None):
     cid = _tt(cpp_identifier(name))
     nm = _tt(name)
     cpp_file = r'\texttt{CodeGen/Cpp/' + nm + r'CppCode/' + nm + r'.cpp}'
-    L = [r'\section{Calling the IK: what it returns}\label{sec:calling}', '']
+    L = [r'\section{Calling the IK}\label{sec:calling}', '']
     if path == 'onevar':
         L += [r'\texttt{solve\_' + ident + r'(T)} in \texttt{IK\_onevar' + nm
               + r'.py} takes the target end-effector-pose $T$ (a $4\times4$'
@@ -210,21 +212,51 @@ def calling_section(name, B=None, path='symbolic', derived=None):
               r' one member for each key, of the same name.', '',
               '']
     elif path == 'redundant':
+        rows = [
+            ('source', r'\texttt{"redundant"}'),
+            ('m, kr', r'the rank of the Jacobian, and the number of free joints'),
+            ('free', r'the names of the free joints'),
+            ('ikin_given', r'\texttt{ikin\_' + ident + r'\_given}, the closed form'
+             r' above, for a caller who chooses the free joints'),
+            ('nullspace', r'\texttt{nullspace\_' + ident + r'(q)}:  how to move'
+             r' every joint without moving the end effector'),
+            ('merit', r'what was maximized:  \texttt{"manipulability"}, or'
+             r' \texttt{"manipulability x joint limits"} when limits are given'),
+            ('optima', r'a list of dictionaries, one for each best joint-pose the'
+             r' search found, best first;  empty when no joint-pose reaches $T$'),
+            ('warnings', r'codes that apply to the answer as a whole'),
+        ]
+        orows = [
+            ('q', r'the joint-pose, every joint in chain order'),
+            (r'psi', r'$\psi$, the values of the free joints in \texttt{q}'),
+            ('merit', r'its merit (larger is better)'),
+            ('cond_Js', r'large where the free joints stop being a good'
+             r' coordinate on the self-motion manifold'),
+        ]
+
+        def table(rs):
+            out = [r'\par\noindent\begin{tabular}{lp{0.7\textwidth}}\hline']
+            out += [r'\texttt{' + _tt(k) + r'} & ' + v + r' \\' for k, v in rs]
+            return out + [r'\hline\end{tabular}\par', '']
+
         L += [r'\texttt{solve\_' + ident + r'(T)} in \texttt{IK\_redundant' + nm
-              + r'.py} takes the target end-effector-pose $T$ and returns ONE'
-              r' dictionary describing every joint-pose that reaches it:'
-              r' \texttt{free}, the free joints;  \texttt{ikin\_given}, the closed'
-              r' form above, for a caller with its own way to choose them;'
-              r' \texttt{nullspace}, which says how to move every joint without'
-              r' moving the hand;  and \texttt{optima}, a list of dictionaries,'
-              r' one for each best joint-pose the search found (greatest'
-              r' manipulability, times a joint-limit merit when'
-              r' \texttt{solve\_' + ident + r'(T, limits=...)} is given limits),'
-              r' best first.  Each also has \texttt{psi} (the free joints'
-              r' values), \texttt{merit} and \texttt{cond\_Js} (large where the'
-              r' free joints stop being a good coordinate).  \texttt{optima} is'
-              r' empty when no joint-pose reaches $T$.  There is no C++ yet.', '',
-              '']
+              + r'.py} takes the goal end-effector-pose $T$ (a $4\times4$'
+              r' transform) and returns one dictionary describing the'
+              r' joint-poses that reach it.  \texttt{solve\_' + ident
+              + r'(T, limits)} also scores joint limits (a list of (low, high),'
+              r' one per joint).  Its keys:', '']
+        L += table(rows)
+        L += [r'Each dictionary in \texttt{optima} has the keys of every IKBT'
+              r' answer (User Manual, Section \emph{Return values}), and also:', '']
+        L += table(orows)
+        L += [r'The C++ in ' + cpp_file + r' has \texttt{solve(T)} and'
+              r' \texttt{solve(T, limits)} in \texttt{namespace ikbt::' + cid
+              + r'}, returning an \texttt{ikbt::IKFamily} with a member for each'
+              r' key above (\texttt{ikin\_given} and \texttt{nullspace} are'
+              r' functions in the namespace instead);  each element of its'
+              r' \texttt{optima} is an \texttt{ikbt::IKSolution}.  \texttt{limits}'
+              r' is an \texttt{Eigen::MatrixXd} with one (low, high) row per joint.',
+              '', '']
     elif path == 'hybrid':
         L += [r'\texttt{refine\_all\_' + ident + r'(T)} in \texttt{IK\_hybrid\_'
               + nm + r'.py} returns a list of dictionaries, entry $b$ refined'

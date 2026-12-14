@@ -199,7 +199,7 @@ def write_fk_module(M, name, jacobian=True, dirname=DIR_NAME, what=None):
 #  The rotation rows are scaled by W_ROT, the weight the DLS uses, so the
 #  number does not depend on the arm's size.
 COND_PY = """
-#  One L_reach (half the arm stretched out) per radian, in metres:  the
+#  One L_reach (half the arm stretched out) per radian, in meters:  the
 #  weight that puts orientation and position error in the same units.
 W_ROT = **W_ROT**
 

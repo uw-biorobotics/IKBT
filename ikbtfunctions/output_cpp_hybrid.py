@@ -92,7 +92,7 @@ def write_hybrid_top_cpp(M_true, true_name, derived_name, edits_text,
     print('', file=f)
     print('//  The weight that puts position error and orientation error', file=f)
     print('//  into comparable units:  one L_reach (half the arm stretched', file=f)
-    print('//  out) per radian, in metres.', file=f)
+    print('//  out) per radian, in meters.', file=f)
     print('const double W_ROT = %.17g;' % w_rot, file=f)
     print('', file=f)
     print('//  Phase II has converged when the TRUE arm reaches the goal pose', file=f)

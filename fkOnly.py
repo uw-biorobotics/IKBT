@@ -84,7 +84,7 @@ print('')
 #   usable pickle for this robot.
 try:
     [dh, vv, params, pvals, unknowns] = robot_params(robot)  # Robot_Models/<robot>.json
-    confirm_lengths(robot)          # lengths are metres:  a total that looks
+    confirm_lengths(robot)          # lengths are meters:  a total that looks
                                     # like mm or inches is queried here
     [M, R, unknowns] = kinematics_pickle(robot, dh, params, pvals, vv, unknowns)
 except RobotModelError as e:

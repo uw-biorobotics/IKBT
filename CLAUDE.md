@@ -154,7 +154,7 @@ any file can be deleted at the cost of recomputing it), `CodeGen/Python/`, `Code
 1. **Load the robot.** `robot_params(name)` (`ikbtfunctions/ik_robots.py`) reads
    `Robot_Models/<name>.json` and returns `[dh, vv, params, pvals, unknowns]`. An invalid file
    stops the run with a list of what to fix; a mistyped name gets the closest names. Lengths are
-   in metres: an arm whose stretched-out length is outside 0.5-2.5 m triggers a query naming the
+   in meters: an arm whose stretched-out length is outside 0.5-2.5 m triggers a query naming the
    cm/mm/inch reading that would fit, unless the file explains itself in `"length_note"`.
 2. **The rank gate** (`ikbtleaves/redundancy.py`, `ikbtbasics/subspace.py`): from the DH table
    alone, in under a second, it finds n joints, the generic Jacobian rank m, and kr = n - m. A
@@ -261,7 +261,7 @@ callables and knows nothing about the tree. At a target the arm cannot reach it 
 `stationary`, and the remaining error is the distance: an answer, not a failure.
 
 **One length, `L_reach`** (`numeric_ik.L_reach(M)`): half the arm stretched out, the sum of |a| and
-|d| over the constant DH cells. It is `w_rot` (metres per radian) everywhere, and every tolerance
+|d| over the constant DH cells. It is `w_rot` (meters per radian) everywhere, and every tolerance
 that must scale with the arm is a multiple of it.
 
 `nullspace.py` holds tools for redundant arms at one joint-pose: the null-space basis in the

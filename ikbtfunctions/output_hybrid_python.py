@@ -276,7 +276,7 @@ def _sibling(filename, modname):
         print('', file=f)
         print('#  The weight that puts position error and orientation error', file=f)
         print('#  into comparable units:  one L_reach (half the arm stretched', file=f)
-        print('#  out) per radian, in metres, so the trade-off is the same', file=f)
+        print('#  out) per radian, in meters, so the trade-off is the same', file=f)
         print('#  relative to the arm\'s size on a small arm as on a large one.', file=f)
         print('W_ROT           = %r' % float(w_rot), file=f)
         print('', file=f)
@@ -603,7 +603,7 @@ class TestSolver024(unittest.TestCase):
         fk = nik.fk_callable(M)
         jac = nik.jacobian_callable(M)
         ndof = M.ndof
-        w_rot = 1.0                      # Puma is in metres
+        w_rot = 1.0                      # Puma is in meters
 
         #  Exec the emitted source in a bare namespace.  numpy and W_ROT are
         #  all the generated module gives it, so that is all it gets here --

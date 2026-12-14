@@ -1,7 +1,7 @@
 {
   "name": "KawasakiRS007L",
   "notes": [
-    "Lengths in metres since 2026-12-05 (were mm): l_1 360 -> 0.36, l_2 355 -> 0.355, l_3 375 -> 0.375."
+    "Lengths in meters since 2026-12-05 (were mm): l_1 360 -> 0.36, l_2 355 -> 0.355, l_3 375 -> 0.375."
   ],
   "dh": [
     ["0",     "0",   "l_1", "th_1"],

@@ -290,7 +290,7 @@ class TestSolver039(unittest.TestCase):
             np.testing.assert_allclose(cosines, 1, atol=1e-10, err_msg=name)
 
     def test_nsF_unit_invariance(self):
-        '''Planar4R in millimetres, with w_rot scaled to match:  the guards
+        '''Planar4R in millimeters, with w_rot scaled to match:  the guards
            do not change, w grows by 1000^m, N does not change.'''
         fk, jac = _model('Planar4R')
         q = self.rng.uniform(-np.pi, np.pi, 4)

@@ -245,6 +245,8 @@ def emit_equations(eqns, eol, force_align=False):
     #  its operators, which align cannot do at all.
     for e in keep:
         out += texwidth.MARKER + eq_id(e.LHS) + eol
+        #  c_4 for cos(th_4), as in the forward kinematics (display only)
+        e = kc.kequation(e.LHS, kc.notation_squeeze(e.RHS))
         out += r'\begin{dmath} ' + str(e.LaTexOutput(False)) + r' \end{dmath}' + eol
     return out
 
@@ -263,10 +265,12 @@ def definition_block(defs, eol):
     if not defs:
         return ''
 
-    out = (r'Writing, for brevity,' + eol)
+    #  a blank line first, so the sentence starts its own paragraph rather
+    #  than running on from 'Solution Method: ...'
+    out = (eol + r'Writing, for brevity,' + eol)
     for sym, e in defs:
         out += (r'\begin{dmath} '
-                + str(kc.kequation(sym, e).LaTexOutput(False))
+                + str(kc.kequation(sym, kc.notation_squeeze(e)).LaTexOutput(False))
                 + r' \end{dmath}' + eol)
     return out
 
@@ -787,29 +791,50 @@ def redundant_section(redundant, name, sub=None):
     fm = ', '.join('$' + known_math(f) + '$' for f in free)
     robot = tex_name(name)
     rid = py_identifier(name)
-    n = (sub or {}).get('n')
-    m = (sub or {}).get('m')
-    sec = r'\section{Read This First:  a Redundant Arm}\label{sec:redundant}' + eol
-    sec += (r'\textbf{' + robot + r' is kinematically redundant}'
-            + (f':  it has {n} joints, but its end effector can move in only {m}'
-               r' independent directions' if n and m else '')
-            + r'.  Every end-effector-pose it can reach is therefore reached by'
-            r' infinitely many joint-poses, and IKBT treats '
-            + str(len(free)) + r' joint' + ('s' if len(free) > 1 else '')
-            + r' as \emph{free}:  ' + fm + r'.  The equations in this report give'
-            r' every other joint in closed form from the goal end-effector-pose'
-            r' \emph{and} the free joint' + ('s' if len(free) > 1 else '') + ':' + eol)
-    sec += r'\begin{center}' + eol
-    sec += (r'\fbox{\parbox{0.8\textwidth}{\centering Any value of ' + fm
-            + r' gives an exact solution, wherever the branch exists.}}' + eol)
-    sec += r'\end{center}' + eol
-    sec += (r'The generated ' + _tt(f'solve_{rid}(T)') + r' chooses the values:'
-            r'  it samples the free joint' + ('s' if len(free) > 1 else '')
-            + r', keeps the samples that reach $T$, and climbs to the joint-poses'
-            r' with the greatest manipulability (times a joint-limit merit, if'
-            r' joint limits are given), one per distinct optimum.  Each is an'
-            r' exact solution;  which one to use is the caller' + "'" + r's choice'
-            r' (Section~\ref{sec:calling}).' + eol)
+    pl = len(free) > 1
+    kr = len(free)
+    gname = _tt(f'ikin_{rid}_given(T, {", ".join(free)})')
+    #  The title is the arm's name;  the intro has already said n and m, so
+    #  this section starts from what redundancy means for the equations.
+    sec = r'\section{' + robot + r'}\label{sec:redundant}' + eol
+    sec += (r'Every end-effector-pose ' + robot + r' can reach is reached by'
+            r' infinitely many joint-poses, so IKBT treats ' + str(kr)
+            + r' joint' + ('s' if pl else '') + r' as \emph{free}:  ' + fm
+            + r'.  The equations in this report give every other joint in closed'
+            r' form from the goal end-effector-pose $T$ \emph{and} the free joint'
+            + ('s' if pl else '') + r'.  Any value of ' + fm + r' gives an exact'
+            r' joint-solution-vector, wherever its branch exists.' + eol + eol)
+    sec += (r'For a fixed $T$, the joint-poses that reach it form '
+            + (r'curves' if kr == 1 else f'surfaces of dimension {kr}')
+            + r' in joint space, the \emph{self-motion manifold}:  moving along'
+            r' it moves the joints but not the end effector.  Choosing a free'
+            r' joint does not change this set;  it only picks a coordinate on'
+            r' it.  Each branch of the closed form covers one piece of the'
+            r' self-motion manifold, and ' + fm + r' say' + ('' if pl else 's')
+            + r' where on that piece the arm is.  A different choice of free'
+            r' joint would describe the same pieces with a different'
+            r' coordinate.' + eol + eol)
+    sec += (r'Something must still choose ' + fm + r'.  Given $T$, the generated'
+            r' function ' + _tt(f'solve_{rid}(T)') + r' chooses for you:  it'
+            r' evaluates the closed form on a grid of values of ' + fm
+            + r', keeps the joint-poses that reach $T$, and from each of them'
+            r' adjusts ' + fm + r' to maximize a score, the \emph{merit}.  It'
+            r' returns one joint-pose for each separate local maximum, best'
+            r' first.  Each is an exact joint-solution-vector;  which one to'
+            r' use is the caller' + "'" + r's choice'
+            r' (Section~\ref{sec:calling}).' + eol + eol)
+    sec += (r'The merit is the arm' + "'" + r's manipulability (Yoshikawa' + "'"
+            + r's measure, large far from a singularity).  Given joint limits,'
+            r' ' + _tt(f'solve_{rid}(T, limits)') + r' multiplies it by a factor'
+            r' that is 1 in the middle of each joint' + "'" + r's range and falls'
+            r' smoothly to 0 at a limit.  To optimize something else (distance'
+            r' from an obstacle, closeness to a preferred joint-pose), replace'
+            r' the body of ' + _tt(f'merit_{rid}(q, limits)') + r' in '
+            + _tt(f'IK_redundant{name}.py') + r' (C++:  {\tt merit()} in '
+            + _tt(f'{name}.cpp') + r') with your own function of $q$;  the'
+            r' change is lost if IKBT writes the file again.  Or choose ' + fm
+            + r' yourself and call ' + gname + r' (C++:  {\tt ikin\_given()}).'
+            + eol + eol)
     if (redundant.get('counts') or {}).get('n1') is not None:
         sec += (r'IKBT chose ' + fm + r' because treating '
                 + ('it' if len(free) == 1 else 'them') + r' as given generated the'
@@ -852,6 +877,8 @@ def generated_files_section(orig_name, solved_name, hybrid=None, onevar=None,
 
     ####  python
     sec += r'\subsection{Python}' + eol
+    sec += (r'Needs Python 3 and {\tt numpy};  nothing else, and nothing from'
+            r' IKBT itself.' + eol)
     fk_true = (_tt(f'fk_{rid}(q)') + r' gives $T$;  ' + _tt(f'jacobian_{rid}(q)')
                + r' the Jacobian in the hand frame (the last DH frame), and {\tt jacobian\_base(T, J)}'
                r' rotates it into the base frame.')
@@ -929,6 +956,9 @@ def generated_files_section(orig_name, solved_name, hybrid=None, onevar=None,
 
     ####  C++
     sec += r'\subsection{C++}' + eol
+    sec += (r'Needs a C++17 compiler and the Eigen 3.4 library, which is'
+            r' bundled in \nolinkurl{Cpp_src/third_party/eigen3/}, so there is'
+            r' nothing to install:  {\tt g++ -std=c++17 -O2 file.cpp -lm}.' + eol)
     what_ik = {
         'symbolic': _tt('ikin(T)') + r', the closed form' + (
                      (r', and ' + _tt('solve(T)') + ' / ' + _tt('solve(T, true)')
@@ -983,12 +1013,12 @@ def generated_files_section(orig_name, solved_name, hybrid=None, onevar=None,
 
 
 def units_paragraph(name):
-    '''Lengths are metres;  how long the arm is stretched out, and the
+    '''Lengths are meters;  how long the arm is stretched out, and the
        model file's length_note or the loader's unit concern, if either.
        Read from Robot_Models/<name>.json;  a robot with no model file (a
        fabricated test robot) gets the first sentence only.'''
     from ikbtfunctions import ik_robots as ikr
-    text = r'All lengths are in metres.'
+    text = r'All lengths are in meters.'
     try:
         c = ikr.length_check(name)
     except Exception:
@@ -1184,7 +1214,9 @@ def output_latex_solution(Robot, variables, groups, hybrid=None, R_true=None,
     COLUMNS = True
     if COLUMNS:
         for c in range(4):
-            fksection +=  r'\mathrm{Column \quad'+str(c+1)+'}' +eol+sp.latex(RHS[:,c]) + r'\\'+eol
+            #  '\\' after the label puts the column on a line of its own,
+            #  so a long column gets the full width
+            fksection +=  r'\mathrm{Column \quad'+str(c+1)+r'}\\' +eol+sp.latex(RHS[:,c]) + r'\\'+eol
     else:
         fksection += sp.latex(RHS)
     fksection += r'\end{dmath}'+eol

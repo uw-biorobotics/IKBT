@@ -1110,7 +1110,7 @@ def _sibling(filename, modname):
         print('', file=f)
         print('#  One L_reach (half the arm stretched out) per radian:  the weight', file=f)
         print('#  that puts position error and orientation error in comparable', file=f)
-        print('#  units, the same for a small arm and a large one.  Metres.', file=f)
+        print('#  units, the same for a small arm and a large one.  Meters.', file=f)
         print('W_ROT          = %r' % float(w_rot), file=f)
         print('', file=f)
         if periodic:

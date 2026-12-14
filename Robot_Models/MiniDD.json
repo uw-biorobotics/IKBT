@@ -1,7 +1,7 @@
 {
   "name": "MiniDD",
   "notes": [
-    "Lengths in metres since 2026-12-05 (were inches): l_3 5 -> 0.127, l_4 2 -> 0.0508.",
+    "Lengths in meters since 2026-12-05 (were inches): l_3 5 -> 0.127, l_4 2 -> 0.0508.",
     "UW BRL Mini Direct Drive Robot, 5-DOF", "Manuel Moreyra?? 1990"
   ],
   "dh": [

@@ -72,7 +72,7 @@ To add your robot,
   \item \code{"vv"} has one entry per DH row: {\tt 1} for a rotary joint and {\tt 0} for a prismatic one.
   \item List the joint variables in \code{"unknowns"} (chain order) and the constant symbols in
   \code{"params"}, and give every parameter a numeric value in \code{"pvals"}.
-  \textbf{Every length is in metres.}
+  \textbf{Every length is in meters.}
 \end{enumerate}
 
 IKBT cannot see a unit, so it checks that the arm, stretched out (the sum of every constant
@@ -324,7 +324,7 @@ for s in ck.solve_Puma(T, repair=True):   # one dict per branch, branch order
   FK(\code{q}) to $T$:  $\sqrt{\|dp\|^2 + (L\,\theta)^2}$, with $dp$ the
   position error, $\theta$ the angle of the rotation between the two
   orientations, and $L = L_{\mathrm{reach}}$ (\code{W_ROT}), half the arm
-  stretched out --- one mean reach per radian.  In metres.
+  stretched out --- one mean reach per radian.  In meters.
 \end{itemize}
 
 \paragraph{A target the arm cannot reach.}  An arm with fewer than six joints
@@ -776,7 +776,7 @@ one-variable:  \code{[]} for an end-effector-pose you believe reachable
   & raise \code{n_samples}/\code{max_samples}, and plot \code{error_curves_<R>(T)} to
     see the error curves. \\\hline
 ``UNITS?'' before a solve starts
-  & the arm's stretched-out length is outside 0.5--2.5\,m.  Convert the lengths to metres
+  & the arm's stretched-out length is outside 0.5--2.5\,m.  Convert the lengths to meters
     (the message names the unit that would fit), or add a \code{"length\_note"} saying why the
     length is right. \\\hline
 a ``KINEMATICALLY REDUNDANT'' banner, and nothing written

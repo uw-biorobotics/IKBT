@@ -35,7 +35,7 @@ example (Puma.json is a plain one).
       "length_note": "..."                # optional:  why an unusual total length is right
     }
 
-LENGTHS ARE IN METRES, every a, d and prismatic value in every file.  The
+LENGTHS ARE IN METERS, every a, d and prismatic value in every file.  The
 loader cannot see a unit, so it checks plausibility instead:  the total arm
 length (the sum of |a| and |d| over the constant DH cells, the arm stretched
 out) should be between LENGTH_RANGE, 0.5 and 2.5 m.  Outside it, length_check()
@@ -80,7 +80,7 @@ MODEL_DIR = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file_
 REQUIRED = ('name', 'dh', 'vv', 'unknowns', 'params', 'pvals')
 OPTIONAL = ('notes', 'source', 'joint_limits', 'length_note')
 
-#  The plausible total arm length, in metres (see the docstring), and the
+#  The plausible total arm length, in meters (see the docstring), and the
 #  readings tried when a total falls outside it.
 LENGTH_RANGE = (0.5, 2.5)
 UNIT_READINGS = (('cm', 0.01), ('mm', 0.001), ('inches', 0.0254))
@@ -389,7 +389,7 @@ def arm_length(dh, pvals, unknowns=None):
 
 
 def length_check(name):
-    '''Is this robot's total arm length plausible in metres?  A dict:
+    '''Is this robot's total arm length plausible in meters?  A dict:
 
            total     the total arm length (arm_length), in the file's numbers
            note      the file's length_note, or None
@@ -406,10 +406,10 @@ def length_check(name):
         fits = [f'{u} ({total * f:.3g} m)' for u, f in UNIT_READINGS
                 if lo <= total * f <= hi]
         concern = (f'{name}: the total arm length is {total:.4g} m, outside '
-                   f'the usual {lo}-{hi} m.  IKBT takes every length in metres.')
+                   f'the usual {lo}-{hi} m.  IKBT takes every length in meters.')
         if fits:
             concern += ('  If the file is in ' + ' or '.join(fits) +
-                        ', convert its lengths to metres.')
+                        ', convert its lengths to meters.')
         concern += ('  If the length is right, say why in "length_note" in '
                     f'Robot_Models/{name}.json.')
     return {'total': total, 'note': note, 'concern': concern}
@@ -451,7 +451,7 @@ class TestSolver034(unittest.TestCase):
         self.test_rmE_notes_do_not_stop()
         self.test_rmF_did_you_mean()
         self.test_rmG_rows()
-        self.test_rmH_lengths_in_metres()
+        self.test_rmH_lengths_in_meters()
 
     def _dir(self, models):
         """A temporary Robot_Models/ holding `models` ({file stem: dict or raw text})."""
@@ -582,7 +582,7 @@ class TestSolver034(unittest.TestCase):
         self.assertEqual(dh.shape, (7, 4))
         self.assertEqual(len(unks), 7)
 
-    def test_rmH_lengths_in_metres(self):
+    def test_rmH_lengths_in_meters(self):
         """A total arm length outside LENGTH_RANGE is queried, naming the
            unit reading that would fit;  a length_note settles it;  every
            shipped file is settled."""

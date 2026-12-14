@@ -76,7 +76,7 @@ struct RedundantConfig {
     std::vector<bool> periodic;     // true:  a revolute free joint, the whole circle
     int n_grid = 256;               // samples per free joint
     double accept_tol = 1e-6;       // a sample is an answer if FK is this close to T
-    double w_rot = 1.0;             // L_reach, metres per radian
+    double w_rot = 1.0;             // L_reach, meters per radian
     std::vector<bool> revolute;     // per joint of the arm
     double dedup_tol = 1e-6;        // radians;  prismatic joints in units of w_rot
 };

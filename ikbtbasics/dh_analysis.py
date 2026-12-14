@@ -280,7 +280,7 @@ def stretched_length(dh, pvals):
        is a constant once pvals are substituted.  Every row counts, fixed
        rows included (a tool offset is part of the arm);  a cell holding a
        joint variable, or a parameter with no value, is skipped.  In the
-       model's unit, metres (ik_robots.py).'''
+       model's unit, meters (ik_robots.py).'''
 
     num = numeric_pvals(pvals)
     total = 0.0

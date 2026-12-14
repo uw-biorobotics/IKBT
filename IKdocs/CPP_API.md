@@ -372,7 +372,7 @@ an arccosine past ±1 has a real part, so a branch that does not exist at T stil
 Two branches can lead to one minimum; the second then says "the same joint-solution-vector as
 branch k". After the B branch slots come, nearest first, a minimum from `q_current` (the second
 argument: where the arm is now, if you pass it) and any nearer one a 32-start multistart finds.
-The distance is `sqrt(‖dp‖² + (w_rot·θ)²)`, with `w_rot` = L_reach (3.2), in metres. On MiniDD
+The distance is `sqrt(‖dp‖² + (w_rot·θ)²)`, with `w_rot` = L_reach (3.2), in meters. On MiniDD
 a call costs 1.0 ms on average and 2.4 ms at worst, over off-subspace and out-of-reach targets
 (the generated python: 15-170 ms).
 
@@ -452,7 +452,7 @@ namespace Raven = ikbt::Raven_II;
 int main()
 {
     //  A pose we know the TRUE arm reaches: its own FK on a joint vector.
-    //  d_3 is the insertion depth, in metres.
+    //  d_3 is the insertion depth, in meters.
     Eigen::VectorXd q0(6);
     q0 << 0.30, 1.20, 0.050, 0.40, 0.60, -0.25;
     const Eigen::Matrix4d T = Raven::fk(q0);

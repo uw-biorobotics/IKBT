@@ -25,7 +25,7 @@ id, never by release.
 | **S3** | Foundations, no symbolic work | | 4.0 | `redundancy_design.md` |
 | S3a | … rank gate | `subspace.py`, `subspace_rank` and the banner, `is_square` / `is_redundant`, `load_kinematics` in the tree, `numeric_only` stub (done) | | §3, §5.1 |
 | S3b | … null space | `nullspace.py`: N, guards, merits (done) | | §4.4, §5.2 |
-| S3m | … lengths in metres | every `Robot_Models` file in metres (seven converted from mm, cm, inches), the stretched-out-length check with `length_note`, units in every report (done); **declared record change** | | — |
+| S3m | … lengths in meters | every `Robot_Models` file in meters (seven converted from mm, cm, inches), the stretched-out-length check with `length_note`, units in every report (done); **declared record change** | | — |
 | S3c | … closest | `L_reach` for every length, the 2-norm metric and DLS `stationary` stop, `closest_<R>` in both languages, the real-part seed measurement, `--closest` in both checkers (done); **declared record change** | | §1.1, §4.5 |
 | **S4** | Degenerate conditions: warn, and repair on request (done) | | 4.0 | `redundancy_design.md` §4.6 |
 | S4a | … locate, seed, polish | `watch_<R>_given` in both languages, the one-variable search's fourth mechanism in `SEARCH_CORE` and `ikbt_search.h`, revolute joints de-duplicated modulo 2π, the pole toy, `--breaks`, near-break poses in `--onevar` (done); **declared record change** | | §4.6 |
@@ -50,9 +50,9 @@ each in its own commit with its own diff:
 - **S2** (done): the onevar and hybrid entry points return the common dict keys; the
   hybrid Phase I returns all B rows. The record's artifacts and counts are unchanged.
 - **S3m** (done): ICP5p5_A21, KawasakiRS007L, KawasakiRS05L, KinovaLite and Raven-II were in mm,
-  RR7 in cm and MiniDD in inches; all are now in metres. The only recorded entry that moved is
-  Raven-II's simplification, now written in metres (`a_5: 0.013 -> 0`, was `13 -> 0`), with its
-  seed error in metres; every answer is unchanged.
+  RR7 in cm and MiniDD in inches; all are now in meters. The only recorded entry that moved is
+  Raven-II's simplification, now written in meters (`a_5: 0.013 -> 0`, was `13 -> 0`), with its
+  seed error in meters; every answer is unchanged.
 - **S3c** (done): every length becomes `L_reach` and the metric the 2-norm of the residual.
   Declared as a change of recorded error numbers; the record holds none of them, and the full
   test run came back with all 32 robots unchanged.
@@ -85,7 +85,7 @@ are the two run-time steps of a hybrid solve, unrelated to these stages.
 
 ## How far ahead of the code are we?
 
-**S0 is done (2026-12-03), S1 is released as v3.0.1 (2026-12-04), S2 is done, and S3a (the rank gate), S3b (null space, guards, merits), S3m (every length in metres), S3c (L_reach, the closest end-effector-pose) and S4a (locate, seed, polish) are built (2026-12-05), S4c (warning codes, the warning at a degenerate condition of T alone) (2026-12-06), and S4d (one-variable repair) (2026-12-07): S4 is done. S5, the redundant solver, is built in Python (2026-12-07). S6, more than six joints, is done (2026-12-11). S7, C++ for redundant arms, is built (2026-12-13); its declared record change is still to run. Next: S8, the release.** Every robot is a file in `Robot_Models/`, read
+**S0 is done (2026-12-03), S1 is released as v3.0.1 (2026-12-04), S2 is done, and S3a (the rank gate), S3b (null space, guards, merits), S3m (every length in meters), S3c (L_reach, the closest end-effector-pose) and S4a (locate, seed, polish) are built (2026-12-05), S4c (warning codes, the warning at a degenerate condition of T alone) (2026-12-06), and S4d (one-variable repair) (2026-12-07): S4 is done. S5, the redundant solver, is built in Python (2026-12-07). S6, more than six joints, is done (2026-12-11). S7, C++ for redundant arms, is built (2026-12-13); its declared record change is still to run. Next: S8, the release.** Every robot is a file in `Robot_Models/`, read
 by a validating loader, and the five test arms are in, in the test-robot-set `REDUNDANT_ROBOTS`. Beyond that there
 are about 2,600 lines of design and theory (1,700 in the Markdown notes, 900 in the paper),
 detailed enough to implement from: modules, BT nodes, stages and tests.
@@ -201,7 +201,7 @@ run does not change.
 
    - **Panda7**: the Franka Emika Panda (FR3 has the same kinematics) with all 7 joints, a current
      arm with non-zero offsets at the elbow and wrist. n = 7, m = 6, kr = 1. Franka's published
-     DH, already in this convention (metres); IKBT's 6-joint `Panda` is its first six rows:
+     DH, already in this convention (meters); IKBT's 6-joint `Panda` is its first six rows:
 
      ```
      α_{i-1}  a_{i-1}   d_i     θ_i

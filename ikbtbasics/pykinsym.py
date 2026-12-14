@@ -18,6 +18,7 @@
 import sympy as sp
 import numpy as np
 import sys
+import re
 ######################################################################
 #
 #   Symbolic Python symbols and utilties
@@ -128,39 +129,23 @@ sp.var('th_:7')  #\theta_N
 sp.var('c_12 s_12 c_23 s_23 c_34 s_34 c_45 s_45 c_56 s_56 c_13 s_13 ')
 
 def notation_squeeze(T):
-  # substitute compact names for cos(theta) etc.
-  T = T.subs(sp.sin(th_1), s_1)
-  T = T.subs(sp.sin(th_2), s_2)
-  T = T.subs(sp.sin(th_3), s_3)
-  T = T.subs(sp.sin(th_4), s_4)
-  T = T.subs(sp.sin(th_5), s_5)
-  T = T.subs(sp.sin(th_6), s_6)
-
-  T = T.subs(sp.cos(th_1), c_1)
-  T = T.subs(sp.cos(th_2), c_2)
-  T = T.subs(sp.cos(th_3), c_3)
-  T = T.subs(sp.cos(th_4), c_4)
-  T = T.subs(sp.cos(th_5), c_5)
-  T = T.subs(sp.cos(th_6), c_6)
-  
-  # Substitute terms of form cos(th_i + th_j) (for the major cases)
-  
-  pairs = [(sp.cos(th_1+th_2), c_12) ,
-	   (sp.sin(th_1+th_2), s_12) , 
-	   (sp.cos(th_2+th_3), c_23) ,
-	   (sp.sin(th_2+th_3), s_23) ,
-	   (sp.cos(th_3+th_4), c_34) ,
-	   (sp.sin(th_3+th_4), s_34) ,
-	   (sp.cos(th_4+th_5), c_45) ,
-	   (sp.sin(th_4+th_5), s_45) ,
-	   (sp.cos(th_5+th_6), c_56) ,
-	   (sp.sin(th_5+th_6), s_56) ,
-	   (sp.cos(th_1+th_3), c_13) ,  #might happen with prismatic in between??
-	   (sp.sin(th_1+th_3), s_13) 
-	   ]
-  T = T.subs(pairs)
-
-  return T
+  '''For display only:  sin(th_i) -> s_i, cos(th_i) -> c_i, and
+     sin(th_i + th_j) -> s_ij, cos(th_i + th_j) -> c_ij, for every joint
+     angle th_<n> that appears in T (any n, so th_7 of a 7-joint arm too).'''
+  n = sorted({int(m.group(1)) for x in T.free_symbols
+              for m in [re.fullmatch(r'th_(\d+)', str(x))] if m})
+  th = {i: sp.Symbol(f'th_{i}') for i in n}
+  T = T.subs([(sp.sin(th[i]), sp.Symbol(f's_{i}')) for i in n])
+  T = T.subs([(sp.cos(th[i]), sp.Symbol(f'c_{i}')) for i in n])
+  #  sums of two angles;  a comma separates two-digit indices (s_{1,10})
+  pairs = []
+  for a in n:
+    for b in n:
+      if a < b:
+        ij = f'{a}{b}' if a < 10 and b < 10 else f'{a},{b}'
+        pairs += [(sp.cos(th[a] + th[b]), sp.Symbol(f'c_{ij}')),
+                  (sp.sin(th[a] + th[b]), sp.Symbol(f's_{ij}'))]
+  return T.subs(pairs)
 
 
 

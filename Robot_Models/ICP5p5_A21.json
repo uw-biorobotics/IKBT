@@ -1,7 +1,7 @@
 {
   "name": "ICP5p5_A21",
   "notes": [
-    "Lengths in metres since 2026-12-05 (were mm): l_1 295 -> 0.295, l_2 105 -> 0.105, l_3 330 -> 0.33."
+    "Lengths in meters since 2026-12-05 (were mm): l_1 295 -> 0.295, l_2 105 -> 0.105, l_3 330 -> 0.33."
   ],
   "dh": [
     ["0",     "0",   "0",   "th_1"],
