@@ -10,7 +10,7 @@
 #       python3 -m scripts.cpp_closed_loop_check --strict       # exit 1 on a regression
 #
 #   The C++ twin of numerical_closed_loop_sol_check.py.  Like that one it
-#   covers ALL THREE PATHS FROM ONE COMMAND -- detect_path() reads which
+#   covers EVERY PATH FROM ONE COMMAND -- detect_path() reads which
 #   artifacts exist, so a caller with a robot name needs no idea which branch
 #   answered it.  The explicit --onevar / --hybrid flags remain for running
 #   one kind of check on purpose.
@@ -151,6 +151,7 @@ _COMPILE_CALL = {
     'symbolic': 'ikin(T)',
     'onevar':   'ikin_given(T, 0.3)',
     'hybrid':   'ikin_approx(T)',
+    'redundant': 'branches_at(T, Eigen::VectorXd::Constant(N_FREE_VARIABLES, 0.3))',
 }
 
 
@@ -1230,6 +1231,154 @@ def check_closest(name, n_targets=6, seed=23, verbose=False):
     return c, fails
 
 
+REDUNDANT_DRIVER = """
+
+#ifdef IKBT_CHECK_DRIVER
+#include <cstdio>
+using namespace ikbt;
+using namespace ikbt::**IDENT**;
+
+//  Per target:  16 numbers for T, then 0 (no limits) or 1 and NDOF pairs
+//  (low, high).  Per target out:  the number of optima, then one line each:
+//  branch merit fk_error cond_J cond_Js, psi, q, N (row by row).
+int main(void)
+{
+    Eigen::Matrix4d T;
+    for (;;) {
+        for (int i = 0; i < 4; ++i)
+            for (int j = 0; j < 4; ++j)
+                if (std::scanf("%lf", &T(i, j)) != 1)
+                    return 0;
+        int has = 0;
+        if (std::scanf("%d", &has) != 1)
+            return 2;
+        Eigen::MatrixXd lim;
+        if (has) {
+            lim.resize(NDOF, 2);
+            for (int i = 0; i < NDOF; ++i)
+                if (std::scanf("%lf %lf", &lim(i, 0), &lim(i, 1)) != 2)
+                    return 2;
+        }
+        const IKFamily fam = solve(T, lim);
+        std::printf("%d\\n", (int) fam.optima.size());
+        for (const IKSolution &s : fam.optima) {
+            std::printf("%d %.17g %.17g %.17g %.17g", s.branch, s.merit, s.fk_error,
+                        s.cond_J, s.cond_Js);
+            for (int j = 0; j < s.psi.size(); ++j)
+                std::printf(" %.17g", s.psi(j));
+            for (int j = 0; j < s.q.size(); ++j)
+                std::printf(" %.17g", s.q(j));
+            const Eigen::MatrixXd N = nullspace(s.q).N;
+            for (int r = 0; r < N.rows(); ++r)
+                for (int c = 0; c < N.cols(); ++c)
+                    std::printf(" %.17g", N(r, c));
+            std::printf("\\n");
+        }
+    }
+}
+#endif
+"""
+
+
+def check_redundant(name, n_poses=4, n_limited=2, seed=29, verbose=False):
+    """Same targets through the C++ and the python IK_redundant<R>.py:  the
+       same optima (joint-poses, branches, merits), each reaching T, with
+       J N = 0 for the C++ null space.  Half the targets with no limits, the
+       rest with made-up joint limits, so both merits are compared.
+
+       Returns (matched, missing, extra, worst, note), as check_onevar."""
+
+    import importlib.util
+
+    ident = cpp_identifier(name)
+    src = os.path.join(cpp_dir(name), '%s.cpp' % name)
+    ppath = os.path.join('CodeGen', 'Python', 'IK_redundant%s.py' % name)
+    if not os.path.exists(ppath):
+        return 0, 0, 0, None, 'no python twin at %s' % ppath
+    spec = importlib.util.spec_from_file_location('rd_' + ident, ppath)
+    mod = importlib.util.module_from_spec(spec)
+    with contextlib.redirect_stdout(io.StringIO()):
+        spec.loader.exec_module(mod)
+    py_solve = getattr(mod, 'solve_' + ident)
+    fk = getattr(mod.true_fk, 'fk_' + ident)
+    jac = getattr(mod.true_fk, 'jacobian_' + ident)
+    ndof, kr, rev, L = mod.NDOF, len(mod.FREE_VARIABLES), mod.REVOLUTE, mod.W_ROT
+
+    #  Random joint-poses (revolute anywhere, prismatic within half an
+    #  L_reach), and for the limited targets made-up limits:  revolute
+    #  [-2.5, 2.0] rad, prismatic +-L_reach.
+    rng = np.random.default_rng(seed)
+    lim = np.array([[-2.5, 2.0] if r else [-L, L] for r in rev])
+    targets = []
+    for k in range(n_poses + n_limited):
+        q = np.where(rev, rng.uniform(-np.pi, np.pi, ndof), rng.uniform(-0.5, 0.5, ndof) * L)
+        targets.append((np.asarray(fk(q), dtype=float), lim if k >= n_poses else None))
+
+    tmp = tempfile.mkdtemp(prefix='ikbt_rd_')
+    try:
+        bpath, note = _build_appended(src, REDUNDANT_DRIVER.replace('**IDENT**', ident),
+                                      tmp, 'rd_' + ident)
+        if bpath is None:
+            return 0, 0, 0, None, note
+        stdin = ''
+        for T, lm in targets:
+            stdin += ' '.join('%.17g' % v for v in T.ravel())
+            stdin += ' 0\n' if lm is None else \
+                ' 1 ' + ' '.join('%.17g' % v for v in lm.ravel()) + '\n'
+        r = subprocess.run([bpath], input=stdin, capture_output=True, text=True)
+        if r.returncode != 0:
+            return 0, 0, 0, None, 'the compiled solve() exited %d' % r.returncode
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)
+
+    def qdiff(a, b):
+        d = np.asarray(a) - np.asarray(b)
+        d = np.where(rev, (d + np.pi) % (2 * np.pi) - np.pi, d / L)
+        return float(np.max(np.abs(d)))
+
+    lines = iter(r.stdout.split('\n'))
+    matched = missing = extra = 0
+    worst = 0.0
+    notes = []
+    for t, (T, lm) in enumerate(targets):
+        got = []
+        for _ in range(int(next(lines))):
+            v = [float(x) for x in next(lines).split()]
+            got.append({'branch': int(v[0]), 'merit': v[1], 'fk_error': v[2],
+                        'psi': np.array(v[5:5 + kr]),
+                        'q': np.array(v[5 + kr:5 + kr + ndof]),
+                        'N': np.array(v[5 + kr + ndof:]).reshape(ndof, kr)})
+        with contextlib.redirect_stdout(io.StringIO()):
+            want = py_solve(T, limits=lm)['optima']
+        used = set()
+        for c in got:
+            #  sound, and a true null space, whatever python says
+            worst = max(worst, float(np.max(np.abs(np.asarray(fk(c['q']), dtype=float) - T))))
+            JN = float(np.max(np.abs(np.asarray(jac(c['q']), dtype=float) @ c['N'])))
+            if not JN < 1e-9 * max(1.0, float(np.max(np.abs(c['N'])))):
+                notes.append('target %d: |J N| = %.1e' % (t, JN))
+            hit = next((k for k, p in enumerate(want)
+                        if k not in used and qdiff(c['q'], p['q']) < 1e-6), None)
+            if hit is None:
+                extra += 1
+                continue
+            used.add(hit)
+            matched += 1
+            p = want[hit]
+            if p['branch'] != c['branch']:
+                notes.append('target %d: branch %d in C++, %d in python'
+                             % (t, c['branch'], p['branch']))
+            if abs(p['merit'] - c['merit']) > 1e-9 * max(1.0, abs(p['merit'])):
+                notes.append('target %d: merit %.12g in C++, %.12g in python'
+                             % (t, c['merit'], p['merit']))
+        missing += len(want) - len(used)
+        if verbose:
+            print('      target %d%s: C++ %d optima, python %d, matched %d'
+                  % (t, ' (limits)' if lm is not None else '', len(got), len(want),
+                     len(used)), flush=True)
+    return matched, missing, extra, worst, '; '.join(notes[:3])
+
+
 def detect_path(name):
     """Which branch answered for this robot, from the artifact on disk.
 
@@ -1240,7 +1389,7 @@ def detect_path(name):
        this reads it back.  A file that says what it is cannot disagree with
        itself.
 
-       Returns 'symbolic', 'onevar', 'hybrid' or None."""
+       Returns 'symbolic', 'onevar', 'hybrid', 'redundant' or None."""
 
     path = os.path.join(cpp_dir(name), '%s.cpp' % name)
     if not os.path.exists(path):
@@ -1266,6 +1415,8 @@ def main():
                     help='one-variable path:  same root set as the python?')
     ap.add_argument('--hybrid', action='store_true',
                     help='hybrid path:  same refined postures as the python?')
+    ap.add_argument('--redundant', action='store_true',
+                    help='redundant arms:  same optima as the python solve()?')
     ap.add_argument('--closest', action='store_true',
                     help="closest() against python's closest_<R>, at reachable, "
                          'off-subspace and out-of-reach targets (symbolic robots)')
@@ -1325,9 +1476,14 @@ def main():
         print('\n%d problem(s)' % len(bad) if bad else '\nno problems')
         return 1 if (bad and args.strict) else 0
 
-    if args.onevar or args.hybrid:
-        which = 'one-variable' if args.onevar else 'hybrid'
-        fn = check_onevar if args.onevar else check_hybrid
+    if args.redundant and not args.robots:
+        names = [n for n in names if detect_path(n) == 'redundant']
+
+    if args.onevar or args.hybrid or args.redundant:
+        which = ('one-variable' if args.onevar else 'hybrid' if args.hybrid
+                 else 'redundant')
+        fn = (check_onevar if args.onevar else check_hybrid if args.hybrid
+              else check_redundant)
         print('%-18s %-9s %-9s %-9s %-12s %s'
               % ('robot', 'matched', 'missing', 'extra', 'worst FK', 'note'),
               flush=True)
@@ -1449,10 +1605,11 @@ def main():
                                 'its own variable -- %s' % (n, msg))
             continue
 
-        #  ALL THREE PATHS FROM ONE COMMAND, dispatched on what is on disk.
+        #  EVERY PATH FROM ONE COMMAND, dispatched on what is on disk.
         path = detect_path(n)
-        if path in ('onevar', 'hybrid'):
-            fn = check_onevar if path == 'onevar' else check_hybrid
+        if path in ('onevar', 'hybrid', 'redundant'):
+            fn = {'onevar': check_onevar, 'hybrid': check_hybrid,
+                  'redundant': check_redundant}[path]
             m, miss, ex, worst, note = fn(n, verbose=args.verbose)
             res = ('%d matched, %d missing, %d extra' % (m, miss, ex)
                    if not note else '')

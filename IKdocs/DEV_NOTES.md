@@ -2195,3 +2195,27 @@ Planar4R with limits ±3.0, one target of eight returned a merit of 1.91 where 5
 merit now moves each revolute joint into [low, low + 2π) first (`wrap_from` in `REDUNDANT_CORE`),
 `solve_<R>` returns that turn, and the eight targets match a brute-force scan of the free joint.
 De-duplication of optima now measures a prismatic joint in units of L_reach.
+
+
+## C++ for redundant arms (S7): measurements, 2026-12-13
+
+**Agreement.** `cpp_closed_loop_check --redundant`, six targets per arm (two with joint limits):
+Planar4R 12 of 12 optima matched, Planar5R 12, Panda7 100, RailPanda8 132; none missing or extra,
+branches and merits equal (merit to 1e-9 relative). The C++ copies the python step for step,
+including the order cells are visited in a piece (so a tie for a piece's best sample breaks the
+same way) and python's `%` sign rule (`py_mod`), which is why the optima agree one for one.
+
+**Speed** (one target, `-O2`): Planar4R about 2 ms against 31 ms in python; Planar5R (64 x 64
+grid) 19 ms against 0.57 s; Panda7 37 ms against about 3.5 s; RailPanda8 86 ms against about
+11 s. Compiling a long arm's file takes 12 s.
+
+**Optima at a branch's edge.** On Panda7 and RailPanda8 a few optima stop where their branch
+stops being correct, at a pose error of about 6e-7, just inside `ACCEPT_TOL` (1e-6 L_reach) and
+outside the checkers' `TOL` (1e-7). Both languages return them, and both checkers flag them; it is
+a property of the search (S6), not of the C++.
+
+**One warning avoided.** Eigen's `JacobiSVD` with its default preconditioner trips a GCC
+`-Wmaybe-uninitialized` false positive inside Eigen under `-Wall -Wextra`. Every SVD in
+`ikbt_redundant.h` uses the `FullPivHouseholderQR` preconditioner, as the generated `cond()` does,
+and the files compile without warnings.
+

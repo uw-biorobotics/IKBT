@@ -398,7 +398,7 @@ turn that phrase into something asserted rather than claimed. One script,
 several questions:
 
 ```bash
-python3 -m scripts.cpp_closed_loop_check --keep          # ALL THREE PATHS, one command
+python3 -m scripts.cpp_closed_loop_check --keep          # EVERY PATH, one command
 python3 -m scripts.cpp_closed_loop_check --all --compile-only   # the compile check
 python3 -m scripts.cpp_closed_loop_check --fk  Puma      # FK/Jacobian, elementwise
 python3 -m scripts.cpp_closed_loop_check --dls Puma      # ikbt_dls.h vs numeric_ik
@@ -406,10 +406,11 @@ python3 -m scripts.cpp_closed_loop_check --onevar C-Arm  # that check on purpose
 python3 -m scripts.cpp_closed_loop_check --hybrid Raven-II  # ... and this one
 python3 -m scripts.cpp_closed_loop_check --degenerate Puma  # checked / repaired modes
 python3 -m scripts.cpp_closed_loop_check --closest MiniDD   # closest(), slot for slot
+python3 -m scripts.cpp_closed_loop_check --redundant Planar4R  # same optima as python
 python3 -m scripts.cpp_expr_check                        # the expression printer
 ```
 
-Like the python checker, it covers **all three paths from one command**:
+Like the python checker, it covers **every path from one command**:
 `detect_path()` reads the `SOLUTION_PATH` constant the generator writes into
 `<Robot>.cpp`, so you need a robot name and nothing else.
 
@@ -431,6 +432,16 @@ random poses and at regular poses built beside a break of the closed form
 the C++ roots as well, and in repaired mode at poses on a condition of T alone
 (ArmRobo's `r_23 = 0`). An arm-singular break pose is left out: both languages
 return points of a near-continuum there.
+
+`--redundant` (and the default run, for a robot whose `SOLUTION_PATH` is
+`"redundant"`) gives the compiled `solve()` and the python `solve_<R>()` the same
+six targets, `T = FK(q)` at random joint-poses, the last two with made-up joint
+limits (revolute [-2.5, 2.0] rad, prismatic ±L_reach), so both merits are
+compared. It requires the same optima in both languages (joint-poses within
+1e-6, modulo 2π on revolute joints), the same branch and the same merit to
+1e-9 relative for each, every C++ optimum to reproduce `T`, and `J N = 0` for
+the C++ null space. With no robot named, `--redundant` runs every robot in
+`ROBOT_LIST` whose C++ is on the redundant path.
 
 **Three kinds of compile failure, and they mean different things.** `XXXXX` is
 the deliberate compile stop for a parameter the robot has no `pvals` entry for.
@@ -533,7 +544,7 @@ path. It is a rule, not a per-robot table:
 | symbolic, complete | `tex`, `py`, `checked`, `fk`, `cpp_robot` | — |
 | one variable, complete | `tex`, `onevar`, `cond`, `fk`, `cpp_robot` | — |
 | hybrid, derived arm complete | `tex`, `hybrid`, `fk`, `cpp_robot` | `py`, `fk` |
-| redundant, complete | `tex`, `redundant`, `cond`, `fk` (no C++ until S7) | — |
+| redundant, complete | `tex`, `redundant`, `cond`, `fk`, `cpp_robot` | — |
 | anything incomplete | nothing | nothing |
 
 `checked` is `IK_checked<robot>.py`, the checked and repaired IK modes; its C++

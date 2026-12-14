@@ -46,6 +46,7 @@ import ikbtfunctions.output_cpp as oc
 import ikbtfunctions.output_cpp_checked as occ
 import ikbtfunctions.output_cpp_hybrid as och
 import ikbtfunctions.output_cpp_onevar as oco
+import ikbtfunctions.output_cpp_redundant as ocrd
 from ikbtfunctions.output_cpp_common import (cpp_identifier, fk_body_cpp,
                                              file_header, robot_dir,
                                              src_includes)
@@ -118,10 +119,11 @@ def _assemble(name, dirname, what, headers, sections, main_text, solved_by,
         print('namespace ikbt {', file=f)
         print('namespace %s {' % ident, file=f)
         print('', file=f)
-        print('//  WHICH OF IKBT\'s THREE SOLUTION PATHS ANSWERED THIS', file=f)
-        print('//  ROBOT.  What the file contains follows from it:', file=f)
+        print('//  WHICH OF IKBT\'s SOLUTION PATHS ANSWERED THIS ROBOT.', file=f)
+        print('//  What the file contains follows from it:', file=f)
         print('//  "symbolic" has ikin();  "onevar" has ikin_given() and', file=f)
-        print('//  solve();  "hybrid" has ikin_approx() and refine_seed().', file=f)
+        print('//  solve();  "hybrid" has ikin_approx() and refine_seed();', file=f)
+        print('//  "redundant" has ikin_given(), nullspace() and solve().', file=f)
         print('const char* const SOLUTION_PATH = "%s";' % solved_by, file=f)
         f.write(body.getvalue())
         print('', file=f)
@@ -260,3 +262,30 @@ def write_hybrid_cpp(R, solution_groups, R_true, true_name, derived_name,
                      [(derived_fk, True), (derived_ik, True),
                       (true_fk, True), (phases, True)],
                      och.MAIN, 'hybrid')
+
+
+def write_redundant_cpp(R, solution_groups, free, m_rank, dirname=None):
+    '''<Robot>.cpp for a REDUNDANT arm (roadmap S7):  FK, Jacobian, the
+       closed form ikin_given(T, <free joints>), and solve(T) -- the search
+       over the free joints for the best joint-poses, which is the entry
+       point.  The twin of the python IK_redundant<Robot>.py.'''
+
+    name = R.name.replace('test: ', '')
+
+    def fk(f):
+        print(oc.section_banner('forward kinematics and Jacobian'), file=f)
+        fk_body_cpp(R.Mech, name, f, jacobian=True, owner=name)
+
+    def ik(f):
+        oc.output_cpp_code(R, solution_groups, f, free=free, owner=name)
+
+    def search(f):
+        ocrd.write_redundant_top_cpp(R.Mech, name, free, m_rank, f)
+
+    return _assemble(name, dirname,
+                     'REDUNDANT-arm inverse kinematics for %s (%s free)'
+                     % (name, ', '.join(free)),
+                     ocrd.CORE_HEADERS,
+                     [(fk, True), (ik, True), (search, True)],
+                     ocrd.MAIN, 'redundant',
+                     std_includes=('cstdio', 'cstdlib'))

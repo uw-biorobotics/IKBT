@@ -13,7 +13,7 @@ named in "The wiring" below.
 Every program in section 2 was compiled with `-std=c++17 -Wall -Wextra` (no warnings) and run against the checked-in
 generated code; the outputs shown are what they actually printed.
 
-**The three solution methods, in brief.** IKBT tries three methods in order and stops at the
+**The three solution methods, in brief.** For an arm that is not redundant, IKBT tries three methods in order and stops at the
 first that works, so **your robot got exactly one of them**. Which one you got decides which
 function you call; the rest of the generated file is the same either way.
 
@@ -31,6 +31,11 @@ function you call; the rest of the generated file is the same either way.
   to one or two DH parameters), solves *that* arm in closed form, and uses its answers as starting
   points for a numerical correction against your true arm. Two calls, `ikin_approx(T)` then
   `refine_seed(T, seed)`, because choosing a starting point is choosing a posture (see 2c).
+
+A **redundant** arm (more joints than the directions its hand can move in, such as a planar
+4-joint arm) gets a fourth method instead: some joints are declared *free*, the rest are solved in
+closed form in terms of them, and `solve(T)` returns the joint-poses with the best manipulability
+(2f).
 
 "Which IK did my robot get?" below tells you which one you are holding.
 
@@ -63,7 +68,7 @@ different functions, so neither hides the other. See section 6.
 
 ### Which IK did my robot get?
 
-IKBT has three solution paths and your robot got exactly one of them. 
+IKBT has four solution paths and your robot got exactly one of them. 
 **The  `SOLUTION_PATH` string identifies which one**, and the functions follow from it:
 
 | `SOLUTION_PATH` | what happened | your entry point |
@@ -71,6 +76,7 @@ IKBT has three solution paths and your robot got exactly one of them.
 | `"symbolic"` | a complete closed form | `ikin(T)` |
 | `"onevar"` | closed form in one assumed variable, plus a 1-D search for it | `solve(T)` |
 | `"hybrid"` | a nearby arm's closed form, corrected numerically | `ikin_approx(T)` then `refine_seed(T, q)` |
+| `"redundant"` | closed form in the free joints, plus a search for the best values of them | `solve(T)` |
 
 for example: `CodeGen/Cpp/PumaCppCode/Puma.cpp` contains:
 ```
@@ -78,7 +84,7 @@ const char* const SOLUTION_PATH = "symbolic";
 ```
 
 **`fk()` and `jacobian()` exist for every solution method.** The  LaTex report has a Forward Kinematics
-section and a Jacobian section on every path, so the code does too; the three paths' files differ
+section and a Jacobian section on every path, so the code does too; the paths' files differ
 only where the methods genuinely differ.
 
 **On the hybrid path the file describes TWO arms**, and the names are what tell them apart. Your
@@ -127,6 +133,8 @@ The one-variable path has the same shape with different parts: `solve()` calls
 `Cpp_src/ikbt_checked.h :: checked_solve()`, which calls back into the generated `ikin_dc()`,
 `fk()`, `jacobian()` and `cond()`, and into `ikbt_dls.h` when it repairs;  its `closest()` calls
 `checked_closest()`, which calls back into the generated `ikin_complex()` and into `ikbt_dls.h`.
+The redundant path's `solve()` calls `Cpp_src/ikbt_redundant.h :: search_family()`, which calls
+back into the generated `branches_at()`, `fk()` and `merit()`.
  
 
 ### What else is in the directory
@@ -140,7 +148,7 @@ the IK: `<Robot>.cpp` already contains both.
 
 ## 2. Quick start
 
-Three complete programs, one per solution path. **Read only the one that matches your robot**:
+Complete programs, one per solution path. **Read only the one that matches your robot**:
 
 ```bash
 grep SOLUTION_PATH CodeGen/Cpp/<Robot>CppCode/<Robot>.cpp
@@ -151,6 +159,7 @@ grep SOLUTION_PATH CodeGen/Cpp/<Robot>CppCode/<Robot>.cpp
 | `"symbolic"` | 2a | one call, exact answers |
 | `"onevar"` | 2b | one call, with a search inside it |
 | `"hybrid"` | 2c | two calls: seeds, then a numerical correction |
+| `"redundant"` | 2f | one call, the best of infinitely many answers |
 
 Build any of them with
 
@@ -168,7 +177,7 @@ slices, comparisons — works on what IKBT hands back, with nothing more to incl
 inside `Cpp_src/`, so you do not have to install it; if your application already uses its own
 Eigen, see section 6.
 
-Two things all three programs do, and your application should do too:
+Two things all these programs do, and your application should do too:
 
 - **The goal pose `T` is a 4x4 homogeneous transform of the tool frame in the base frame**, and
   `T(0, 3)` is x. The programs below manufacture one they know is reachable by running
@@ -493,6 +502,76 @@ puts the derived arm's tool exactly 13 mm from the true arm's at every joint vec
 IIa over every seed at once; use it in a diagnostic, to learn which postures your true arm can
 actually reach, and `refine_seed()` from then on.
 
+### 2f. Redundant (Planar4R)
+
+Planar4R has 4 revolute joints, but its hand moves in only 3 directions (x, y and the angle in the
+plane), so every reachable end-effector-pose has a one-parameter family of joint-poses. IKBT made
+`th_4` the free joint.
+
+```cpp
+#include "CodeGen/Cpp/Planar4RCppCode/Planar4R.cpp"
+#include <cstdio>
+
+namespace P4 = ikbt::Planar4R;
+
+int main()
+{
+    //  A reachable end-effector-pose:  the arm's own FK at a joint-pose.
+    Eigen::VectorXd q0(4);
+    q0 << 0.3, 0.9, -0.5, 0.4;
+    const Eigen::Matrix4d T = P4::fk(q0);
+
+    const ikbt::IKFamily fam = P4::solve(T);      // the best joint-poses
+    printf("%d optima, by %s;  free joint %s\n", (int) fam.optima.size(),
+           fam.merit.c_str(), fam.free[0].c_str());
+    for (const ikbt::IKSolution &s : fam.optima) {
+        printf("q =");
+        for (int j = 0; j < s.q.size(); ++j)
+            printf(" %8.4f", s.q(j));
+        printf("   psi=%7.4f  merit=%.4f  fk_error=%.1e  cond_Js=%.3g\n",
+               s.psi(0), s.merit, s.fk_error, s.cond_Js);
+    }
+
+    //  Move along the self-motion:  J N = 0, so q + N dpsi keeps the hand still
+    //  to first order.
+    const Eigen::VectorXd q = fam.optima[0].q;
+    const Eigen::MatrixXd N = P4::nullspace(q).N;            // 4 x 1
+    const Eigen::VectorXd q1 = q + N * 0.01;
+    printf("hand moved %.1e for a 0.01 rad step of %s\n",
+           ikbt::pose_error(P4::fk(q1), T, P4::W_ROT).metric, P4::FREE_VARIABLES[0]);
+
+    //  Joint limits (low, high per joint) change what is best.
+    Eigen::MatrixXd lim(4, 2);
+    lim << -1.0, 1.0,  -2.0, 2.0,  -2.0, 2.0,  -1.0, 1.0;
+    const ikbt::IKFamily lf = P4::solve(T, lim);
+    printf("with limits:  %d optima, best merit %.4f\n", (int) lf.optima.size(),
+           lf.optima.empty() ? 0.0 : lf.optima[0].merit);
+    return 0;
+}
+```
+
+Both calls together take 5 ms:
+
+```
+2 optima, by manipulability;  free joint th_4
+q =   0.2812   0.4509   0.4509  -0.0831   psi=-0.0831  merit=3.6649  fk_error=4.4e-16  cond_Js=40
+q =   1.1831  -0.4509  -0.4509   0.8188   psi= 0.8188  merit=3.6649  fk_error=4.4e-16  cond_Js=34.5
+hand moved 2.5e-04 for a 0.01 rad step of th_4
+with limits:  2 optima, best merit 3.6649
+```
+
+`q0` is not among the answers, and should not be: it is one of infinitely many joint-poses that
+reach `T`, and `solve()` returns the ones with the largest manipulability, one per separate piece of
+the family (here elbow up and elbow down). The step along `N` moves the hand by 2.5e-4, which is
+second order in the 0.01 rad step. These limits do not exclude either optimum, so the merit is
+unchanged.
+
+Each optimum is an `ikbt::IKSolution` (3.1) with `source` `"redundant"`; `psi` holds the free
+joints' values, `merit` the number maximized, and `cond_Js` says how good a coordinate the free
+joints are there (large near where the closed form breaks down). `fam` is an `ikbt::IKFamily`
+(3.6). If you want to choose the free joints yourself, call `ikin_given(T, th_4)` directly and
+reject non-finite rows, as on the one-variable path.
+
 ---
 
 ## 3. `Cpp_src/` — the shared library (SOURCE, hand-written)
@@ -504,9 +583,10 @@ it needs by itself, and sections 1 and 2 are enough to call it. Read on when you
 - measure the distance between two poses yourself, with the same definition IKBT uses (3.2);
 - read the members of `IKSolution` (3.1), what every path's entry point returns, or change the
   tolerances of the hybrid path's damped least squares (3.3) or the one-variable search (3.4);
-- read how the symbolic path's `solve()` checks and repairs (3.5).
+- read how the symbolic path's `solve()` checks and repairs (3.5);
+- read how a redundant arm's `solve()` searches the free joints (3.6).
 
-`Cpp_src/` is five hand-written header files plus a vendored copy of Eigen — **not generated, and
+`Cpp_src/` is six hand-written header files plus a vendored copy of Eigen — **not generated, and
 one copy serves every robot**, so a fix in them reaches robots that were generated months ago.
 Everything in them is `inline` or a template, so there is no library to build and nothing to link:
 a generated file picks them up with a relative `#include` (`../../../Cpp_src/ikbt_types.h`, from
@@ -774,19 +854,42 @@ at seed 0 on every call, so a call is deterministic. They are not python's numbe
 languages' repaired modes agree in what they find, not bit for bit; checked mode agrees value for
 value (`cpp_closed_loop_check --degenerate`).
 
+### 3.6 `ikbt_redundant.h` — the search over a redundant arm's free joints
+
+The C++ twin of `output_redundant_python.REDUNDANT_CORE`, step for step: sample the free joints on
+a grid (256 values for one free joint, 64 x 64 for two), keep the samples where a branch of
+`ikin_given()` exists and reproduces `T`, split them into connected pieces per branch, climb the
+merit from the best sample of each piece by compass search, and drop duplicates. Every point the
+climb visits is an exact answer. **You call the robot's `solve()`, not this.**
+
+| symbol | line | meaning |
+|---|---|---|
+| `struct IKFamily` | 55 | what `solve()` returns, the python family dict member for key: `source` (`"redundant"`), `m`, `kr`, `free`, `merit` (`"manipulability"` or `"manipulability x joint limits"`), `optima` (`std::vector<IKSolution>`, best merit first), `warnings` |
+| `PsiBranchesFn` | 68 | `std::function<std::vector<Eigen::VectorXd>(const Eigen::Matrix4d &, const Eigen::VectorXd &psi)>` — every branch at the free-joint values `psi` |
+| `MeritFn` | 71 | `std::function<double(const Eigen::VectorXd &)>` — the number to maximize |
+| `struct RedundantConfig` | 74 | `lo`, `hi`, `periodic` (one per free joint), `n_grid`, `accept_tol`, `w_rot`, `revolute` (one per joint), `dedup_tol` |
+| `struct FamilyPoint` | 86 | one optimum as the search keeps it: `q`, `branch`, `psi`, `merit`, `fk_error` |
+| `search_family(T, branches, fk, merit, cfg, int *n_feasible = nullptr)` | 242 | the search; returns the optima, best first |
+| `struct NullspaceInfo`, `nullspace_of(J, m_rank, free_index)` | 377, 384 | from a Jacobian with its rotation rows scaled by `w_rot`: `N` (NDOF x kr, J N = 0, NaN where the free joints are not a usable coordinate), `cond_J`, `cond_Js`, `manipulability` |
+| `manipulability_merit(J, m_rank, q, limits, revolute, beta)` | 435 | the product of the m singular values, times a joint-limit merit when `limits` (NDOF x 2) is not empty |
+| `wrap_from(q, low, revolute)` | 213 | each revolute joint moved by whole turns into [low, low + 2π) |
+
+The python twin uses python's `%`, whose result has the sign of the divisor; `py_mod()` (97) does
+the same, so the wrap of a periodic free joint gives the same double in both languages.
+
 ## 4. What is inside `<Robot>.cpp`
 
 Every name below is in `namespace ikbt::<Robot>`, and the subsections follow the order the file
 itself declares things in.
 
 **Read 4.0, then the ONE subsection that matches your `SOLUTION_PATH`.** 4.0 is in every robot file
-whatever the path; 4.1, 4.2 and 4.3 are mutually exclusive, and your file has exactly one of them.
+whatever the path; 4.1, 4.2, 4.3 and 4.4 are mutually exclusive, and your file has exactly one of them.
 
 ### 4.0 For all solution methods
 
 | symbol | what it is |
 |---|---|
-| `const char* const SOLUTION_PATH` | `"symbolic"`, `"onevar"` or `"hybrid"` — which path produced this file |
+| `const char* const SOLUTION_PATH` | `"symbolic"`, `"onevar"`, `"hybrid"` or `"redundant"` — which path produced this file |
 | `Eigen::Matrix4d fk(const Eigen::VectorXd &q)` | q -> 4x4 transform of the hand frame (frame N) in the base frame |
 | `Eigen::MatrixXd jacobian(const Eigen::VectorXd &q)` | q -> 6 x NDOF Jacobian **expressed in the hand frame** (frame N) |
 | `double cond(const Eigen::VectorXd &q)` | the condition number of the base-frame Jacobian, rotation rows scaled by `w_rot` = L_reach, so it does not change with the arm's size. `INF` where the arm is singular |
@@ -888,6 +991,27 @@ None of that is known here, and damped least squares should stay in the basin of
 given, so the choice of seed *is* the choice of posture. Folding the two calls into one would pick
 a posture on your behalf from information IKBT does not have.
  
+
+### 4.4 `SOLUTION_PATH == "redundant"`
+
+The closed form gives every joint in terms of the free joints, and holds at every value of them
+where a branch exists; `solve()` chooses the values.
+
+| symbol | what it is |
+|---|---|
+| `IKFamily solve(const Eigen::Matrix4d &T, const Eigen::MatrixXd &limits = Eigen::MatrixXd(), int n_grid = N_GRID)` | **the entry point.** The joint-poses that reach `T` with the best merit, one per distinct optimum, in `optima`. `limits` is NDOF x 2 (low, high per joint, chain order); empty means none. Revolute joints come back in [-π, π), or with limits at the turn that starts at the low limit. `optima` is empty when no sample reached `T` |
+| `std::vector<Eigen::VectorXd> ikin_given(const Eigen::Matrix4d &T, double <free>, ...)` | the closed form, one argument per free joint, every row in place, NaN and all |
+| `int ikin_array_given(double T[4][4], double sol[][], double <free>, ...)` | fixed-array interface |
+| `NullspaceInfo nullspace(const Eigen::VectorXd &q)` | `N` (moving the free joints by dψ and the rest by N dψ keeps the hand still), `cond_J`, `cond_Js`, `manipulability` |
+| `double merit(const Eigen::VectorXd &q, const Eigen::MatrixXd &limits = Eigen::MatrixXd())` | what `solve()` maximizes |
+| `std::vector<Eigen::VectorXd> branches_at(const Eigen::Matrix4d &T, const Eigen::VectorXd &psi)` | the `PsiBranchesFn`: `ikin_given()` with the free joints in a vector |
+| `Eigen::MatrixXd scaled_jacobian(const Eigen::VectorXd &q)` | `jacobian(q)` with the rotation rows times `W_ROT` |
+| `RedundantConfig redundant_config(int n_grid = N_GRID)` | the baked-in config |
+| `ROBOT`, `REDUNDANT_JOINT_NAMES[]`, `FREE_VARIABLES[]`, `N_FREE_VARIABLES`, `FREE_INDEX[]`, `M_RANK`, `REVOLUTE[]`, `COND_FREE_VARIABLES[]` | the robot, the order of `q`, which joints are free and where, the Jacobian's rank |
+| `W_ROT`, `SEARCH_LO[]`, `SEARCH_HI[]`, `PERIODIC[]`, `N_GRID`, `ACCEPT_TOL`, `DEDUP_TOL`, `SINGULAR_COND`, `BETA` | the search parameters, the same values as the python module's |
+
+A **prismatic** free joint (RailPanda8's rail `d_1`) has no travel in the DH table, so its
+`SEARCH_LO`/`SEARCH_HI` are a guess, the arm's own lengths. Edit them to the real travel.
 
 ---
 
@@ -1034,18 +1158,20 @@ you compile. So each C++ function below produces a *section* of `<Robot>.cpp`, a
 | `output_checked_python.write_checked_module()` | `output_cpp_checked.write_checked_cpp()` | `ikin_dc()` / `solve()` |
 | `output_hybrid_python.write_hybrid_top()` | `output_cpp_hybrid.write_hybrid_top_cpp()` | `ikin_approx()` / `refine_seed()` |
 | `output_onevar_python.write_onevar_top()` | `output_cpp_onevar.write_onevar_top_cpp()` | `solve()` |
+| `output_redundant_python.write_redundant_top()` | `output_cpp_redundant.write_redundant_top_cpp()` | `solve()` / `nullspace()` / `merit()` |
 | — | `output_cpp_robot.py` | the file around them |
 | `output_numeric_common.expr_py()` (`sp.pycode`) | `output_cpp_common.expr_cpp()` (`sp.cxxcode`) | one expression |
 | `numeric_ik.solve_numeric()` / `DLS_CORE` | `Cpp_src/ikbt_dls.h` | — (source, not generated) |
 | `output_numeric_common.POSE_ERROR_CORE` | `Cpp_src/ikbt_pose_error.h` | — |
 | `output_onevar_python.SEARCH_CORE` | `Cpp_src/ikbt_search.h` | — |
 | `output_checked_python.GUARDS` / `SOLVE_CORE` | `Cpp_src/ikbt_checked.h` | — |
+| `output_redundant_python.REDUNDANT_CORE` | `Cpp_src/ikbt_redundant.h` | — |
 
 `output_cpp_common.write_fk_module_cpp()` still writes a standalone `FK_numeric<R>.h`, for the three
 callers that want FK on its own: `fkOnly.py`, and the `--fk` and `--dls` probes below. Its names stay
 suffixed (`fk_<R>`), because a bare header has no robot namespace to sit in.
 
-The last four rows are copies, and a copy is a liability, so they are pinned:
+The last five rows are copies, and a copy is a liability, so they are pinned:
 
 ```bash
 python3 -m scripts.cpp_expr_check                  # do the two expression printers agree?
@@ -1056,10 +1182,11 @@ python3 -m scripts.cpp_closed_loop_check --dls Puma       # ikbt_dls.h vs numeri
 python3 -m scripts.cpp_closed_loop_check --onevar C-Arm   # same root set as the python search
 python3 -m scripts.cpp_closed_loop_check --hybrid Raven-II   # same refined postures
 python3 -m scripts.cpp_closed_loop_check --degenerate Puma    # checked mode = python's;  repaired mode sound
+python3 -m scripts.cpp_closed_loop_check --redundant Planar4R  # same optima as the python solve()
 ```
 
 `detect_path()` in that script reads `SOLUTION_PATH` out of the robot file, which is how one command
-covers all three paths.
+covers every path.
 
 See `IKdocs/TESTING.md` for what each one asserts and where its log lands, and
 `IKdocs/DEV_NOTES.md` for the measurements behind the decisions above.

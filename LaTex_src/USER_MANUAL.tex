@@ -169,8 +169,8 @@ because a redundant DH table is often a typing mistake.  It then takes a fourth 
 \item[Redundant.]  $n - m$ joints are declared \emph{free} and the rest are solved in
   closed form in terms of them;  any value of the free joints gives an exact answer.
   The generated code picks the best ones (Section~\ref{sec:redundant}).\\
-  Python:  \code{solve_<Robot>(T)} in \file{IK_redundant<Robot>.py}.  No C++ yet, and
-  not yet for an arm with more than 6 joints.
+  Python:  \code{solve_<Robot>(T)} in \file{IK_redundant<Robot>.py}.
+  C++:  \code{solve(T)}, which returns an \code{ikbt::IKFamily}.
 \end{description}
 
 To find out which solution method worked on your robot, here are three options:
@@ -470,6 +470,13 @@ ns = rd.nullspace_Planar4R(s['q'])   # ns['N']:  move by N dpsi, the hand stays 
   good coordinate.
 \item Each optimum has the keys of Section~\ref{sec:keys};  \code{source} is
   \code{'redundant'}, plus \code{psi}, \code{merit} and \code{cond_Js}.
+\item \textbf{C++:}  \code{ikbt::Planar4R::solve(T)} (optionally with an
+  NDOF$\times$2 \code{Eigen::MatrixXd} of limits) returns an \code{ikbt::IKFamily}
+  whose members have the dictionary's names;  \code{optima} is a
+  \code{std::vector<ikbt::IKSolution>}.  \code{ikin_given(T, th_4)} and
+  \code{nullspace(q)} are functions in the robot's namespace.  The two languages
+  return the same optima;  on the planar arms the C++ is 15--30 times faster
+  (Planar5R:  19\,ms against 0.57\,s).
 \end{itemize}
 
 \subsection{Return values (every method)}\label{sec:keys}
@@ -562,7 +569,8 @@ function, and a compiled-and-run program for each method.  The short version:
 \item \textbf{One file per robot}, \file{CodeGen/Cpp/<R>CppCode/<R>.cpp},
   everything in \code{namespace ikbt::<R>}:  \code{fk()}, \code{jacobian()}, and
   the IK:  \code{ikin()} and \code{solve()} (symbolic), \code{solve()}
-  (one-variable), or \code{ikin_approx()} + \code{refine_seed()} (hybrid), as in
+  (one-variable), \code{ikin_approx()} + \code{refine_seed()} (hybrid), or
+  \code{solve()} returning an \code{ikbt::IKFamily} (redundant), as in
   Section~\ref{sec:method}.  Every \code{solve()}, \code{refine_seed()} and
   \code{refine_all()} returns \code{ikbt::IKSolution}, whose members are the
   Python dict's keys.  Use it by including it:
@@ -661,7 +669,10 @@ Symbolic solutions:  \code{closest} at end-effector-poses the arm cannot reach
 independent search;  and the C++ gives the same as the Python.\\[0.4in]
 \code{python3 -m scripts.numerical_closed_loop_sol_check <R> --keep --breaks}\\[0.1in]
 One-variable solutions:  the search at end-effector-poses built beside the
-breaks of its closed form, where random ones almost never land.\\
+breaks of its closed form, where random ones almost never land.\\[0.4in]
+\code{python3 -m scripts.cpp_closed_loop_check <R> --redundant}\\[0.1in]
+Redundant arms:  the C++ \code{solve()} returns the same optima as the Python, each
+reaching $T$, with $J N = 0$, with and without joint limits.\\
 \end{tabular}
 \end{center}
 
@@ -771,7 +782,8 @@ one-variable:  \code{[]} for an end-effector-pose you believe reachable
 a ``KINEMATICALLY REDUNDANT'' banner, and nothing written
   & the arm has more joints than independent end-effector directions.  The banner names
     the likely cause;  if you did not intend it, fix the DH table in
-    \file{Robot_Models/<R>.json}.  IKBT cannot yet solve a redundant arm. \\\hline
+    \file{Robot_Models/<R>.json}.  If you did intend it, the solve goes on to
+    the redundant method (Section~\ref{sec:redundant}). \\\hline
 a solve takes very long
   & normal for hard arms (minutes).  \code{python3 ikSolver.py <R> --perf}
     reports sympy timings and names each slow call as it happens. \\

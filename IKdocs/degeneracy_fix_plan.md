@@ -242,10 +242,8 @@ the merit search found, each of those an ordinary joint-solution-vector dict.
   'source':     'redundant'
   'm', 'kr':    int, int                           # subspace dimension, degree of redundancy
   'free':       [joint names]                      # the free joints ψ, kr of them, chain order
-  'equations':  {joint name: [str, ...]}           # the closed form q(ψ), as python expressions, as in the report
   'ikin_given': callable (T, *psi) -> [q, ...]     # every branch at one ψ, NaN ones kept in their slots
-  'nullspace':  callable (q) -> (N, cond_J, cond_Js, manipulability)
-  'T_star':     4x4 array;  'dist': float          # T itself and 0 when T is on the subspace
+  'nullspace':  callable (q) -> {'N', 'cond_J', 'cond_Js', 'manipulability'}
   'merit':      str                                # what the search maximized
   'optima':     [dict, ...]                        # one joint-solution-vector dict per distinct optimum
   'warnings':   [str, ...]
@@ -253,7 +251,8 @@ the merit search found, each of those an ordinary joint-solution-vector dict.
 ```
 
 **C++.** A dict has no direct C++ equivalent, so each becomes a struct in `Cpp_src/ikbt_types.h`,
-standard library and Eigen only: `IKSolution` and `Watch`, and from S5 `IKFamily`.
+standard library and Eigen only: `IKSolution` and `Watch`, and, in `Cpp_src/ikbt_redundant.h`
+(S7), `IKFamily`.
 
 - a joint-solution-vector dict is `ikbt::IKSolution`, and the list is
   `std::vector<ikbt::IKSolution>`. Every key is a member of the same name: `q` an
@@ -262,9 +261,8 @@ standard library and Eigen only: `IKSolution` and `Watch`, and from S5 `IKFamily
   `std::vector<ikbt::IKSolution>`. **One struct for every path**: the path-specific keys are members
   too, holding an unset value (NaN, −1, empty) on a path that does not fill them, where a python
   dict leaves them out. So code that reads the common members is the same on every path.
-- the family dict is `ikbt::IKFamily`, with the same data members, `equations` as a
-  `std::map<std::string, std::vector<std::string>>`, and the two methods as `std::function`
-  members bound to the namespace's own `ikin_given()` and `nullspace()`.
+- the family dict is `ikbt::IKFamily`, with the same data members; its two callables are the
+  functions `ikin_given()` and `nullspace()` in the robot's namespace.
 
 **One table defines the keys**, `ikbtfunctions/solution_keys.py`: each key's name, python type,
 C++ type, the paths that fill it, and a one-line meaning. The generated docstrings and
@@ -517,7 +515,7 @@ The names, as built:
 | N6 | `den_w`, `atan2_w`, `acos_w`, `asin_w`, `sqrt_w` | the guards |
 | N7 | `ikbt::IKSolution`, `ikbt::Watch` | C++ structs for the dict and its `watch` entries |
 | N8 | `Cpp_src/ikbt_checked.h` | the C++ guards and generic check and repair |
-| N9 | `ikbt::IKFamily` | C++ struct for the redundant family dict (S5) |
+| N9 | `ikbt::IKFamily` | C++ struct for the redundant family dict (S7, `ikbt_redundant.h`) |
 | N10 | `ikbtfunctions/solution_keys.py` | the one key table (§3.2) |
 | N11 | *Calling the IK: what it returns* | the report section (§3.2) |
 | K1 | `q` | the joint-solution-vector |

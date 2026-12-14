@@ -667,12 +667,17 @@ nothing else**, with one exception: **sums of angles of any length are needed in
 Planar4R and Planar5R have four and five consecutive parallel axes, so that piece is done there.
 Because the gate needs no FK (§3.3), every other stage goes ahead without the rest.
 
-### 5.9 Later: C++ counterparts
+### 5.9 C++ counterparts (S7)
 
-`output_cpp_redundant.py` writes the redundant section of `<Robot>.cpp`, whose `solve()` returns
-an `ikbt::IKFamily` (`degeneracy_fix_plan.md` §3.2). The search goes in a
-generic `Cpp_src/ikbt_redundant.h` (callbacks, like `ikbt_search.h`). `cpp_closed_loop_check`
-gets `--redundant`.
+`output_cpp_redundant.py` writes the redundant section of `<Robot>.cpp`, whose `solve(T, limits,
+n_grid)` returns an `ikbt::IKFamily`: the python family dict member for key (`source`, `m`, `kr`,
+`free`, `merit`, `optima` as `std::vector<IKSolution>`, `warnings`). The dict's two callables are
+functions in the robot's namespace instead, `ikin_given()` and `nullspace()`. The search is a
+generic `Cpp_src/ikbt_redundant.h`, step for step like `REDUNDANT_CORE` (same grid, same piece
+order, same compass climb, same de-duplication), with the closed form, FK and merit as callbacks,
+like `ikbt_search.h`. `output_cpp.output_cpp_code(free=...)` writes `ikin_given()` with one
+argument per free joint. `cpp_closed_loop_check --redundant` requires the same optima as the
+python at six targets, two of them with joint limits.
 
 ### 5.10 Tests and tooling
 

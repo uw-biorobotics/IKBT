@@ -929,35 +929,35 @@ def generated_files_section(orig_name, solved_name, hybrid=None, onevar=None,
 
     ####  C++
     sec += r'\subsection{C++}' + eol
-    if redundant:
-        sec += (r'None yet:  C++ for a redundant arm is planned for IKBT 4.0.'
-                + eol)
-    else:
-        what_ik = {
-            'symbolic': _tt('ikin(T)') + r', the closed form' + (
-                         (r', and ' + _tt('solve(T)') + ' / ' + _tt('solve(T, true)')
-                          + r', the checked and repaired modes') if checked else ''),
-            'onevar':   (_tt('solve(T)') + r', the search, and '
-                         + _tt('ikin_given()') + r', the closed form it evaluates'),
-            'hybrid':   (_tt('ikin_approx()') + ', ' + _tt('refine_seed()') + ', '
-                         + _tt('refine_all()') + r', and the simplified arm' + "'"
-                         + r's ' + _tt(f'ikin_{did}()') + ' and '
-                         + _tt(f'fk_{did}()')),
-        }[path_name]
-        sec += _file_table([
-            (cpp,
-             r'\textbf{the entry point.}  Everything specific to ' + tex_name(R)
-             + r', in namespace '
-             + _tt(f'ikbt::{rid}') + r':  ' + _tt('fk(q)') + ', '
-             + _tt('jacobian(q)') + ', and ' + what_ik + r'.  Its {\tt'
-             r' SOLUTION\_PATH} is {\tt "' + path_name + r'"}.  Self-test:'
-             r' {\tt g++ -std=c++17 -O2 -DIKBT\_MAIN} on this file.'),
-            ('Cpp_src/',
-             r'Shared headers and the'
-             r' bundled Eigen library.   These are included via a relative'
-             r' {\tt \#include} statement.  You may need to adjust the'
-             r' {\tt \#include} if you rearrange the files.'),
-        ])
+    what_ik = {
+        'symbolic': _tt('ikin(T)') + r', the closed form' + (
+                     (r', and ' + _tt('solve(T)') + ' / ' + _tt('solve(T, true)')
+                      + r', the checked and repaired modes') if checked else ''),
+        'onevar':   (_tt('solve(T)') + r', the search, and '
+                     + _tt('ikin_given()') + r', the closed form it evaluates'),
+        'hybrid':   (_tt('ikin_approx()') + ', ' + _tt('refine_seed()') + ', '
+                     + _tt('refine_all()') + r', and the simplified arm' + "'"
+                     + r's ' + _tt(f'ikin_{did}()') + ' and '
+                     + _tt(f'fk_{did}()')),
+        'redundant': (_tt('solve(T)') + r', the best joint-poses, '
+                      + _tt('nullspace(q)') + r', and '
+                      + _tt('ikin_given()') + r', the closed form with the free'
+                      r' joints as arguments'),
+    }[path_name]
+    sec += _file_table([
+        (cpp,
+         r'\textbf{the entry point.}  Everything specific to ' + tex_name(R)
+         + r', in namespace '
+         + _tt(f'ikbt::{rid}') + r':  ' + _tt('fk(q)') + ', '
+         + _tt('jacobian(q)') + ', and ' + what_ik + r'.  Its {\tt'
+         r' SOLUTION\_PATH} is {\tt "' + path_name + r'"}.  Self-test:'
+         r' {\tt g++ -std=c++17 -O2 -DIKBT\_MAIN} on this file.'),
+        ('Cpp_src/',
+         r'Shared headers and the'
+         r' bundled Eigen library.   These are included via a relative'
+         r' {\tt \#include} statement.  You may need to adjust the'
+         r' {\tt \#include} if you rearrange the files.'),
+    ])
 
     ####  everything else
     sec += r'\subsection{Other files}' + eol

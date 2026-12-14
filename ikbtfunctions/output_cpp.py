@@ -10,6 +10,8 @@
 #       known=None     ikin(T)             -- an unconditional closed form
 #       known='th_2'   ikin_given(T, th_2) -- the one-variable branch's closed
 #                      form, valid only where the assumed th_2 is right
+#       free=['th_4']  ikin_given(T, th_4) -- a redundant arm's closed form,
+#                      valid at every value of the free joint th_4
 #
 #   Python writes a file per artifact;  C++ writes one translation unit per
 #   robot, CodeGen/Cpp/<Robot>CppCode/<Robot>.cpp, so this emits a SECTION of
@@ -67,13 +69,17 @@ def _versions(Robot, node):
 #  scripts/cpp_expr_check compares the two languages case by case.
 
 
-def output_cpp_code(Robot, solution_groups, f, known=None, owner=None):
+def output_cpp_code(Robot, solution_groups, f, known=None, owner=None, free=None):
     '''Emit the closed-form IK section of a robot's <Robot>.cpp.
 
        Robot            solved, with create_solution_set() already run
        solution_groups  R.solutionSet, used only as a fallback for the rows
        f                the open stream of the robot file being assembled
        known            the one-variable branch's assumed variable, or None
+       free             a redundant arm's free joints, e.g. ['th_4', 'th_5'],
+                        or None.  Like known, each becomes an argument of
+                        ikin_given();  unlike known, the closed form holds at
+                        every value of them.
        owner            the robot whose namespace this lands in.  Robot's own
                         name on the symbolic and one-variable paths;  on the
                         hybrid path it is the true arm, so this closed form
@@ -87,7 +93,9 @@ def output_cpp_code(Robot, solution_groups, f, known=None, owner=None):
     ident = cpp_identifier(orig_name)
     #  The namespace is the qualification -- see output_cpp_common.fk_suffix().
     sfx = fk_suffix(orig_name, owner)
-    funcname = 'ikin' + sfx + ('_given' if known else '')
+    #  The joints given as arguments:  the assumed one, or the free ones.
+    given = [known] if known else list(free or [])
+    funcname = 'ikin' + sfx + ('_given' if given else '')
 
     #
     #   WHAT COMES BACK, the same as python:  joints only, in DH CHAIN order.
@@ -99,8 +107,8 @@ def output_cpp_code(Robot, solution_groups, f, known=None, owner=None):
     #  The assumed-known joint was never solved, so it is not in `order` -- but
     #  it IS known, by assumption, and leaving it out would return a joint
     #  vector with a hole in it.  Its value is the argument.
-    joint_cols = [j for j in jnames if j in order or j == known]
-    unsolved = [j for j in jnames if j not in order and j != known]
+    joint_cols = [j for j in jnames if j in order or j in given]
+    unsolved = [j for j in jnames if j not in order and j not in given]
     aux_cols = [nm for nm in order if nm not in jnames]
 
     rows = getattr(Robot, 'solListMatrix', None)
@@ -137,8 +145,9 @@ def output_cpp_code(Robot, solution_groups, f, known=None, owner=None):
                                     getattr(Robot.Mech, 'params', None)
                                     or Robot.params)
 
-    banner = ('the CONDITIONAL closed form -- %s assumed known' % known) \
-        if known else 'the closed form'
+    banner = ('the CONDITIONAL closed form -- %s assumed known' % known) if known \
+        else ('the closed form, free joints %s as arguments' % ', '.join(given)) if given \
+        else 'the closed form'
     print(section_banner('%s   (%s)' % (banner, orig_name)), file=f)
 
     if known:
@@ -152,6 +161,13 @@ def output_cpp_code(Robot, solution_groups, f, known=None, owner=None):
         #  namespace.
         print('const char* const COND_KNOWN_VARIABLE = "%s";' % known, file=f)
         print('', file=f)
+    elif given:
+        print('//  %s are FREE joints, INPUTS:  these equations hold at every'
+              % ', '.join(given), file=f)
+        print('//  value of them where a branch exists.  solve() chooses the', file=f)
+        print('//  values with the best manipulability.', file=f)
+        print(name_table_cpp(given, 'COND_FREE_VARIABLES'), file=f)
+        print('', file=f)
 
     print('//\n//      Robot Parameters\n//', file=f)
     print(par_text, file=f)
@@ -162,7 +178,7 @@ def output_cpp_code(Robot, solution_groups, f, known=None, owner=None):
         print('//  missing link length cannot be silently defaulted.', file=f)
     print('', file=f)
 
-    if known:
+    if given:
         print('//  EVERY branch is returned, in a FIXED position, whether or', file=f)
         print('//  not it exists at this pose -- one that does not comes back', file=f)
         print('//  with NaN in it.  solve() indexes branches by position, so', file=f)
@@ -183,7 +199,7 @@ def output_cpp_code(Robot, solution_groups, f, known=None, owner=None):
     #
     #   The solution equations themselves.
     #
-    arglist = 'const Eigen::Matrix4d &T' + (', double %s' % known if known else '')
+    arglist = 'const Eigen::Matrix4d &T' + ''.join(', double %s' % g for g in given)
     print('//', file=f)
     print('//   Solve the unknowns in closed form.', file=f)
     print('//       T   4x4 numerical target for T06, row major', file=f)
@@ -257,9 +273,9 @@ def output_cpp_code(Robot, solution_groups, f, known=None, owner=None):
     print('    std::vector<Eigen::VectorXd> solution_list;', file=f)
     print('    solution_list.reserve(%d);' % n_branches, file=f)
     for row in rows:
-        #  `known` has no column in the solution matrix, because nothing
-        #  solved it, so its cell is just the argument's own name.
-        vals = [known if j == known else row[order.index(j)] for j in joint_cols]
+        #  A given joint has no column in the solution matrix, because
+        #  nothing solved it, so its cell is just the argument's own name.
+        vals = [j if j in given else row[order.index(j)] for j in joint_cols]
         print('    {', file=f)
         print(f'        Eigen::VectorXd s({len(joint_cols)});', file=f)
         for k, (j, v) in enumerate(zip(joint_cols, vals)):
@@ -294,15 +310,14 @@ def output_cpp_code(Robot, solution_groups, f, known=None, owner=None):
 /////////////////////////////////////////////////////////////
 ''', file=f)
     array_args = 'double T[4][4], double solution_list[IK_NBRANCHES][IK_NJOINTS]'
-    if known:
-        array_args += ', double %s' % known
+    array_args += ''.join(', double %s' % g for g in given)
     #  ikin_array, not ikin:  one name per interface, so that ikin() means
     #  exactly one function.
     print('int %s(%s)'
           % (funcname.replace('ikin', 'ikin_array', 1), array_args), file=f)
     print('{', file=f)
     print('    std::vector<Eigen::VectorXd> sols = %s(from_array(T)%s);'
-          % (funcname, (', %s' % known) if known else ''), file=f)
+          % (funcname, ''.join(', %s' % g for g in given)), file=f)
     print('    int any = 0;', file=f)
     print('    for (int i = 0; i < (int) sols.size() && i < IK_NBRANCHES; ++i) {',
           file=f)

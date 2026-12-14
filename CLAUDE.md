@@ -107,7 +107,7 @@ python3 -m scripts.numerical_closed_loop_sol_check C-Arm --breaks     # one-vari
 python3 -m scripts.numerical_closed_loop_sol_check Planar4R           # redundant: optima reach T, J N = 0, each a local maximum
 
 python3 -m scripts.cpp_expr_check                             # do the two expression printers agree?
-python3 -m scripts.cpp_closed_loop_check --keep               # is the GENERATED C++ correct, and does it match the python?  (all 3 paths)
+python3 -m scripts.cpp_closed_loop_check --keep               # is the GENERATED C++ correct, and does it match the python?  (every path)
 python3 -m scripts.cpp_closed_loop_check --all --compile-only # the compile check
 python3 -m scripts.cpp_closed_loop_check --fk Puma            # FK/Jacobian, elementwise vs python
 python3 -m scripts.cpp_closed_loop_check --dls Puma           # pin ikbt_dls.h against numeric_ik
@@ -115,6 +115,7 @@ python3 -m scripts.cpp_closed_loop_check --onevar C-Arm       # same root set as
 python3 -m scripts.cpp_closed_loop_check --hybrid Raven-II    # same refined postures?
 python3 -m scripts.cpp_closed_loop_check --degenerate Puma    # C++ checked mode = python's, repaired mode sound?
 python3 -m scripts.cpp_closed_loop_check --closest MiniDD     # C++ closest() = python's?
+python3 -m scripts.cpp_closed_loop_check --redundant Planar4R # C++ solve() = python's optima?
 ```
 
 To compile a report: `cd LaTex && pdflatex ik_solution_<RobotName>.tex`. Afterwards remove the
@@ -138,7 +139,7 @@ any file can be deleted at the cost of recomputing it), `CodeGen/Python/`, `Code
   report, and `USER_MANUAL.tex`. They are kept out of `LaTex/` so wiping the reports
   (`LaTex_src/cleanLaTexFolder`) cannot take them.
 - `Cpp_src/`: the hand-written C++ headers (`ikbt_types.h`, `ikbt_pose_error.h`, `ikbt_dls.h`,
-  `ikbt_search.h`, `ikbt_checked.h`) and a vendored, unmodified Eigen 3.4.0 in
+  `ikbt_search.h`, `ikbt_checked.h`, `ikbt_redundant.h`) and a vendored, unmodified Eigen 3.4.0 in
   `Cpp_src/third_party/eigen3/`. There is one copy for the whole package: a generated `.cpp`
   includes them by a relative path (`../../../Cpp_src/ikbt_types.h`, computed by
   `output_cpp_common.src_includes()`), so a fix to a header reaches every robot without
@@ -228,11 +229,13 @@ and `solve_<R>(T, repair=True)` re-runs the search just off the condition and po
 back onto T. The python search is emitted into each module (`SEARCH_CORE`); the C++ one is written
 once, in `Cpp_src/ikbt_search.h`.
 
-### The redundant path (`ikbtleaves/onevar_ik.py`, `output_redundant_python.py`)
+### The redundant path (`ikbtleaves/onevar_ik.py`, `output_redundant_python.py`, `Cpp_src/ikbt_redundant.h`)
 
 A redundant arm (rank m < n joints) has infinitely many joint-poses per end-effector-pose. The tree
 declares n - m joints free (the one-variable leaves with `free = True`) and solves the rest in
 closed form; `IK_redundant<R>.py`'s `solve_<R>(T)` returns the best joint-poses by manipulability.
+In C++, `solve(T)` returns an `ikbt::IKFamily`, the python family dict member for key; the search
+is written once, in `Cpp_src/ikbt_redundant.h`, step for step like the python `REDUNDANT_CORE`.
 The solve records `redundant_source`, never `onevar_source`. Test arms: Planar4R, Planar5R, Panda7,
 RailPanda8.
 Details: `IKdocs/redundancy_design.md` §4.3 "As built".
@@ -311,7 +314,7 @@ specification, and `cpp_closed_loop_check` checks they agree:
 | `output_checked_python.write_checked_module()` | `output_cpp_checked.write_checked_cpp()` | `solve(T, repair)` |
 | `output_hybrid_python.write_hybrid_top()` | `output_cpp_hybrid.write_hybrid_top_cpp()` | `ikin_approx()` / `refine_seed()` |
 | `output_onevar_python.write_onevar_top()` | `output_cpp_onevar.write_onevar_top_cpp()` | `solve(T, repair)` |
-| `output_redundant_python.write_redundant_top()` | none yet (S7) | `solve()` / `nullspace()` |
+| `output_redundant_python.write_redundant_top()` | `output_cpp_redundant.write_redundant_top_cpp()` | `solve()` / `nullspace()` |
 | -- | `output_cpp_robot.py` | the file around them |
 | `output_numeric_common.expr_py()` | `output_cpp_common.expr_cpp()` | one expression |
 
@@ -362,10 +365,11 @@ Keep commit messages to 5 lines or less.
 
 ## Still open
 
-The redundant solver is built in Python. Planar4R and Planar5R are in `ROBOT_LIST`; Panda7 (th_7
-free) and RailPanda8 (d_1 and th_8 free) solve and are in `LONG_ROBOTS`. RR7 has no closed form
-with any joint free and waits for `numeric_only`, after 4.0. S6 is done: `tests/records/long_run.json`
-holds the first long test run. Next: S7 (C++) (`IKdocs/IKBT4_status_and_roadmap.md`).
+The redundant solver is built in Python and C++. Planar4R and Planar5R are in `ROBOT_LIST`; Panda7
+(th_7 free) and RailPanda8 (d_1 and th_8 free) solve and are in `LONG_ROBOTS`. RR7 has no closed form
+with any joint free and waits for `numeric_only`, after 4.0. S7 (C++) is built; its declared record
+change (`cpp_robot` for the four redundant arms) still needs a full and a long test run. Next: S8,
+the release (`IKdocs/IKBT4_status_and_roadmap.md`).
 
 Deferred: IKFast-style symbolic special-case branches (solve the arm again on a clean degenerate
 condition). A working start is parked on branch `S4b-special-cases`; on Stanford it gave no

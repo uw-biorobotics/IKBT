@@ -197,7 +197,7 @@ def artifacts_owed(branch, complete):
 
        A REDUNDANT ARM likewise ships its closed form as 'cond' (it holds
        for every value of the free joints), with 'redundant', the entry point
-       that chooses them.  No 'cpp_robot' yet:  its C++ is roadmap S7.
+       that chooses them.
 
        'fk' AND 'cpp_robot' ARE OWED ON EVERY OTHER PATH.  The report has a Forward
        Kinematics section and a Jacobian section whichever path wrote it, so
@@ -217,7 +217,7 @@ def artifacts_owed(branch, complete):
         return (frozenset({'tex', 'onevar', 'cond', 'fk', 'cpp_robot'}),
                 NOTHING)
     if branch == 'redundant':
-        return frozenset({'tex', 'redundant', 'cond', 'fk'}), NOTHING
+        return frozenset({'tex', 'redundant', 'cond', 'fk', 'cpp_robot'}), NOTHING
     return frozenset({'tex', 'py', 'checked', 'fk', 'cpp_robot'}), NOTHING
 
 
