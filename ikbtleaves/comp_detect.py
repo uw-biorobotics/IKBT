@@ -93,12 +93,12 @@ class comp_det(b3.Action):
             print(f'{sname:10}: {status}')
 
         print('           Completion Detector: ', n, ' variables, ', ns, ' are solved.')
-        print('             solved: ',)
-        for u in unks:
-            if(u.solved):
-                outstr = '{} ({});  '.format(u.symbol, u.solvemethod)
-                print(outstr,                )
-        print('\n\n\n')
+        # print('             solved: ',)
+        # for u in unks:
+        #     if(u.solved):
+        #         outstr = '{} ({});  '.format(u.symbol, u.solvemethod)
+        #         print(outstr,                )
+        # print('\n\n\n')
         time.sleep(self.read_pause)  # for easier reading/ stopping
             
         #

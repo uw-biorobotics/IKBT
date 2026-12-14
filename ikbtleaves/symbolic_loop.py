@@ -64,6 +64,7 @@ class symbolic_loop(b3.Decorator):
                              len(unks0), enabled=self.progress,
                              tag=' (hybrid)' if 'hybrid' in self.Name else '')
         prog.banner()
+        prog.heartbeat(tick)      # a line every 30 s of silence inside a pass
 
         def pools():
             '''Equation-pool sizes.  A pass that solves nothing but changes
@@ -78,12 +79,15 @@ class symbolic_loop(b3.Decorator):
         #  every _execute(), so repeated calls are exactly repeated passes.
         passes = 0
         status = b3.FAILURE
-        while passes < self.max_loop:
-            status = self.child._execute(tick)
-            passes += 1
-            prog.pass_done(passes, bb.get('unknowns') or [], pools())
-            if status != b3.FAILURE:
-                break
+        try:
+            while passes < self.max_loop:
+                status = self.child._execute(tick)
+                passes += 1
+                prog.pass_done(passes, bb.get('unknowns') or [], pools())
+                if status != b3.FAILURE:
+                    break
+        finally:
+            prog.stop_heartbeat()     # even if a pass raises
 
         exhausted = (status == b3.FAILURE)
         prog.finished(bb.get('unknowns') or [], exhausted)

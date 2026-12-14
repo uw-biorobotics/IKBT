@@ -29,6 +29,7 @@
 #   Developed by Blake Hannaford
 #   BioRobotics Lab, University of Washington
 
+import threading
 import time
 
 
@@ -212,6 +213,8 @@ class SolveProgress(object):
         self.solved_names = set()
         self.last_pools = None
         self.flat_passes = 0            # consecutive passes with no change
+        self.passno = 1                 # the pass now running, for heartbeat()
+        self._stop = None               # set by finished() to end heartbeat()
 
     def _meter_delta(self):
         '''(calls, seconds) attributable to THIS solve.'''
@@ -235,10 +238,49 @@ class SolveProgress(object):
               % (self.robot, self.tag, self.n, self.max_passes))
         _say('  This is symbolic algebra and it is SLOW -- typically a few')
         _say('  seconds to a few minutes, occasionally 10+ minutes.  Please be')
-        _say('  patient.  A status line appears after every pass, and the')
+        _say('  patient.  A status line appears after every pass (and a')
+        _say('  "still working" line every 30 s in a long one), and the')
         _say('  count of solved variables can only go UP, so you can always')
         _say('  tell whether it is making progress.')
         _say('')
+
+    #  ------------------------------------------------------------ heartbeat
+
+    def heartbeat(self, tick, every_s=30.0):
+        '''Print a short "still working" line after every every_s seconds
+           without a status line, until finished() is called.
+
+           One pass of a large arm (Panda7) can take many minutes inside sympy,
+           where nothing can print.  A background thread can, because sympy is
+           pure python and the thread gets its turn.  The line names the pass,
+           the variable being worked on and the tree node that is running,
+           read from tick (the b3 Tick of this solve).'''
+
+        if not self.enabled or self.n == 0:
+            return
+        self._stop = threading.Event()
+
+        def beat():
+            while not self._stop.wait(every_s):
+                try:
+                    if time.time() - self.t_last < every_s:
+                        continue            # a pass line came out recently
+                    nodes = list(tick._open_nodes)
+                    node = getattr(nodes[-1], 'Name', '?') if nodes else '?'
+                    u = tick.blackboard.get('curr_unk')
+                    var = getattr(u, 'name', None)
+                    _say(f'            ... still working:  pass {self.passno}'
+                         + (f', variable {var}' if var else '')
+                         + f', in "{node}",  {fmt_time(time.time() - self.t_start)} total')
+                except Exception:
+                    pass                    # reporting never breaks a solve
+
+        threading.Thread(target=beat, daemon=True).start()
+
+    def stop_heartbeat(self):
+        '''End heartbeat()'s thread;  safe to call more than once.'''
+        if self._stop is not None:
+            self._stop.set()
 
     #  ------------------------------------------------------------- per pass
 
@@ -266,6 +308,7 @@ class SolveProgress(object):
         dt_pass = now - self.t_last
         dt_tot = now - self.t_start
         self.t_last = now
+        self.passno = passno + 1
 
         #  getattr, not u.name:  this is REPORTING code, called on every pass
         #  of every solve, and it must not be able to break one.  kin_cl.unknown always
@@ -346,6 +389,7 @@ class SolveProgress(object):
 
            Guarded for the same reason as pass_done -- see there.'''
 
+        self.stop_heartbeat()
         try:
             self._finished(unknowns, exhausted)
         except Exception as e:
