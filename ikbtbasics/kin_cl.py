@@ -228,8 +228,8 @@ class unknown(object):
         assert (self.nsolutions >= 1), fs
         assert (self.nsolutions > 0), fs
 
-
-        print('            ', self.symbol, '=', self.solutions[0], '\n\n')
+        # below is a lot of command line history clutter but super hard to use / read
+        # print('            ', self.symbol, '=', self.solutions[0], '\n\n')
 
         self.derivation = [e for e in (self.eqntosolve, self.secondeqn)
                            if e is not None]

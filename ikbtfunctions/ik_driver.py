@@ -223,8 +223,8 @@ def emit_outputs(R, unks):
             ocp.write_checked_module(R)
             entries, jnames, B = dcond.analyze(R.name)
             dcond.write_text(R.name, entries, jnames)
-            R.ik_mode_sections = [dcond.calling_section(R.name, B),
-                                  dcond.degenerate_section(entries, jnames)]
+            R.ik_mode_sections = [ol.calling_section(R.name, B),
+                                  dcond.degenerate_section(entries, jnames, R.name)]
         except Exception as e:
             print('   no IK_checked%s.py -- %s: %s'
                   % (R.name, type(e).__name__, e))
