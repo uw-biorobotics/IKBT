@@ -17,3 +17,4 @@ t.*
 logs/
 graphs/
 .kateproject
+.claude/settings.local.json

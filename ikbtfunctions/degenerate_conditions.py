@@ -175,15 +175,16 @@ def analyze(name, seed=0):
 def degenerate_section(entries, jnames, name='<R>'):
     '''*Degenerate conditions* (degeneracy_fix_plan.md §3.5).'''
     L = [r'\section{Degenerate conditions}\label{sec:degenerate}', '',
-         r'Where a formula of the closed form breaks:  a denominator vanishes,'
-         r' both arguments of an atan2 do, or two branches meet (an arccosine'
+         r' Degenerate conditions are joint poses where a solution of the closed form breaks.',
+         r' For example, a denominator vanishes,'
+         r' both arguments of an atan2 are zero, or two branches meet (an arccosine'
          r' or arcsine argument of $\pm1$, a square root of zero).  At such a'
-         r' target symbolic mode can return a wrong joint-solution-vector or'
-         r' lose one;  checked mode warns, and repaired mode returns correct'
-         r' ones.  Each condition is classed numerically:  \emph{arm'
-         r' singularity} where $\mathrm{cond}(J)$ is huge (the arm itself'
-         r' loses a direction there), \emph{formula only} where the arm is'
-         r' regular (only the formula is at fault).', '']
+         r' target, IKBT symbolic mode can return a wrong joint-solution-vector or'
+         r' lose a solution. In  ``checked'' mode, the user is warned, and in ``repaired mode'' IKBT  returns  corrected solutions.'
+         r'   Each degenerate condition is given a cause:  \emph{arm'
+         r' singularity} (singular Jacobian matrix where $\mathrm{cond}(J)$ is huge,)'
+         r' and \emph{formula only} where the arm is'
+         r' not singular but only the solution formula is at fault.', '']
     if not entries:
         return L + ['This closed form has no formula that can degenerate.']
     #  Only the conditions found to occur.  "No zero found" almost always

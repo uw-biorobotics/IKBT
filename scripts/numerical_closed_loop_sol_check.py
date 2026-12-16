@@ -62,14 +62,15 @@ DEFAULT_ROBOTS = sorted(ROBOT_LIST)
 
 GEN_DIR = os.path.join('CodeGen', 'Python')
 
-#  Symbolic path:  an EVALUATED EXPRESSION either reproduces the pose or it
-#  does not, so this is float noise and nothing else.
+#  Both tolerances are on fk_miss() (below), in meters.
+#
+#  Symbolic path:  an EVALUATED EXPRESSION either reproduces the
+#  end-effector-pose or it does not, so this is float noise and nothing else.
 TOL = 1e-7
 
 #  Hybrid path:  looser on purpose.  This answer is the output of an ITERATIVE
-#  solve, not an evaluated expression -- solve_numeric() stops at
-#  metric <= 1e-9, and the max-abs matrix difference that corresponds to is a
-#  small multiple of that.  Holding it to 1e-7 would fail runs that converged
+#  solve, not an evaluated expression:  solve_numeric() stops at
+#  metric <= 1e-9.  Holding it to 1e-7 would fail runs that converged
 #  perfectly well.
 HYBRID_TOL = 1e-6
 
@@ -128,6 +129,28 @@ def load_mechanism(name):
         dh, vv, params, pvals, unks = robot_params(name)
         M, R, unks = kinematics_pickle(name, dh, params, pvals, vv, unks)
     return M
+
+
+#  HOW FAR FK(q) IS FROM T:  one measure for every check here, the metric of
+#  pose_error(),  sqrt(|dp|^2 + (w_rot*theta)^2)  with w_rot = L_reach, in
+#  meters.  It is the fk_error the generated IK reports, so "sound" here
+#  means the same number a user sees.  (A max over the 16 matrix entries
+#  would mix meters with unitless rotation entries.)
+_W_ROT = {}
+
+
+def w_rot_of(name):
+    '''L_reach of robot `name` (meters per radian), from its FK cache.'''
+    if name not in _W_ROT:
+        import ikbtbasics.numeric_ik as nik
+        _W_ROT[name] = nik.L_reach(load_mechanism(name))
+    return _W_ROT[name]
+
+
+def fk_miss(fk, q, T, w_rot):
+    '''How far FK(q) is from the end-effector-pose T, in meters.'''
+    import ikbtbasics.numeric_ik as nik
+    return nik.pose_error(np.asarray(fk(q), dtype=float), T, w_rot)[1]
 
 
 def revolute_joints(name):
@@ -281,7 +304,7 @@ def check_symbolic(name, verbose=False):
     for i, row in enumerate(sols):
         try:
             q = [float(row[k]) for k in jcol]
-            err = float(np.max(np.abs(np.asarray(fk(q), dtype=float) - T)))
+            err = fk_miss(fk, q, T, w_rot_of(name))
         except Exception as e:
             if verbose:
                 print('      branch %-3d unusable (%s)' % (i, type(e).__name__))
@@ -415,7 +438,7 @@ def check_hybrid(name, verbose=False):
         #  the quantity Phase II exists to remove, so it is measured rather
         #  than assumed.
         try:
-            e0 = float(np.max(np.abs(np.asarray(fk_true(seed), dtype=float) - T)))
+            e0 = fk_miss(fk_true, seed, T, w_rot_of(name))
         except Exception:
             e0 = float('inf')
         seed_err.append(e0)
@@ -433,8 +456,7 @@ def check_hybrid(name, verbose=False):
         if q_ref is None:
             continue
         try:
-            e1 = float(np.max(np.abs(
-                np.asarray(fk_true(q_ref), dtype=float) - T)))
+            e1 = fk_miss(fk_true, q_ref, T, w_rot_of(name))
         except Exception:
             continue
         final_err.append(e1)
@@ -531,7 +553,7 @@ def check_onevar(name, verbose=False):
     good = 0
     for i, s in enumerate(sols):
         try:
-            e = float(np.max(np.abs(np.asarray(fk_true(s['q']), dtype=float) - T)))
+            e = fk_miss(fk_true, s['q'], T, w_rot_of(name))
         except Exception:
             continue
         if e < TOL:
@@ -600,7 +622,7 @@ def check_redundant(name, verbose=False):
     ndof, fi = mod.NDOF, list(mod.FREE_INDEX)
     q_true = np.array([float(x) for x in Q_PROBE[:ndof]])
     T = np.asarray(fk(q_true), dtype=float)
-    miss = lambda q: float(np.max(np.abs(np.asarray(fk(q), dtype=float) - T)))
+    miss = lambda q: fk_miss(fk, q, T, mod.W_ROT)   # W_ROT = L_reach;  no FK cache needed
     rev = [bool(x) for x in mod.REVOLUTE]   # not revolute_joints():  no FK cache needed
 
     with contextlib.redirect_stdout(io.StringIO()):
@@ -1093,8 +1115,8 @@ def main_breaks(names, a):
             for T, q in targets:
                 with contextlib.redirect_stdout(io.StringIO()):
                     sols = [s for s in solve(T) if s['exists']]
-                ok = [s for s in sols if float(np.max(np.abs(
-                    np.asarray(fk_true(s['q']), dtype=float) - T))) < TOL]
+                ok = [s for s in sols
+                      if fk_miss(fk_true, s['q'], T, w_rot_of(name)) < TOL]
                 unsound += len(sols) - len(ok)
                 if cond(q) > BREAK_SINGULAR:
                     singular += 1
@@ -1130,8 +1152,8 @@ def main_breaks(names, a):
                     with contextlib.redirect_stdout(io.StringIO()):
                         sols = solve(T, repair=rep)
                     live = [s for s in sols if s['exists']]
-                    ok = [s for s in live if float(np.max(np.abs(
-                        np.asarray(fk_true(s['q']), dtype=float) - T))) < TOL]
+                    ok = [s for s in live
+                          if fk_miss(fk_true, s['q'], T, w_rot_of(name)) < TOL]
                     unsound += len(live) - len(ok)
                     hit = probe_recovered([s['q'] for s in live], list(q), rev)
                     if rep:

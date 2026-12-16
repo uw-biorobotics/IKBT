@@ -1,13 +1,26 @@
 # Prompts to Claude Code on IKBT
 
-146 log entries (108 of them prompts I typed), 2026-09-15 to 2026-10-03, across 15 sessions.
+359 entries (330 typed prompts, 29 interrupts), 2026-09-15 to 2026-12-15, across 31 sessions.  All times UTC.
 
-Extracted from ~/.claude-UW/projects/-home-blake-Ptmp-IKBT*/
+Written by `python3 -m scripts.prompt_history` from `IKdocs/prompt_log.jsonl`;  edit only the section *Notes*.  No prompts survive from about 2026-10-04 to 2026-11-17:  Claude Code had deleted those transcripts before they were copied here.
+
+## By week
+
+| week of | active days | typed prompts | interrupts |
+|---|---|---|---|
+| 2026-09-14 | 2 | 32 | 9 |
+| 2026-09-21 | 3 | 19 | 3 |
+| 2026-09-28 | 5 | 57 | 4 |
+| 2026-11-09 | 1 | 10 | 0 |
+| 2026-11-16 | 4 | 38 | 1 |
+| 2026-11-30 | 5 | 87 | 7 |
+| 2026-12-07 | 4 | 63 | 2 |
+| 2026-12-14 | 2 | 24 | 3 |
 
 
-## Statistics
+## Notes
 
-Snapshot of 146 log entries, 2026-09-15 to 2026-10-03 (18 calendar days, 10 of them active). All times UTC.
+Written by hand, not updated by the script.  Snapshot of 146 log entries, 2026-09-15 to 2026-10-03 (18 calendar days, 10 of them active). All times UTC.
 
 ### Effort
 
@@ -271,19 +284,6 @@ Wait, we're off track.   No numerical solutions.   looking at new Revised plan: 
 ```
 
 
-**03:33 UTC · session 75c2e8e7**
-
-```
-<task-notification>
-<task-id>bvblf9lez</task-id>
-<tool-use-id>toolu_01R35CAcguCMHbNAda2c3TGN</tool-use-id>
-<output-file>/tmp/claude-1000/-home-blake-Ptmp-IKBT/75c2e8e7-4ee4-4590-8676-3e56109deaa7/tasks/bvblf9lez.output</output-file>
-<status>completed</status>
-<summary>Background command "Run three-robot check in background" completed (exit code 0)</summary>
-</task-notification>
-```
-
-
 **03:38 UTC · session 75c2e8e7**
 
 ```
@@ -414,19 +414,6 @@ Go
 ```
 
 
-**03:19 UTC · session 212cdf3d**
-
-```
-<task-notification>
-<task-id>b00u6rcfe</task-id>
-<tool-use-id>toolu_01DRcULdePrSdSABQvgUzvgj</tool-use-id>
-<output-file>/tmp/claude-1000/-home-blake-Ptmp-IKBT/212cdf3d-c1f9-4b69-8b3f-fe8083436e58/tasks/b00u6rcfe.output</output-file>
-<status>completed</status>
-<summary>Background command "Wait for the KinovaLite gate row" completed (exit code 0)</summary>
-</task-notification>
-```
-
-
 **03:44 UTC · session 212cdf3d**
 
 ```
@@ -549,26 +536,6 @@ addressed earlier.
 **03:34 UTC · session f8d0deb6**
 
 ```
-<task-notification>
-<task-id>bip3tqkqd</task-id>
-<tool-use-id>toolu_019usZKwmu4nmrngB5CeMGPm</tool-use-id>
-<output-file>/tmp/claude-1000/-home-blake-Ptmp-IKBT/f8d0deb6-5c79-4dfa-b6ff-a7a81f0850dc/tasks/bip3tqkqd.output</output-file>
-<status>completed</status>
-<summary>Background command "Re-validate on a different pose seed" completed (exit code 0)</summary>
-</task-notification>
-```
-
-
-**03:34 UTC · session f8d0deb6**
-
-```
-[Request interrupted by user for tool use]
-```
-
-
-**03:34 UTC · session f8d0deb6**
-
-```
 [Request interrupted by user for tool use]
 ```
 
@@ -577,19 +544,6 @@ addressed earlier.
 
 ```
 Can you tell me what you are doing?  and how it is going?
-```
-
-
-**03:39 UTC · session f8d0deb6**
-
-```
-<task-notification>
-<task-id>bi9wyspva</task-id>
-<tool-use-id>toolu_01KknBmHUaJq211xiFMUpkC6</tool-use-id>
-<output-file>/tmp/claude-1000/-home-blake-Ptmp-IKBT/f8d0deb6-5c79-4dfa-b6ff-a7a81f0850dc/tasks/bi9wyspva.output</output-file>
-<status>completed</status>
-<summary>Background command "Run the fast gate" completed (exit code 0)</summary>
-</task-notification>
 ```
 
 
@@ -659,110 +613,6 @@ for "ndof" - exactly what do you need me to approve here?   Wiping: yes, use Cod
 ```
 
 
-**04:47 UTC · session e9bcc6ee**
-
-```
-<task-notification>
-<task-id>bsh12dhxo</task-id>
-<tool-use-id>toolu_01Q5JxVsTRkmKXiDdsq3LoEC</tool-use-id>
-<output-file>/tmp/claude-1000/-home-blake-Ptmp-IKBT/e9bcc6ee-5894-4fb0-9be5-6054079df218/tasks/bsh12dhxo.output</output-file>
-<status>completed</status>
-<summary>Background command "Run the full 32-robot baseline sweep in background" completed (exit code 0)</summary>
-</task-notification>
-```
-
-
-**05:05 UTC · session e9bcc6ee**
-
-```
-<task-notification>
-<task-id>btpulcr7q</task-id>
-<tool-use-id>toolu_019M2KuGMksVtX7uZdDqWLed</tool-use-id>
-<output-file>/tmp/claude-1000/-home-blake-Ptmp-IKBT/e9bcc6ee-5894-4fb0-9be5-6054079df218/tasks/btpulcr7q.output</output-file>
-<status>completed</status>
-<summary>Background command "Run the 5-robot gate after Phase 1" completed (exit code 0)</summary>
-</task-notification>
-```
-
-
-**05:14 UTC · session e9bcc6ee**
-
-```
-<task-notification>
-<task-id>byya4pucr</task-id>
-<tool-use-id>toolu_017b5AWJZVifrzt8T4zsYi5i</tool-use-id>
-<output-file>/tmp/claude-1000/-home-blake-Ptmp-IKBT/e9bcc6ee-5894-4fb0-9be5-6054079df218/tasks/byya4pucr.output</output-file>
-<status>completed</status>
-<summary>Background command "Run leavestest after Phase 2" completed (exit code 0)</summary>
-</task-notification>
-```
-
-
-**05:16 UTC · session e9bcc6ee**
-
-```
-<task-notification>
-<task-id>bb6obs3vm</task-id>
-<tool-use-id>toolu_01Dv1yB5TxtnRzncwqv8CsSY</tool-use-id>
-<output-file>/tmp/claude-1000/-home-blake-Ptmp-IKBT/e9bcc6ee-5894-4fb0-9be5-6054079df218/tasks/bb6obs3vm.output</output-file>
-<status>completed</status>
-<summary>Background command "Re-run leavestest after the fixture fix" completed (exit code 0)</summary>
-</task-notification>
-```
-
-
-**05:27 UTC · session e9bcc6ee**
-
-```
-<task-notification>
-<task-id>bh3shxc22</task-id>
-<tool-use-id>toolu_014RFQS7hz1cvVoK4yo3T2s5</tool-use-id>
-<output-file>/tmp/claude-1000/-home-blake-Ptmp-IKBT/e9bcc6ee-5894-4fb0-9be5-6054079df218/tasks/bh3shxc22.output</output-file>
-<status>completed</status>
-<summary>Background command "Snapshot Phase 2 and run the gate" completed (exit code 0)</summary>
-</task-notification>
-```
-
-
-**05:39 UTC · session e9bcc6ee**
-
-```
-<task-notification>
-<task-id>bvw1fjbei</task-id>
-<tool-use-id>toolu_01PokGZaUNQyVJvhssJmijEa</tool-use-id>
-<output-file>/tmp/claude-1000/-home-blake-Ptmp-IKBT/e9bcc6ee-5894-4fb0-9be5-6054079df218/tasks/bvw1fjbei.output</output-file>
-<status>completed</status>
-<summary>Background command "Snapshot Phase 3 and run the gate" completed (exit code 0)</summary>
-</task-notification>
-```
-
-
-**05:56 UTC · session e9bcc6ee**
-
-```
-<task-notification>
-<task-id>bwfqbogi6</task-id>
-<tool-use-id>toolu_016GwBynGvyVqthA7VoDvqbw</tool-use-id>
-<output-file>/tmp/claude-1000/-home-blake-Ptmp-IKBT/e9bcc6ee-5894-4fb0-9be5-6054079df218/tasks/bwfqbogi6.output</output-file>
-<status>completed</status>
-<summary>Background command "Snapshot Phase 4 and run the gate" completed (exit code 0)</summary>
-</task-notification>
-```
-
-
-**06:48 UTC · session e9bcc6ee**
-
-```
-<task-notification>
-<task-id>bi3nsfvcw</task-id>
-<tool-use-id>toolu_01K2qfDpUyitWR5UAqMB6iwt</tool-use-id>
-<output-file>/tmp/claude-1000/-home-blake-Ptmp-IKBT/e9bcc6ee-5894-4fb0-9be5-6054079df218/tasks/bi3nsfvcw.output</output-file>
-<status>completed</status>
-<summary>Background command "Snapshot Phase 5 and run the final full sweep with diff" completed (exit code 0)</summary>
-</task-notification>
-```
-
-
 **14:17 UTC · session e9bcc6ee**
 
 ```
@@ -781,19 +631,6 @@ It seems that our unit tests should delete the pickles?  or maybe move the pickl
 
 ```
 Good - do all these new changes.
-```
-
-
-**14:50 UTC · session e9bcc6ee**
-
-```
-<task-notification>
-<task-id>b86082jib</task-id>
-<tool-use-id>toolu_019TyB69Apmxv4jy5WbDpom3</tool-use-id>
-<output-file>/tmp/claude-1000/-home-blake-Ptmp-IKBT/e9bcc6ee-5894-4fb0-9be5-6054079df218/tasks/b86082jib.output</output-file>
-<status>completed</status>
-<summary>Background command "Document in TESTING.md and run the gate" completed (exit code 0)</summary>
-</task-notification>
 ```
 
 
@@ -853,19 +690,6 @@ OK, let's go ahead with part 1.   Keep the note about part 2 for later.
 ```
 
 
-**15:50 UTC · session e9bcc6ee**
-
-```
-<task-notification>
-<task-id>bov0mlvwt</task-id>
-<tool-use-id>toolu_01Y5UH4yS7Xsbna7pVFhP2kL</tool-use-id>
-<output-file>/tmp/claude-1000/-home-blake-Ptmp-IKBT/e9bcc6ee-5894-4fb0-9be5-6054079df218/tasks/bov0mlvwt.output</output-file>
-<status>completed</status>
-<summary>Background command "Run the gate after the simu_id consolidation" completed (exit code 0)</summary>
-</task-notification>
-```
-
-
 **15:52 UTC · session e9bcc6ee**
 
 ```
@@ -884,19 +708,6 @@ yes, apply those names
 
 ```
 try resuming, wifi is back
-```
-
-
-**17:24 UTC · session e9bcc6ee**
-
-```
-<task-notification>
-<task-id>b22oyp74m</task-id>
-<tool-use-id>toolu_01Y3pZJpbbMwVcu6E8KH85Yw</tool-use-id>
-<output-file>/tmp/claude-1000/-home-blake-Ptmp-IKBT/e9bcc6ee-5894-4fb0-9be5-6054079df218/tasks/b22oyp74m.output</output-file>
-<status>completed</status>
-<summary>Background command "Run the gate after the rename" completed (exit code 0)</summary>
-</task-notification>
 ```
 
 
@@ -975,32 +786,6 @@ OK, let's go ahead and remove line 79 so that it runs in the repo top level -- r
 ```
 
 
-**17:56 UTC · session 044ba3cf**
-
-```
-<task-notification>
-<task-id>bffp0rtq5</task-id>
-<tool-use-id>toolu_01HtumzNkTSt4YxSoYxsFBza</tool-use-id>
-<output-file>/tmp/claude-1000/-home-blake-Ptmp-IKBT/044ba3cf-587c-4f2b-93ce-375e6a951cf3/tasks/bffp0rtq5.output</output-file>
-<status>completed</status>
-<summary>Background command "Re-solve the remaining UNCHECKABLE robots" completed (exit code 0)</summary>
-</task-notification>
-```
-
-
-**18:41 UTC · session 044ba3cf**
-
-```
-<task-notification>
-<task-id>bp5epkj5e</task-id>
-<tool-use-id>toolu_0165DrskPoET5jL78JJzTy2b</tool-use-id>
-<output-file>/tmp/claude-1000/-home-blake-Ptmp-IKBT/044ba3cf-587c-4f2b-93ce-375e6a951cf3/tasks/bp5epkj5e.output</output-file>
-<status>completed</status>
-<summary>Background command "Full baseline sweep, final generator" completed (exit code 0)</summary>
-</task-notification>
-```
-
-
 ### 2026-10-01
 
 
@@ -1029,32 +814,6 @@ OK.  I'm afraid you've over generalized the goal of no new installs.  For the Ge
 
 ```
 Sorry I think I hit answer before I was ready.   Why should we duplicate the headers into each robot's dir??  Also, the BT only produces one solution per robot (wether it's symbolic, one-var, or hybrid) so I don't see why more elaborate names of the dir are necessary.  The artifact name is enough.
-```
-
-
-**00:38 UTC · session a20b78d0**
-
-```
-<task-notification>
-<task-id>b4d2nu08m</task-id>
-<tool-use-id>toolu_01Lhqqh58CwNTQy1erpxAzG5</tool-use-id>
-<output-file>/tmp/claude-1000/-home-blake-Ptmp-IKBT/a20b78d0-ea31-4603-be2d-79d69d12d039/tasks/b4d2nu08m.output</output-file>
-<status>completed</status>
-<summary>Background command "Solve Panda via the hybrid path" completed (exit code 0)</summary>
-</task-notification>
-```
-
-
-**00:44 UTC · session a20b78d0**
-
-```
-<task-notification>
-<task-id>bo9x051z5</task-id>
-<tool-use-id>toolu_01WvoH6V9oWzXQMrurFjMYih</tool-use-id>
-<output-file>/tmp/claude-1000/-home-blake-Ptmp-IKBT/a20b78d0-ea31-4603-be2d-79d69d12d039/tasks/bo9x051z5.output</output-file>
-<status>completed</status>
-<summary>Background command "Run the fast gate across all BT paths" completed (exit code 0)</summary>
-</task-notification>
 ```
 
 
@@ -1107,19 +866,6 @@ Would it be better to do the path.isdir()'s for all needed folders at the start 
 
 ```
 OK nevermind.  We'll stick with distributing the isdir()'s.
-```
-
-
-**02:36 UTC · session aae9cf6e**
-
-```
-<task-notification>
-<task-id>b1jodgsfs</task-id>
-<tool-use-id>toolu_01UKJnjHdR9PkSUWwXV7bnRi</tool-use-id>
-<output-file>/tmp/claude-1000/-home-blake-Ptmp-IKBT-CodeGen-Cpp-PumaCppCode/aae9cf6e-709c-4c61-a183-2197edb957dc/tasks/b1jodgsfs.output</output-file>
-<status>completed</status>
-<summary>Background command "Confirm suite result and run the fast robot gate" completed (exit code 0)</summary>
-</task-notification>
 ```
 
 
@@ -1186,19 +932,6 @@ I see my conceptual disconnect.   I think the code outputs should be as consiste
 
 ```
 Refining further, why shouldn't all solving functions needed for a robot (FK, Jacobian, IK(any method)) which are specific to the robot be in a single file (e.g. Puma.cpp) callable for use in applications and tests etc.?   Then generic solving code goes into the .h files as it does now.
-```
-
-
-**00:45 UTC · session e6b169bb**
-
-```
-<task-notification>
-<task-id>b9uzuxhss</task-id>
-<tool-use-id>toolu_01RwupmJBhyhYFAifs1xqJNm</tool-use-id>
-<output-file>/tmp/claude-1000/-home-blake-Ptmp-IKBT/e6b169bb-b92e-4237-98c6-ece051ab8892/tasks/b9uzuxhss.output</output-file>
-<status>failed</status>
-<summary>Background command "Run the C++ compile gate" failed with exit code 143</summary>
-</task-notification>
 ```
 
 
@@ -1277,3 +1010,1730 @@ I have made edits to @IKdocs/CPP_API.md for clarity and the targeted audience.  
 ```
 Would it be possible to retrieve all the prompts I have made to you on this project?   How far back can we go?
 ```
+
+
+### 2026-11-14
+
+
+**18:14 UTC · session b15e6397**
+
+```
+I would like to develop yet another feature, I have created a new branch "FeatureLongReport" for this work.   The idea is that in
+  our current report the solution is given with no derivation.  I would like a command line option in ikSolver.py which would
+  generate an optional expansion of the section, " Solutions in Generic Form" section so that each symbolic solution would include the original equation(s) from which it was solved.  If the equations solved are not part of the original FK equaion (e.g. Td = 01T*12T...) then the tranformed equation from which it comes should also be there.   It should be possible to accumulate these equations when a BT leaf is going to declare Success.  Give me a plan.
+```
+
+
+**18:35 UTC · session b15e6397**
+
+```
+I'm kind of a fan of hash codes.  It seems like you could generate a 5 digit hash (only has to be unique per robot) to tag each equation with.  Then a solver can store just a few hashs and a dict can hold all the properties and origin of each equation. Does that sound like a simplification?
+```
+
+
+**18:37 UTC · session b15e6397**
+
+```
+by hash I just really meant a kind of UUID code (random hash)
+```
+
+
+**18:40 UTC · session b15e6397**
+
+```
+OK, please do not prioritize my suggestion.   Plan to do it the way you think is optimal.
+```
+
+
+**18:43 UTC · session b15e6397**
+
+```
+in case I don't remember, please add a second comand line flag:  --longreport (with same result).   Go.
+```
+
+
+**19:07 UTC · session b15e6397**
+
+```
+
+
+<pasted_content id="5981">
+
+p3 ikSolver.py 27W_hw5p3 --long
+
+          Running IK solution
+
+
+
+
+Traceback (most recent call last):
+  File "/home/blake/Ptmp/IKBT/ikSolver.py", line 200, in <module>
+    main(argv)
+    ~~~~^^^^^^
+  File "/home/blake/Ptmp/IKBT/ikSolver.py", line 103, in main
+    print('             Working on '+robot)
+                                     ^^^^^
+UnboundLocalError: cannot access local variable 'robot' where it is not associated with a value
+</pasted_content id="5981">
+```
+
+
+**19:10 UTC · session b15e6397**
+
+```
+That was my screw up - I was trying to restore just ikbtfunctions/ikRobots.py.   I want to test the long report on the robot '27W_5p3'
+```
+
+
+**20:41 UTC · session b15e6397**
+
+```
+looking over the solutions to 27W_5p3, I notice that the "simultaneous equations" and "atan2()" solution method see quite similar.  Are they actually two different leaves for the same thing? In particular, you might expect simultaneous equations to solve two equations for two unknows using e.g. Cramer's rule, but the output is one variable with atan2()?????
+```
+
+
+**20:44 UTC · session b15e6397**
+
+```
+Sounds good. please implement the fix.
+```
+
+
+**22:49 UTC · session b15e6397**
+
+```
+long report and bug fix can be combined into one commit.
+```
+
+
+### 2026-11-19
+
+
+**20:18 UTC · session befbb31b**
+
+```
+Looking at the files @IKdocs/redundant_arms_feasibility.md and @IKdocs/manip_subspace.md, can you make a start at a high level design overview for this major new feature??  Specify user workflow, changes to top-level BT, new modules needing to be developed.
+```
+
+
+**21:44 UTC · session befbb31b**
+
+```
+OK I've reviewed @IKdocs/redundancy_design.md up through line 192.   I have added my comments in the form: {BH: comment}  Please have a look at the comments and consider revisions to this design document...
+```
+
+
+**22:00 UTC · session befbb31b**
+
+```
+from section 0:  " When kr = 1 it has one entry; it is
+  never a single joint by assumption." aren't you confusing vector length with a joint number?
+```
+
+
+**22:02 UTC · session befbb31b**
+
+```
+we had a old assumption about single joint but that's not helpful info to keep around.   Generally, wrong initial assumptions do not belong here (even if in previous versions)
+```
+
+
+**23:05 UTC · session befbb31b**
+
+```
+The new section: "**Why any joint is declared free.** " is interesting and thought provoking.  Is the strategy described an expedient?  It seems more general to say that a n-m dimensional self-motion manifold *could* project onto e.g. all the joints right?  With the Moore-penrose pseudo inverse method, are n-m joints "freed"?  (I don't recall that).   What about maximizing "merit" on all joints in the manipulator subject to the end-effector pose constraint??
+```
+
+
+**23:11 UTC · session befbb31b**
+
+```
+yes, please make these two edits.   Seems like there's good analysis there.  Could you write up the above answer to my question in LaTex (still in IKdocs for now)?   I want to run it by some experts.
+```
+
+
+### 2026-11-20
+
+
+**01:07 UTC · session befbb31b**
+
+```
+for 2 Definintion of Joint Charts, the definition needs to be more explicit.   THere's good stuff in that section, but no equation or mathematical object is specifically called out as the "Joint Chart" itself.   Please add that.
+```
+
+
+**17:23 UTC · session befbb31b**
+
+```
+Definition is improved.   Notation wise, qr confused me  because as I understood it it is NOT the null space joints (r=redundant) but rather the mxm space joints ---right??   could you rename it? maybe qt?  Did I get that right?
+```
+
+
+**17:25 UTC · session befbb31b**
+
+```
+Great.   Now question, constraining the solved-joints for symbolic solution, combined with DLS of the null space w.r.t. a merit is the core of this approach, which nicely generalizes to redundancy for n<6.   Based on the literature you've looked at, is this fundamentally new?  or what has been done before??
+```
+
+
+**17:35 UTC · session befbb31b**
+
+```
+Yes, please add a related work section -- for now make it an appendix.   Make note in that appendix the points in "to check before claiming any of this."
+```
+
+
+### 2026-11-21
+
+
+**17:17 UTC · session befbb31b**
+
+```
+I have reviewed the latex and added comments ({\bf BH: comment...}) into the file.   I saved the prior version as @IKdocs/self_motion_cordinates_prevVersion.pdf.  Please review and revise accordingly.
+```
+
+
+**17:41 UTC · session befbb31b**
+
+```
+How about some diagrams illustrating matrix dimensions for various cases??   Also a diagram illustrating elbow-angle on a 7dof arm??    (tikz is good).
+```
+
+
+**20:35 UTC · session befbb31b**
+
+```
+some observations:  the illustrations of matrix sizes have a problem that vertical lines inside do not align properly to indicate columns.   Another one is that N should be defined a little more clearly before it is used. Finally,  I downloaded Diankov's thesis (Automated Construction of Robotic Manipulation Programs.pdf) in which Chapter 4 goes into IKFast.   Could you review chapter 4 with regard to our novelty?  We should have a little bit more detail in this report on the metrics we use to select \psi_p. It seems IKFast requires manual user into to choose it.
+```
+
+
+**23:52 UTC · session befbb31b**
+
+```
+I disagree with your assertion about automatic choice of one or more free variables for IK.  At best it vaguely suggests an automatic algorithm, but it can just as well be read "if IK fails, the *user* can try a joint closer to the base "..
+```
+
+
+**23:58 UTC · session befbb31b**
+
+```
+Great - this seems to be coming together.    I thought of an interesting use case beyond:  n>6 arms, and n>m arms.  That is a 6DOF arm configured to hold a drill.  We can treat this as a kinematically singular rendundant arm if we assume the drilling axis is colinear with Axis 6.   Although row 6 of the Jacobian for this robot would be [0,0,0,0,0,1], we could replace it with zero
+```
+
+
+**23:58 UTC · session befbb31b**
+
+```
+[Request interrupted by user]
+```
+
+
+### 2026-11-22
+
+
+**00:00 UTC · session befbb31b**
+
+```
+since axis 6 is superfluous.  We could just lock it at \theta_6=0.  The end effector pose would be specified by an xyz position plus a two-parameter orientation matrix such as pitch-yaw-(roll=0) rotation matrix (for m=5).  So actually we have n=5,m=5 and should get an analytical solution within our existing framework.
+```
+
+
+**00:29 UTC · session befbb31b**
+
+```
+You are right about roll=0 that was bad!   Instead just multply the pitch and yaw rotations to get the target orientation - a 2-parameter family.   Thing is if we solve 6x6 as today there is a finite set of solutions, BUT in a drilling task the arm should be able to reach a 1-D manifold of orientations around Z6.   Again we assume that the drillspinning axis is colinear with Z6.
+```
+
+
+**00:35 UTC · session befbb31b**
+
+```
+Hmm,  let's say I'm drilling but I generate solutions using all three of pitch/yaw/roll.  EVERY roll angle satisfies the drilling task becuase the drill is spinning on Z6 BUT, depending on all joints, some roll angles might not be reachable (even without joint limits).   Let's say there are 30deg of free roll motion where there is a solution everywhere and I vary roll sinusoidally over time.   Doesn't this look a lot like e.g. a 7dof arm varying its elbow angle??
+```
+
+
+**00:38 UTC · session befbb31b**
+
+```
+But why can't we just treat that as m=5, n=6??
+```
+
+
+**00:46 UTC · session befbb31b**
+
+```
+OK. I'm going to drop this for now.   I'd prefer that you write up the specific drilling case as a new LaTex document (refering to our current one of course).
+```
+
+
+**01:11 UTC · session befbb31b**
+
+```
+Yes, I think this quote: "unspecified task coordinates become declared extra unknowns."   I'd like to see the "cleanest" formulation of the drilling setup in our n,m,p system.
+```
+
+
+**01:17 UTC · session befbb31b**
+
+```
+NVM - let's drop the drilling thing.
+```
+
+
+**01:21 UTC · session befbb31b**
+
+```
+Open items:  1) yes - update the md files to better notation.  2) Yes let's check it now.  3) redundant_solvers has been merged into main (without completion).  Let's stay with KinRedunancy which is intendent to be finishing the plan and implementation.
+```
+
+
+**01:26 UTC · session befbb31b**
+
+```
+Add Friedman et al. 2010 to the sources.  It seems she developed the one-variable method in same year as Diankov.
+```
+
+
+**01:33 UTC · session befbb31b**
+
+```
+Please add the detail back in because it is a key innovation we're working on- choosing the variable which unlocks the most solvable equations.
+```
+
+
+**01:43 UTC · session befbb31b**
+
+```
+Yes, please update and check without increasing length of doc.
+```
+
+
+**19:53 UTC · session befbb31b**
+
+```
+Please explain the "Either way, it needs a toy pole case next to the existing IK_TOY_EDGE test, and a re-run of the multistart completeness measurement on C-Arm. " from first principles
+```
+
+
+**19:58 UTC · session befbb31b**
+
+```
+Can we keep around a signed error adn look for a sign change in the neighborhood of spikes in the error magnitude??
+```
+
+
+**19:58 UTC · session befbb31b**
+
+```
+Can we keep around a signed error around and look for a sign change in the neighborhood of spikes in the error magnitude??
+```
+
+
+**20:14 UTC · session befbb31b**
+
+```
+any prediction when it will finish?
+```
+
+
+**20:24 UTC · session befbb31b**
+
+```
+When the arm is near a singularity, do we need this accuracy?   aren't we splitting hairs here?
+```
+
+
+**20:26 UTC · session befbb31b**
+
+```
+Let's adapt the plan to handle these cases with find-then-polish.   There can even be a list of generic cases such as 1/cos() and atan2(0,0).
+```
+
+
+**20:42 UTC · session befbb31b**
+
+```
+the atan2(y,x/D) case generalizes to atan2(y/D,x) too right?
+```
+
+
+**20:45 UTC · session befbb31b**
+
+```
+can you devise a simple test to see if it is possible for D to go to zero for any expression which depends on joints and parameters?
+```
+
+
+**20:57 UTC · session befbb31b**
+
+```
+OK this sounds like what the liturature calls "algorithmic singularities" - can you confirm that?
+```
+
+
+**21:03 UTC · session befbb31b**
+
+```
+I agree with "what this means for...".(all three points).   Regarding novelty, when in doubt, cite prior contributions.
+```
+
+
+**21:06 UTC · session befbb31b**
+
+```
+Do we have enough concepts here to put in a robust degeneracy fix into main/V3.0???  If so, create a plan for that.
+```
+
+
+**21:14 UTC · session befbb31b**
+
+```
+OK, now, in the last week or two we have done a lot of work on a plan for kinematic redundancy.  Now I need a 1-page or so .md file giving an overview of how far out ahead of actual code we are.   Give a very high level plan for moving all this work forward into a possible IKBT4.0.
+```
+
+
+### 2026-12-02
+
+
+**02:09 UTC · session df4f6e92**
+
+```
+I've been reviewing @IKdocs/redundancy_design.md @IKdocs/IKBT4_status_and_roadmap.md, and @IKdocs/degeneracy_fix_plan.md, including some comments labeled "{BH: ... }".    Could you please review those and revise the plans or ask for clarifications?
+```
+
+
+### 2026-12-03
+
+
+**01:32 UTC · session df4f6e92**
+
+```
+Question Answers:   1) First can you clarify what inv_dc actually means again?
+```
+
+
+**02:24 UTC · session df4f6e92**
+
+```
+OK so can we confine the inv_dc() calls to the generated numeric code?
+```
+
+
+**02:26 UTC · session df4f6e92**
+
+```
+I like (b) as well.   Ideally the IK returns a constant number of joint-solution-vectors but in degenerate situations there are NaN elements.
+```
+
+
+**04:06 UTC · session df4f6e92**
+
+```
+1. Level 1 should include the rows containing NaN.  User code to select between the joint-solution-vectors is a non-trivial piece that, after all rejects B-1 of the poses all the time!    Giving it a NaN detector is a pretty easy fix.   2) Yes, m=3 because only 3 values (x,y,\theta_4) define the end-effector-pose.   3) If you cannot find true link lengths for this 1980's arm, then assume 1 for l_i and 0.1 for d_i if non-zero.  Consider adding a more modern 7dof test arm.  4) better make a list of the name and dict keys so I can answer one at a time.  5) My main separation point was between pure symbolic and hybrid symbolic+numerical solvers.  Not sure what is being asked here.  6) Yes, make joint-solution-vector the standard term.
+```
+
+
+**04:36 UTC · session df4f6e92**
+
+```
+1, 2 - good.  3. I've added the RR7 dimensions from Kreutz-Delgado et al. 4. I'll look at @IKdocs/degeneracy_fix_plan.md 5. check. 6. good.
+```
+
+
+**04:49 UTC · session df4f6e92**
+
+```
+I've noticed the notion of "levels" is not clearly defined and spelled out.   I get that it represents implmentation stages and that is good. In @IKdocs/IKBT4_status_and_roadmap.md there are also stages refered to as P0, P1 etc.    @IKdocs/IKBT4_status_and_roadmap.md must start with a clear list of the implementation stages and numbering should be unified in all documents.  Other docs should refer the reader to @IKdocs/IKBT4_status_and_roadmap.md when implementation "levels" are first used.
+```
+
+
+**04:54 UTC · session df4f6e92**
+
+```
+The listed IK modes do not enumerate "one-variable" and "hybrid" modes.   Where does this list fit in the current top-level of the BT?   Do you propose a new top level selector??
+```
+
+
+**04:57 UTC · session df4f6e92**
+
+```
+When you say " 4.0 adds the redundant path" that is confusing with S5.   Also S6 "Seven Joints" what about 8 or 9?? or for that matter the 4R planar case??
+```
+
+
+**20:12 UTC · session 6a3aefb3**
+
+```
+I'd like to review all the .md documents in IKdocs/ which are dated 2-Dec-2026.   This is a high level review for two aspects.   1) Is the plan consistent and clear for all steps of the upcoming development process for IKBT v4.0?   2) are notations, terms, numbering systems consistent throughout?   As agreed, @IKdocs/IKBT4_status_and_roadmap.md should rule in case of discrepancies.    Finally, present a concise statement of the steps and assess whether or not their goals are sufficiently clear and that they form a consisten whole.  Take your time.  Minor corrections can be made during this review.
+```
+
+
+**22:06 UTC · session 6a3aefb3**
+
+```
+Question answers:  1) Let's standardize the return to be a vector containing B dictionaries, one for each joint-solution-vector. An exception could be the redundant arms which have "B=\infty" (if you get my meaning).  In that case there can be a single dictionary containing solution equations or redundancy solution methods.    This exposes a design gap: dictionaries are great in
+```
+
+
+**22:06 UTC · session 6a3aefb3**
+
+```
+[Request interrupted by user]
+```
+
+
+**22:06 UTC · session 6a3aefb3**
+
+```
+python, but
+```
+
+
+**22:10 UTC · session 6a3aefb3**
+
+```
+Question answers:  1) Let's standardize the return to be a vector containing B dictionaries, one for each joint-solution-vector. An exception could be the redundant arms which have "B=\infty" (if you get my meaning).  In that case there can be a single dictionary containing solution equations or redundancy solution methods.    This exposes a design gap: dictionaries are great in python, but what do we do in the generated C++ code?   Also, the relevant dictinary for a given arm solution should have a definition in the LaTex report so the end user can understand it.   2) Yes, let's put in planar 5R in S0.  3) Let's stay in KinRedunancy branch.   If these answers are clear, go ahead and implement this and commit the .md docs.
+```
+
+
+**22:18 UTC · session 6a3aefb3**
+
+```
+Maybe we can just drop Planar6R until needed?
+```
+
+
+**22:22 UTC · session 6a3aefb3**
+
+```
+Question:  are we just still adding these robots into @ikbtfunctions/ik_robots.py ?    I think it's time we refactor @ikbtfunctions/ik_robots.py to convert every robot definition into a .json file, keep them in a new directory IKBT/Robot_Models, name them after their current robot_name.json, and read the selected robot json when the BT starts up.   These can go into S0.  Comments?
+```
+
+
+**22:30 UTC · session 6a3aefb3**
+
+```
+3. I agree with the loader validating, but I would leave it up to the user to commit or not.  other points are fine.  Another nice-to-have, for human usability, how feasibile is it to have command line tab-completion of robot names when we invoke ikSolver?   next best thing: if a .json is not found, print the two or three most similar robot names to what was typed.
+```
+
+
+**22:36 UTC · session 6a3aefb3**
+
+```
+Let's do only "Did-you-mean" and not tab completion of bare names. Also still unclear on point 3.  If a .json is invalid, I want ikSolver to stop and print diagnostic info for the user to fix it.
+```
+
+
+**22:39 UTC · session 6a3aefb3**
+
+```
+Great. For this project, leave 27W_5p3 and Sims11 alone and a user needing them can do the fix.  If they are needed for a test suite let me know.
+```
+
+
+**22:41 UTC · session 6a3aefb3**
+
+```
+Sure, change the plan to make the simple fix to Sims11.  Then commit and push!
+```
+
+
+**22:49 UTC · session 6a3aefb3**
+
+```
+we don't have to commit the pdfs b/c they are genated from .tex files (which I believe ARE tracked).   Let's launch S0!
+```
+
+
+### 2026-12-04
+
+
+**04:45 UTC · session 6a3aefb3**
+
+```
+I think we have a problem with the term "sweep"  where is it defined?  Is it used with multiple meanings?   Identify ways it is used and propose clearer more specific term(s).
+```
+
+
+**04:54 UTC · session 6a3aefb3**
+
+```
+Terms:  "A" - needs more context "baseline" is too generic.   Do you mean "test robot set"??    Still a little heavy on the test-engineering jargon.    "B" Same point as with "A".   "C" good as proposed.  "D" "traverse the self motion" sounds good. "-" I don't understand this one.
+```
+
+
+**04:58 UTC · session 6a3aefb3**
+
+```
+Generally OK.  For "B", couldn't a robot belong to more than one "test robot set"?  For example Puma might belong to a set of 5 robots for quick testing as well as the comprehensive set of 32 robots...
+```
+
+
+**05:02 UTC · session 6a3aefb3**
+
+```
+"B" is getting kind of arcane.   Can we simplify?   Let's define "test-robot-set" as any set of robot names.  "reasons" for
+```
+
+
+**05:02 UTC · session 6a3aefb3**
+
+```
+[Request interrupted by user]
+```
+
+
+**05:04 UTC · session 6a3aefb3**
+
+```
+"B" is getting kind of arcane.   Can we simplify?   Let's define "test-robot-set" as any set of robot names.  "reasons" no longer belong to the robot (or its json), but code comments can convey the rationale behind each test-robot-set. The sets can be hard coded as they currently are.
+```
+
+
+**05:10 UTC · session 6a3aefb3**
+
+```
+can you clarify how the term "gate" is being used here?
+```
+
+
+**05:13 UTC · session 6a3aefb3**
+
+```
+OK let's make these substitutions for "gate".   Also didn't we make a new term for "baseline"??  what about the "robot_baseline --gate" command above?
+```
+
+
+**05:16 UTC · session 6a3aefb3**
+
+```
+Yes, I can wait.
+```
+
+
+**06:01 UTC · session 6a3aefb3**
+
+```
+OK, let's push and then start S1
+```
+
+
+**06:04 UTC · session 6a3aefb3**
+
+```
+[Request interrupted by user for tool use]
+```
+
+
+**06:04 UTC · session a405ae90**
+
+```
+review the last two or three commits and then @IKdocs/IKBT4_status_and_roadmap.md.  Then start work on Step S1.
+```
+
+
+**17:29 UTC · session a405ae90**
+
+```
+I'm not sure I fully understand the decisions but it seems problems go away with S1b.   Can we just go ahead and start S1b?
+```
+
+
+**17:29 UTC · session a405ae90**
+
+```
+[Request interrupted by user]
+```
+
+
+**17:30 UTC · session a405ae90**
+
+```
+Before we start.  We now are working on more than one branch.   Can you summarize them and how our plan is going to eventually merge them into a non-main release candidate???
+```
+
+
+**17:32 UTC · session a405ae90**
+
+```
+yes, push both and go ahead with S1b
+```
+
+
+**19:43 UTC · session a405ae90**
+
+```
+Can you update progress on the "degenerate harness" run??
+```
+
+
+**20:10 UTC · session a405ae90**
+
+```
+ok, commit and push when it's clean
+```
+
+
+**22:50 UTC · session a405ae90**
+
+```
+nevermind the run-together commit msg.   Let's procede wiht next steps for S1
+```
+
+
+### 2026-12-05
+
+
+**06:00 UTC · session a405ae90**
+
+```
+Question: in step 3, after the release3.0 merge into main, and main into KinRedunacy, do we have a coherent and tested official releaes 3.0.1 in main?  (what do we announce to mainstream "main" branch users in README.md???)
+```
+
+
+**06:06 UTC · session a405ae90**
+
+```
+Yes, regarding step 2, i recall we renamed "robot_baseline" to something more descriptive but is that in later commits on another branch that will get fixed eventually?
+```
+
+
+**06:08 UTC · session a405ae90**
+
+```
+OK, I'm alright with doing that rename later (e.g. step 5).   Let's perform the 5 steps described (part of S1d, correct?)
+```
+
+
+**07:50 UTC · session a405ae90**
+
+```
+OK what is the next stage in the roadmap. Logically we go from S1 to S2 right?  And do we now continue back on the KinRedundancy branch for S2??
+```
+
+
+**07:51 UTC · session a405ae90**
+
+```
+OK and lets go with the Branch plan above.
+```
+
+
+**16:42 UTC · session a405ae90**
+
+```
+the keys look great.  Can you clarify the difference between "q" and "branch" for the Symbolic case?
+```
+
+
+**16:46 UTC · session a405ae90**
+
+```
+Decisions: 1. return all B rows.   2. return dict with same keys.  3. re-measure.
+```
+
+
+**18:44 UTC · session a405ae90**
+
+```
+update on C++ checks???
+```
+
+
+**18:45 UTC · session a405ae90**
+
+```
+yes push and delete the S2 branch.   Then start S3!
+```
+
+
+**19:29 UTC · session a405ae90**
+
+```
+yes push and delete the branch, then start S3b.
+```
+
+
+**20:42 UTC · session a405ae90**
+
+```
+regarding Units, i think it's time we standardized them (on meters).    Let's require that and we can go back and edit the json files if needed. (If there is no comment or other indication on units:  Assume all robots (except miniDD!) have a total arm length of 0.5 <= l <1.5.   If the numers work out, look for other units which would be scaled to that length range (e.g. cm, 1/100, mm 1/1000, in 1/39).   Note that MiniDD has a total arm length of roughly 0.200m.
+```
+
+
+**20:43 UTC · session a405ae90**
+
+```
+[Request interrupted by user]
+```
+
+
+**20:44 UTC · session a405ae90**
+
+```
+in stead of "numbers work out", what I meant was, if the numbers do not result in a length inside the range (actually permit l up to 2.5meters) then check if the cm and mm and in corrections would.
+```
+
+
+**21:44 UTC · session a405ae90**
+
+```
+yes, push KinRedundancy and start S3c
+```
+
+
+**21:56 UTC · session a405ae90**
+
+```
+[Request interrupted by user for tool use]
+```
+
+
+**21:58 UTC · session 33bea2dc**
+
+```
+We have just completed step S3b (plus a new task "S3m").    Please review the plans and status and start the next step (or ask for my inputs if needed).
+```
+
+
+**22:41 UTC · session 33bea2dc**
+
+```
+Somehow you printed "User declined to answer questions" when I was typing.  Could you please reproduce your previous output that I was responding to?
+```
+
+
+**22:43 UTC · session 33bea2dc**
+
+```
+for 3. I agree that every python function shuold have a C++ counterpart.  I need some more clarity on what question 2 is actually asking.
+```
+
+
+**22:45 UTC · session 33bea2dc**
+
+```
+(a), separate function, keep the half sum.
+```
+
+
+### 2026-12-06
+
+
+**00:39 UTC · session 33bea2dc**
+
+```
+status of the checking run?
+```
+
+
+**00:43 UTC · session 33bea2dc**
+
+```
+what's the differnece between cpp_closed_loop_check and numerical_closed_loop_sol_check?
+```
+
+
+**00:59 UTC · session 33bea2dc**
+
+```
+can you remind me why we have a numerical loop (with 1000-step budget) for Chair_Helper?  That has a full symbolic solution.  Is that because of a degeneracy?
+```
+
+
+**00:59 UTC · session 33bea2dc**
+
+```
+Why are we giving unreachable targets to robots?
+```
+
+
+**01:00 UTC · session 33bea2dc**
+
+```
+OK, go ahead and commit with the four-commit split
+```
+
+
+**01:03 UTC · session 33bea2dc**
+
+```
+start S4
+```
+
+
+**02:52 UTC · session 33bea2dc**
+
+```
+yes, make two commits.  Then concisely summarize where we are.
+```
+
+
+**02:55 UTC · session 33bea2dc**
+
+```
+I would like to defer S4b until after S6.   For open item 1, can you explain it a bit more clearly?
+```
+
+
+**02:57 UTC · session 33bea2dc**
+
+```
+It does seem that the fix for one-variable should be either identical or close to that of the symbolic fix for the T-dependendent degenerate cases right??
+```
+
+
+**02:59 UTC · session 33bea2dc**
+
+```
+why cant elements of T such as r_23, etc be detected earlier than the code generation stage?  i.e. when a variable is declared "solved" (completion-detect).
+```
+
+
+**03:02 UTC · session 33bea2dc**
+
+```
+Add that to the roadmap, then merge S3c and S4a into KinRedunancy.
+```
+
+
+**03:06 UTC · session 33bea2dc**
+
+```
+let's push and then we'll quit for the evening.
+```
+
+
+**03:06 UTC · session 33bea2dc**
+
+```
+delete the S3c-closest and S4a-polish branches
+```
+
+
+**18:39 UTC · session 82e88e35**
+
+```
+Review the planning .md files in @IKdocs/ and Claude.md and the git log.  Are we ready for the next step?
+```
+
+
+**18:46 UTC · session 82e88e35**
+
+```
+Yes, please carefully characterize the ArmRobo degeneracy. Then report.
+```
+
+
+**19:11 UTC · session 82e88e35**
+
+```
+explain more carefully what is the 20-target run??   I don't see a reason to check "how often a realistic axis-aligned target lands exactly on r_23 =0".  We already know that is "zero-measure".
+```
+
+
+**19:14 UTC · session 82e88e35**
+
+```
+Glad we have fully characterized it but be cautious about generalizing it to other arms.   I think this is getting down a bit too much into the weeds.  It seems each arm may have different
+```
+
+
+**19:14 UTC · session 82e88e35**
+
+```
+[Request interrupted by user]
+```
+
+
+**19:16 UTC · session 82e88e35**
+
+```
+Glad we have fully characterized it but be cautious about generalizing it to other arms.   I think this is getting down a bit too much into the weeds.  It seems each arm may have different \epsilon values etc.    Can we step back and think of a better approach to degeracies?   You previously identified two classes some fixable and some less so.   What about fixing the fixable ones and just warning the user ("pushing back on the user") for the ones that require numerical more complex numerical refinement??
+```
+
+
+**19:58 UTC · session 82e88e35**
+
+```
+did the 20-target run complete yet?
+```
+
+
+**20:00 UTC · session 9360878a**
+
+```
+can you please give me a concise definition of \epsilon in our usage?
+```
+
+
+**20:02 UTC · session 9360878a**
+
+```
+OK, now a concise definition of the watchvalue / "codegen scale".
+```
+
+
+**20:08 UTC · session 9360878a**
+
+```
+rewrite S4c in the roadmap as fix-or-warn, perhaps the return value dictionary should have a key called "Warnings" with a set of string values.  Meaning of each warning string defined in a table in the manual.   Yes, let's move S4b back to before S5.
+```
+
+
+**20:20 UTC · session 9360878a**
+
+```
+Don't need a "real python set" - go ahead and commit these changes.
+```
+
+
+**20:20 UTC · session 9360878a**
+
+```
+What is still running now?
+```
+
+
+**20:21 UTC · session 9360878a**
+
+```
+my prompt says "1 shell still running"
+```
+
+
+**20:21 UTC · session 9360878a**
+
+```
+go ahead and start S4c
+```
+
+
+**22:01 UTC · session 9360878a**
+
+```
+can you explain the context of "--breaks"??   Which generated artificats understand it?  How is it used/ what does it mean?
+```
+
+
+**22:12 UTC · session 9360878a**
+
+```
+OK, lets start on S4b
+```
+
+
+**22:42 UTC · session 9360878a**
+
+```
+Regards "Implications for design" - define "clean" when does a condition "look clean"?   Decisions: 1. Can we create a high level BT to steer a symbolic or one-var solution into the various cleaning and "the numerical clean test, the substitute-and-solve step, the check from point 2, and wiring into checked mode." modes??   I sure hope those are clearly documented somewhere.
+```
+
+
+**22:48 UTC · session 9360878a**
+
+```
+please reduce jargon in your definition of "clean" - it's getting there but still in the weeds.  I like the draft BT, note that there is a "repeat-until-success" node type which could peform "loop until the queue is empty".   Before we start, please explain (again) what you need from me on "where special branches go at run time".
+```
+
+
+**22:54 UTC · session 9360878a**
+
+```
+For now, I'm going with B. Rationale: users should be explicitly required to make their code react to warnings since this is a new feature.   Your list of "three calls today":  does this means that ikin(T) does not return the struct and warnings?
+```
+
+
+**22:56 UTC · session 9360878a**
+
+```
+OK, I like the philosophy to make the coding of the three modes as similar as possible.
+```
+
+
+**23:04 UTC · session 9360878a**
+
+```
+your new BT on line 548.. of redunandcy design feels kludgy.  No need to invert.   Just make a little node as the last in the sequence which fails if there are more conditions left.  then it is just "repeat-until-succ."-->Sequence.
+```
+
+
+**23:06 UTC · session 9360878a**
+
+```
+commit the design and start on Stanford
+```
+
+
+### 2026-12-07
+
+
+**00:43 UTC · session 9360878a**
+
+```
+yes, go ahead with the next increment
+```
+
+
+**01:17 UTC · session 9360878a**
+
+```
+Here's an idea:  could you make your test scripts print progress ("xx% complete") at regular intervals? (for future tests)
+```
+
+
+**03:03 UTC · session 9360878a**
+
+```
+The dictionary keys are showing up in the Latex report for each robot.  The Latex report should just reference them in the User Maual.
+```
+
+
+**03:05 UTC · session 9360878a**
+
+```
+[Request interrupted by user for tool use]
+```
+
+
+**03:06 UTC · session 9360878a**
+
+```
+Why not check just the .tex file?  no need to compile (except to check for errors)
+```
+
+
+**03:08 UTC · session 9360878a**
+
+```
+OK let's go with rest of S4b work (ArmRobo)
+```
+
+
+**03:19 UTC · session 9360878a**
+
+```
+You were going to add progress printouts to the tests but "ArmRobo regeneration" has been going for quite some time with no updates
+```
+
+
+**03:21 UTC · session 9360878a**
+
+```
+I think we're both tired!  we'll rsume tomorro AM.
+```
+
+
+**15:46 UTC · session 9360878a**
+
+```
+Please stop the background session.
+```
+
+
+**15:54 UTC · session 050edec5**
+
+```
+I'm concerned that we got a bit off track/into the weeds last night in the last few commmits.   We were working on Step S4.   Could you  take a high level view of the status of S4?  It seems accounting for all possible degeneracies in all robots might be overrly ambitious for now.  I would rather have a full system which works on MOST or MANY degeneracies but not all than something so complex as we seem to now have.   Remember "done is better than perfect" also, once "done" we can still go back and improve pieces of the algorithm.   Specific tasks right now:   1) Review the commits from the last couple of days.  Should we retreat back a few commits to resume with the goal of a "pretty good" degeneracy handling system??    Or can we wrap up S4 with what we have?   I'm concerned that the code and documents are getting pretty arcane.   Also, review your CLAUDE.md instructions on using plain languages and putting extra effort on concise explanations understandable by robot kinematics graduate students.
+```
+
+
+**15:57 UTC · session 050edec5**
+
+```
+go ahead with steps 1-4 and the CLAUDE.md rule
+```
+
+
+**16:33 UTC · session 050edec5**
+
+```
+Can  you check on progress of the running shell?
+```
+
+
+**16:52 UTC · session 050edec5**
+
+```
+Could you add a note to @IKdocs/degeneracy_fix_plan.md which relates our "repair" approach to that of IKFast/Diankov?  Explain it's origin and any differences.
+```
+
+
+**16:54 UTC · session 050edec5**
+
+```
+yes, copy the DEV_NOTES section over and commit
+```
+
+
+**16:56 UTC · session 050edec5**
+
+```
+What is the CLAUDE.md trimming??
+```
+
+
+**16:56 UTC · session 050edec5**
+
+```
+yes, go ahead with the trimming
+```
+
+
+**17:03 UTC · session 050edec5**
+
+```
+commit it
+```
+
+
+**17:03 UTC · session 050edec5**
+
+```
+push it
+```
+
+
+**17:04 UTC · session 050edec5**
+
+```
+yes, push that branch too
+```
+
+
+**17:04 UTC · session 050edec5**
+
+```
+let's start on S5
+```
+
+
+**17:08 UTC · session 050edec5**
+
+```
+yes, go ahead with step 1. Try to test it as an individual leaf and focus first on its unit tests.  This will make it easier to integrate into the symbolic solver.
+```
+
+
+**17:22 UTC · session 050edec5**
+
+```
+Doesn't n-way SOA have to identify potential additions using a sum-of-angle trig identity?  Doesn't that require a kind of complex search?
+```
+
+
+**17:22 UTC · session 050edec5**
+
+```
+[Request interrupted by user for tool use]
+```
+
+
+**17:23 UTC · session 050edec5**
+
+```
+One simplification might be to look at the DH table for parallel axes and then we KNOW that there is a sum for each pair of sequential parallel axes.
+```
+
+
+**17:27 UTC · session 050edec5**
+
+```
+go with option 1.   Is there any possibility of SOA simplifications if there are NOT sequential parallel (or \alpha = \pi) axes?
+```
+
+
+**17:43 UTC · session 050edec5**
+
+```
+yes, commit and go on to step 2
+```
+
+
+**18:05 UTC · session 050edec5**
+
+```
+yes, commit and go on to step 3
+```
+
+
+**18:21 UTC · session 050edec5**
+
+```
+commit and go on to step 4
+```
+
+
+**18:28 UTC · session 050edec5**
+
+```
+It seems we are now generating the same CLAUDE.md bloat that we just fixed recently.  If appropriate, can you move some/all of your CLAUDE.md updates to some of the other planning files??
+```
+
+
+**19:04 UTC · session 050edec5**
+
+```
+Can you please make a note in CLAUDE.md to always reference our worksteps to the Sx step?   i.e, "Step 4 is done" is confusing.  Don't you mean S5-step 4??
+```
+
+
+**19:04 UTC · session 050edec5**
+
+```
+yes, commit and do the ROBOT_LIST move
+```
+
+
+**22:08 UTC · session 050edec5**
+
+```
+Go ahead and push but wait on S6
+```
+
+
+**22:11 UTC · session 050edec5**
+
+```
+Before S6, I have a substep which should be pretty easy. In redudant or one-variable solutions we choose an unknown to be "free".  This unknown unlocks several equations but it is not shown in the solution graph (in its varios forms).  We should add it the report graph etc.    Let's make a "free" variable a non-circular symbol but include it (them?) as the top row of the graph.  Similar appropriate changes to the edge list, solution table, etc.   London Tube map as well.
+```
+
+
+**22:20 UTC · session 050edec5**
+
+```
+Gosh, lines 694-697 of the USER manual are awkward and need a re-write.
+```
+
+
+**22:26 UTC · session 050edec5**
+
+```
+Another report quibble first: the forward kinematic equation is missing its = sign between the T-matrix and the symbolic version columns.
+```
+
+
+**23:02 UTC · session 050edec5**
+
+```
+For Planar4R the free \theta_4 is now shown in a square, but \th_1234 does not depend on anything. Shouldn't it depend on \th_123 and \th_4??
+```
+
+
+### 2026-12-08
+
+
+**02:53 UTC · session 050edec5**
+
+```
+OK, explanation accepted.   make them just one commit.
+```
+
+
+**16:48 UTC · session 050edec5**
+
+```
+push it and start Step 6.
+```
+
+
+**17:32 UTC · session b766ca4c**
+
+```
+We are on Step 6 of the plan and it was interrupted.   Please review planning documents, check the status of source code, and resume Step 6.
+```
+
+
+**17:51 UTC · session b766ca4c**
+
+```
+OK, let's do two separate commits for S6 steps 2 and 3.  Then push and continue.
+```
+
+
+### 2026-12-09
+
+
+**00:39 UTC · session b766ca4c**
+
+```
+After taking a break for a couple of hours, there is still a job running.   What is it?  Maybe just stop it??
+```
+
+
+**00:44 UTC · session b766ca4c**
+
+```
+rerun Panda7, and leave RR7 for later.
+```
+
+
+**02:49 UTC · session b766ca4c**
+
+```
+OK what are the two ways forward you need my guidance on??
+```
+
+
+**02:56 UTC · session b766ca4c**
+
+```
+Why do we have a fixed offset (l_7) frame as an 8th row of Panda7?   Wouldn't it be a good test robot without that?  Furthermore, the parameter l_7 seems kind of meaningless anyway because it is defined in terms of the common-normal to axis 8 (which does not exist).   I believe we created that robot specifically for testing Step 6 but is that last constant row meaningfull?
+```
+
+
+**02:58 UTC · session b766ca4c**
+
+```
+yes, remove the flange rows and rerun Panda7.
+```
+
+
+**03:00 UTC · session b766ca4c**
+
+```
+\btw for CLAUDE.md, generally in IK problems it is understood that the user may need to apply a fixed transform to get to the "last" frame as in the flange of the Panda.  For example it would be rare to use IK to position the flange anywhere!  Normally something like a gripper has to be bolted to the flange and that is yet another offset.
+```
+
+
+**04:10 UTC · session b766ca4c**
+
+```
+I would like to still try choice A -- it's my bias in favor of symbolic solutions.   With the 7-row panda7 (no l_7) what is the number of ops?
+```
+
+
+**05:39 UTC · session b766ca4c**
+
+```
+let's make the commit and then we will start again tomorrow.
+```
+
+
+**18:00 UTC · session 0076554b**
+
+```
+Review plans @IKdocs/IKBT4_status_and_roadmap.md @IKdocs/DEV_NOTES.md and the last two commits.   Give assesment of progres relative to the plan.   Ask for clarification if needed, recommend one next step.
+```
+
+
+**18:04 UTC · session 0076554b**
+
+```
+Redefine S6 without RR7; run RailPanda8 now, test-robot-sets: put n>6 robots in a separate slower test-robot-set.
+```
+
+
+**18:33 UTC · session 0076554b**
+
+```
+regarding LONG_ROBOTS, remember that a robot is allowed to belong to more than one list.  Any way that the progress bars from tests can be displayed for me, the user??
+```
+
+
+**19:58 UTC · session 0076554b**
+
+```
+Remind me:  our strategy so far chooses "free" joint(s).  Of course ranking choices becomes expensive with large arms and N(N-1) combinations.    But overall it is remeniscent of the "one-variable" method for non-redunant arms.  What about the more general subspace which is the null space of J(\theta)??   Are we not pursuing that because it is primarily numerical?   What did I miss here?
+```
+
+
+**20:00 UTC · session 0076554b**
+
+```
+Great response.   Point 1. cleared up my thinking very well.
+```
+
+
+**20:03 UTC · session 0076554b**
+
+```
+yes, go ahead with both, and push as well.
+```
+
+
+**20:43 UTC · session 0076554b**
+
+```
+restart RailPanda8
+```
+
+
+**22:01 UTC · session 0076554b**
+
+```
+How did the background job go??
+```
+
+
+**22:04 UTC · session 0076554b**
+
+```
+I've never seen a DH table that did NOT have a joint variable (d_1 or \theta_1) in row 1 so we could even flag that as a robot-definition-error.  Is there a problem with vv for our RailPanda8??
+```
+
+
+**22:06 UTC · session 0076554b**
+
+```
+yes, fix mined_meqns and rerun RailPanda8; skip the loader check.
+```
+
+
+### 2026-12-11
+
+
+**15:48 UTC · session 2f0ce503**
+
+```
+From a high level, assess where we are on the 6-step plan to enhance IKBT with ability to solve kinematically redundant manipulators.  Separately consider 1) overall plan status  2) remaining bugs in completed or nearly completed code, or in the original codebase.
+```
+
+
+**16:38 UTC · session 2f0ce503**
+
+```
+go ahead with steps 1 (wrapping) and 2 (partial and full (?) long test)
+```
+
+
+**18:09 UTC · session 2f0ce503**
+
+```
+Please   summarize current status
+```
+
+
+**18:11 UTC · session 2f0ce503**
+
+```
+where is the file long_run.txt
+```
+
+
+**18:13 UTC · session 2f0ce503**
+
+```
+OK commit, then propose next steps
+```
+
+
+**18:15 UTC · session 2f0ce503**
+
+```
+start the steps 1 and 2 above (watch out for confusing step numbers!)
+```
+
+
+**19:17 UTC · session 2f0ce503**
+
+```
+yes commit, then pause for a while.
+```
+
+
+### 2026-12-14
+
+
+**00:58 UTC · session 5eab862e**
+
+```
+Review the commits and the planning markdown docs, and then report status of the 8-step plan.
+```
+
+
+**01:00 UTC · session 5eab862e**
+
+```
+Ok start on Step 7.
+```
+
+
+**03:35 UTC · session 5eab862e**
+
+```
+Do not start the full test run. go ahead and commit now.
+```
+
+
+**17:47 UTC · session 7cfeb434**
+
+```
+general question:  in the arcsin() method/leaf, why doesn't it generate two solutions, since e.g. arcsin(0.707) = {pi/4, 3pi/4}??
+```
+
+
+**17:52 UTC · session 7cfeb434**
+
+```
+Ooops!   I misread the report.  All good.
+```
+
+
+**18:05 UTC · session 7cfeb434**
+
+```
+I have a few edits to the generic report, based on a review of the latest @ik_solution_Panda7.*.   The comments are in @IKdocs/report_notes.txt.   Can you make those changes for all future reports??
+```
+
+
+**18:15 UTC · session 7cfeb434**
+
+```
+oops one more edit:   replace "metres" with american spelling "meters"
+```
+
+
+**18:15 UTC · session 7cfeb434**
+
+```
+[Request interrupted by user for tool use]
+```
+
+
+**19:18 UTC · session 4be67ee0**
+
+```
+resume
+```
+
+
+**19:19 UTC · session 4be67ee0**
+
+```
+[Request interrupted by user]
+```
+
+
+**19:19 UTC · session 4be67ee0**
+
+```
+retry now
+```
+
+
+**19:20 UTC · session eb5a26ba**
+
+```
+resume
+```
+
+
+**19:20 UTC · session eb5a26ba**
+
+```
+[Request interrupted by user for tool use]
+```
+
+
+**19:20 UTC · session eb5a26ba**
+
+```
+stop running tests for now.
+```
+
+
+**19:21 UTC · session eb5a26ba**
+
+```
+one more change everywhere:   replace british spelling "meters" with "meters".   Especially in the Latex Report.
+```
+
+
+**19:52 UTC · session eb5a26ba**
+
+```
+let's commit the report edits and "meter" in  a single commit.
+```
+
+
+**19:54 UTC · session eb5a26ba**
+
+```
+Now, I'm running another Panda7 and after "
+
+<pasted_content id="bd16">
+Solving Panda7:  6 unknowns, at most 20 passes.
+  This is symbolic algebra and it is SLOW -- typically a few
+  seconds to a few minutes, occasionally 10+ minutes.  Please be
+  patient.  A status line appears after every pass, and the
+  count of solved variables can only go UP, so you can always
+  tell whether it is making progress.
+</pasted_content id="bd16">
+
+" there is a very long period of "silence" where no output comes out.   Is there a place you can stick some little messages to reassure the user that work is being done??
+```
+
+
+**20:00 UTC · session eb5a26ba**
+
+```
+OK now please run any tests you think are needed.
+```
+
+
+**21:11 UTC · session eb5a26ba**
+
+```
+I already committed the heartbeat change.
+```
+
+
+**22:13 UTC · session eb5a26ba**
+
+```
+looking at the new Panda7 report, mostly great.   The tables in "Calling the IK" are very vertically crowded in with the text.   Please place a \vspace{3mm} before and after each table.  Consider adding a header row and vertical separation line between the two cols as well.
+```
+
+
+**22:20 UTC · session eb5a26ba**
+
+```
+I notice that when Panda7 starts up it prints messages about reading the kinematics pickle 3 times.   Is that really needed??
+```
+
+
+**22:22 UTC · session eb5a26ba**
+
+```
+I don't really like doing it 3 times but only printing the message once.   Undo the change please.
+```
+
+
+**22:30 UTC · session eb5a26ba**
+
+```
+It seems like degenerate_conditions.py contains some unrelated code related to LaTex output.   Why do the functions in there belong together?   Looking at the degeneracy section, why do we report the cases where "no zero found"?   Doesn't that mean that there is no degeneracy there??
+```
+
+
+**22:33 UTC · session eb5a26ba**
+
+```
+Yes, please make both changes.
+```
+
+
+**22:59 UTC · session eb5a26ba**
+
+```
+I've caught up the commits.
+```
+
+
+### 2026-12-15
+
+
+**04:35 UTC · session eb5a26ba**
+
+```
+where are we keeping the log of prompts?
+```
+
+
+**04:38 UTC · session eb5a26ba**
+
+```
+yes, do both and create the new script.    I'm sorry to hear that all prompts haven't been logged in this project in spite of my asking for that.  Let's salvage what we can and make a new setting to keep a full log (although the 7 step plan is mostly done!)
+```
+

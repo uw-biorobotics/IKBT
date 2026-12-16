@@ -414,6 +414,7 @@ class TestSolver022(unittest.TestCase):
         self.test_nikB_fk_matches_the_independent_oracle()
         self.test_nikC_pose_error_is_zero_at_the_target()
         self.test_nikD_rotation_angle_axis_edge_cases()
+        self.test_nikD2_generated_pose_error_is_the_same()
         self.test_nikE_converges_from_a_perturbed_exact_solution()
         self.test_nikF_jacobian_predicts_the_pose_change()
         self.test_nikG_convergence_is_quadratic()
@@ -543,6 +544,44 @@ class TestSolver022(unittest.TestCase):
                                    msg=fs + ' (angle %g)' % angle)
             self.assertAlmostEqual(abs(ax[2]), 1.0, places=6,
                                    msg=fs + ' (axis for %g)' % angle)
+
+    def test_nikD2_generated_pose_error_is_the_same(self):
+        '''The generated IK carries its own copy of pose_error()
+           (POSE_ERROR_CORE, output_numeric_common.py), since it cannot import
+           IKBT.  Both copies must give the same residual and metric, or the
+           generated fk_error and the checks that test it measure different
+           things.  Random pairs, plus a rotation of exactly pi and one just
+           under it, where the axis is found a different way.'''
+
+        from ikbtfunctions.output_numeric_common import POSE_ERROR_CORE
+        fs = ' numeric_ik vs generated pose_error FAIL'
+        ns = {'np': np, 'W_ROT': 1.0}
+        exec(POSE_ERROR_CORE.replace('from math import', '#'), ns)
+
+        def rot(axis, angle):
+            a = np.asarray(axis, dtype=float) / np.linalg.norm(axis)
+            K = np.array([[0, -a[2], a[1]], [a[2], 0, -a[0]], [-a[1], a[0], 0]])
+            return np.eye(3) + np.sin(angle) * K + (1 - np.cos(angle)) * K @ K
+
+        rng = np.random.RandomState(11)
+        cases = []
+        for _ in range(20):
+            cases.append((rng.randn(3), rng.uniform(0, np.pi), rng.randn(3)))
+        cases += [([1, 0, 0], np.pi, [0.1, 0, 0]),
+                  ([0, 1, 1], np.pi - 1e-7, [0, 0, 0]),
+                  ([0, 0, 1], 0.0, [0, 0, 0])]
+        for axis, angle, dp in cases:
+            T = np.eye(4)
+            T[:3, :3] = rot(rng.randn(3), rng.uniform(0, np.pi))
+            T[:3, 3] = rng.randn(3)
+            T_d = T.copy()
+            T_d[:3, :3] = rot(axis, angle) @ T[:3, :3]
+            T_d[:3, 3] += dp
+            for w in (0.5, 1.7):
+                e1, m1 = pose_error(T, T_d, w)
+                e2, m2 = ns['pose_error'](T, T_d, w)
+                self.assertLess(np.max(np.abs(e1 - e2)), 1e-14, fs + ' (residual)')
+                self.assertLess(abs(m1 - m2), 1e-14, fs + ' (metric)')
 
     #  ----------------------------------------------------------- the solver
 

@@ -200,13 +200,15 @@ class Arm:
         return np.asarray(self.fk(q), dtype=float)
 
     def fk_err(self, q, T):
-        '''max-abs FK(q) - T;  inf when q is not finite.'''
+        '''How far FK(q) is from T, in meters:  pose_error()'s metric with
+           w_rot = L_reach, as in numerical_closed_loop_sol_check.fk_miss().
+           inf when q is not finite.'''
         if not np.all(np.isfinite(q)):
             return np.inf
         Tq = self.T(q)
         if not np.all(np.isfinite(Tq)):
             return np.inf
-        return float(np.max(np.abs(Tq - T)))
+        return nik.pose_error(Tq, T, self.w_rot)[1]
 
     def cond(self, q):
         '''cond(J) in the base frame, rotation rows scaled by w_rot, over the

@@ -39,6 +39,7 @@ is read by a robot-kinematics graduate student who has not read the code. Write 
 | `IKdocs/IKBT4_status_and_roadmap.md` | the stage numbers (S0 ... S8) and what each delivers |
 | `IKdocs/degeneracy_fix_plan.md` | the checked and repaired IK modes, and how repair relates to IKFast |
 | `IKdocs/redundancy_design.md` | the plan for redundant arms (S5 onward) |
+| `IKdocs/IKBT_prompt_history.md` | every prompt typed to Claude Code on this project, by date. A hook in `.claude/settings.local.json` appends each prompt to `IKdocs/prompt_log.jsonl`; `python3 -m scripts.prompt_history` rebuilds the .md from it |
 
 Every report's last section, *Files Produced for <Robot>* (`output_latex.generated_files_section()`),
 lists that robot's files and points to the USER_MANUAL. It follows the same rule as
