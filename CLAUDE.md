@@ -90,7 +90,7 @@ python3 -m ikbtbasics.kin_cl         # basic kinematic classes self-test
 
 python3 -m scripts.robot_tests --quick    # quick test run: every BT path, 7 robots, codegen + IK check
 python3 -m scripts.robot_tests --quick --list  # what those seven robots stand for
-python3 -m scripts.robot_tests --full    # all 34, codegen + IK check, record the outcome
+python3 -m scripts.robot_tests --full    # all 35, codegen + IK check, record the outcome
 python3 -m scripts.robot_tests --full --diff  # ... and diff it against the checked-in record
 python3 -m scripts.robot_tests --long --diff  # arms with more than 6 joints (15+ min each), own record
 python3 -m scripts.axis_triple_check       # DH joint-axis geometry vs. numeric FK (exit 1 on mismatch)

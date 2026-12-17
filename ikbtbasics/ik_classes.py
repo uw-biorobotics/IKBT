@@ -106,6 +106,12 @@ def kinematics_pickle(rname, dh, constants, pvals, vv, unks,
             print('   Cached DH table differs from the current one -- recomputing.')
             m = R = unknowns = None
 
+        #  The same DH table with a different vv (a joint changed between
+        #  rotary and prismatic) is a different arm:  its joint variables differ.
+        if m is not None and list(getattr(m, 'vv', [])) != list(vv):
+            print('   Cached vv (rotary/prismatic joints) differs from the current one -- recomputing.')
+            m = R = unknowns = None
+
         #  A pickle written before mechanism.ndof existed carries no joint
         #  count, and unpickling does not call __init__, so it never would.
         #  Every consumer reads M.ndof, so treat its absence as staleness --

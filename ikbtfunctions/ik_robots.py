@@ -111,9 +111,8 @@ ALL_ROBOTS = list(_model_files())
 #  ROBOT_LIST:  the FULL test-robot-set, what `robot_tests --full` and the
 #  other batch scripts run.  Every robot the tree is expected to handle today.
 #  Not in it:  Issue4, whose run time varies 18x on identical code (see
-#  IKdocs/DEV_NOTES.md), which makes a timeout on it mean nothing;  27W_5p3,
-#  whose file is invalid (its DH uses l_3, which it does not declare) and is
-#  left for a user who needs it to fix;  the arms with more than 6 joints,
+#  IKdocs/DEV_NOTES.md), which makes a timeout on it mean nothing;  the arms
+#  with more than 6 joints,
 #  which are in LONG_ROBOTS;  and RR7, which the tree cannot solve.  Planar4R
 #  and Planar5R are redundant (rank 3, one and two free joints) and joined in
 #  S5, when the tree learned to solve them.
@@ -124,6 +123,7 @@ ROBOT_LIST = [
     'KinovaLite', 'Mackler13', 'Minder13', 'MiniDD', 'Olson13', 'Palm13',
     'Panda', 'Parkman13', 'Puma', 'Raven-II', 'Sims11', 'Srisuan11',
     'Stanford', 'UR5', 'Wachtveitl', 'Wrist', 'Planar4R', 'Planar5R',
+    '27W_5p3',      # Friedman et al. 2010's arm with joint 1 made rotary (2026-12-16)
 ]
 
 #  LONG_ROBOTS:  the LONG test-robot-set, what `robot_tests --long` runs, with
@@ -487,15 +487,19 @@ class TestSolver034(unittest.TestCase):
 
     def test_rmA_every_file_loads_or_says_why(self):
         """Every shipped file builds, or is refused with RobotModelError --
-           never any other exception.  Puma, which unit tests elsewhere
-           depend on, loads."""
+           never any other exception -- and every robot in a test-robot-set
+           builds.  Puma, which unit tests elsewhere depend on, loads."""
         import contextlib, io
+        refused = []
         for n in _model_files():
             try:
                 with contextlib.redirect_stdout(io.StringIO()):
                     robot_params(n)
             except RobotModelError:
-                pass
+                refused.append(n)
+        #  a robot in a test-robot-set must have a valid file
+        in_sets = set(ROBOT_LIST) | set(LONG_ROBOTS) | set(REDUNDANT_ROBOTS)
+        self.assertEqual([n for n in refused if n in in_sets], [])
         with contextlib.redirect_stdout(io.StringIO()):
             dh, vv, params, pvals, unks = robot_params('Puma')
         self.assertEqual(dh.shape, (6, 4))
@@ -612,7 +616,7 @@ class TestSolver034(unittest.TestCase):
                 with contextlib.redirect_stdout(io.StringIO()):
                     c = length_check(n)
             except RobotModelError:
-                continue                       # 27W_5p3, invalid on purpose
+                continue                       # an invalid file:  see test_rmA
             self.assertIsNone(c['concern'], n)
 
 
