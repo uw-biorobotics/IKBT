@@ -175,8 +175,7 @@ because a redundant DH table is often a typing mistake.  It then takes a fourth 
 
 To find out which solution method worked on your robot, here are three options:
 \begin{itemize}
-\item the report's Introduction says ``closed form'', ``ONE-VARIABLE'',
-  ``HYBRID'' or ``REDUNDANT'';
+\item the report's Section 2 names the method;
 \item the Python file names (above) differ by method;
 \item the C++ file says it:
   \code{grep SOLUTION_PATH CodeGen/Cpp/<Robot>CppCode/<Robot>.cpp}.
@@ -460,7 +459,11 @@ ns = rd.nullspace_Planar4R(s['q'])   # ns['N']:  move by N dpsi, the hand stays 
 \begin{itemize}
 \item \textbf{The merit} is the arm's manipulability (how freely the hand can move),
   times a joint-limit merit when \code{limits} is given:  1 in the middle 80\% of each
-  joint's range, falling smoothly to 0 at a limit.
+  joint's range, falling smoothly to 0 at a limit.  To optimize something else
+  (distance from an obstacle, closeness to a preferred joint-pose), replace the body of
+  \code{merit_<R>(q, limits)} in \file{IK_redundant<R>.py} (C++:  \code{merit()} in
+  \file{<R>.cpp}) with your own function of $q$;  the change is lost if IKBT writes the
+  file again.
 \item \textbf{Each optimum is exact} (\code{fk_error} about $10^{-15}$) and a local
   maximum of the merit.  Several optima are different postures (elbow up and down);
   which to use is yours to choose, as on the other methods.

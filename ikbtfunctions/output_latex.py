@@ -456,113 +456,6 @@ def tex_name(n):
     return n.replace('test: ', '').replace('_', r'\_')
 
 
-def hybrid_true_arm_section(hybrid, R_true):
-    r"""The part of a hybrid report that describes the arm the user ASKED for.
-
-       hybrid   the blackboard's hybrid_source dict
-       R_true   the true Robot, or None if it could not be loaded
-
-       Returns a list of lines, or [] when there is nothing to say.
-
-       WHY THIS SECTION EXISTS.  Everything else in the report is generated
-       from Robot.Mech, and on the hybrid path that is the DERIVED arm --
-       install_simplified swapped it before the second solver ran.  Without a
-       section like this one the report would be a complete, correct,
-       confident document about a robot nobody asked about, carrying the real
-       robot's name on the title page.  That is the worst thing this method
-       could produce, so the true arm is stated FIRST and the substitution is
-       stated before any closed form appears.
-
-       Written for the report's typical reader -- a robotics graduate student
-       or engineer who wants to USE the result -- so it says what each step
-       does for them, not how IKBT is built."""
-
-    if not hybrid:
-        return []
-
-    eol = '\n'
-    true_name = tex_name(hybrid.get('true_robot') or '?')
-    derived = tex_name(hybrid.get('derived_robot') or '?')
-
-    sec = r'\section{Read This First:  a Hybrid Solution}' + eol
-    sec += (r'\textbf{IKBT could not find a closed-form inverse kinematics'
-            r' solution for ' + true_name + r'.}  This report gives a'
-            r' \emph{hybrid} solution instead, built in three steps:' + eol)
-    sec += r'\begin{enumerate}' + eol
-    sec += (r'\item \textbf{Simplify the arm.}  IKBT makes a small change to '
-            + true_name + r"'s Denavit-Hartenberg (DH) parameters, giving a"
-            r' nearby arm, ' + derived + r', that \emph{does} have a'
-            r' closed-form solution.' + eol)
-    sec += (r'\item \textbf{Solve the simplified arm exactly.}  Its closed form'
-            r' gives one joint-pose per posture (elbow up or down, wrist'
-            r' flipped, \ldots).  The two arms are close, so each of these'
-            r' approximates a solution of the real robot in the same posture.'
-            + eol)
-    sec += (r'\item \textbf{Correct each one numerically.}  An iterative solver'
-            r' (damped least squares) starts from the approximation and'
-            r' converges to an exact solution, using ' + true_name
-            + r"'s own forward kinematics and Jacobian." + eol)
-    sec += r'\end{enumerate}' + eol
-    sec += (r'Most of this report --- the kinematic parameters, forward'
-            r' kinematics and closed-form equations --- describes the'
-            r' \emph{simplified} arm ' + derived + r'.  Those equations alone'
-            r' do \textbf{not} place ' + true_name + r' at the requested'
-            r' end-effector-pose;  the corrected joint-poses of'
-            r' Section~\ref{sec:hybridnumeric} do.' + eol)
-
-    ####  what was changed, and what it cost
-    sec += r'\subsection{What was changed}' + eol
-    edits = hybrid.get('edits') or []
-    if edits:
-        sec += r'\begin{center}\begin{tabular}{lrr}' + eol
-        sec += r'Parameter & Real value & Simplified value \\ \hline' + eol
-        for e in edits:
-            sec += (r'$' + sp.latex(sp.Symbol(str(e['symbol']))) + r'$ & ' +
-                    str(e['from']) + ' & ' + str(e['to']) + r' \\' + eol)
-        sec += r'\end{tabular}\end{center}' + eol
-
-    axes = hybrid.get('axes')
-    kind = hybrid.get('kind')
-    if axes and kind:
-        sec += (r'With these changes, joint axes $' +
-                ', '.join(str(a) for a in axes) + r'$ ' +
-                ('intersect at a common point' if kind == 'intersect'
-                 else 'are mutually parallel') +
-                r".  By Pieper's condition, an arm with three consecutive"
-                r' axes like that always has a closed-form solution.' + eol)
-    elif kind == 'scaled':
-        sec += (r'\textbf{This is a test of the hybrid method.}  Every nonzero'
-                r' link length was scaled by the same factor, which keeps every'
-                r' intersection and parallelism of the joint axes.  The real arm'
-                r' solves symbolically;  it was sent down the hybrid path on'
-                r' purpose, so that the corrected answers can be compared with'
-                r' its exact ones.' + eol)
-
-    cost = hybrid.get('cost')
-    if cost is not None:
-        sec += (r'Of all the changes that would do this, IKBT chose the one'
-                r' that moves the end effector least.  Averaged over random'
-                r' joint-poses, the simplified arm' + "'" + r's end-effector-pose'
-                r' differs from the real arm' + "'" + r's by $'
-                + ('%.4g' % float(cost)) + r'$ (position error plus weighted'
-                r' orientation error, in the length units of the DH table).'
-                + eol)
-
-    ####  the true arm's own parameters, so the reader can compare
-    if R_true is not None and getattr(R_true, 'Mech', None) is not None:
-        sec += (r'\subsection{Kinematic parameters of ' + true_name
-                + r' (the real arm)}' + eol)
-        sec += (r'\[ \left [ \alpha_{i-1}, \quad a_{i-1}, \quad d_i,'
-                r' \quad \theta_i \right  ] \]' + eol)
-        sec += r'\begin{dmath}' + sp.latex(R_true.Mech.DH) + r'\end{dmath}' + eol
-
-        pl = getattr(R_true, 'pieper_latex', None)
-        if pl:
-            sec += pl + eol
-
-    return sec.splitlines()
-
-
 def hybrid_numeric_section(hybrid, true_name):
     r"""Step 3 of a hybrid report:  how the closed form is corrected, how to
        choose a posture."""
@@ -660,57 +553,6 @@ def free_variable_users(Robot, onevar=None, redundant=None):
     return out
 
 
-def onevar_assumption_section(onevar):
-    r"""The part of a ONE-VARIABLE report that says what was assumed.
-
-       It goes SECOND, immediately after the introduction and before any
-       kinematics, for the same reason the hybrid arm section does:  a reader
-       who met the closed form first would have no way to know that every
-       equation in it carries an assumption.
-
-       Unlike the hybrid report there is no second arm to describe -- the DH
-       table, the forward kinematics and the equations are all this robot's."""
-
-    if not onevar:
-        return []
-
-    eol = '\n'
-    known = known_math(onevar.get('known') or '?')
-    robot = tex_name(str(onevar.get('robot') or '?'))
-
-    sec = r'\section{Read This First:  a One-Variable Solution}' + eol
-    sec += (r'\textbf{IKBT could not solve ' + robot + r' in closed form.}'
-            r'  It could, however, solve every other joint in closed form once'
-            r' $' + known + r'$ is treated as \emph{known}.  The solution'
-            r' therefore has two parts:' + eol)
-    sec += r'\begin{enumerate}' + eol
-    sec += (r'\item \textbf{A conditional closed form.}  The equations in this'
-            r' report give every other joint from the goal end-effector-pose'
-            r' \emph{and} a value of $' + known + r'$:' + eol)
-    sec += r'\begin{center}' + eol
-    sec += (r'\fbox{\parbox{0.8\textwidth}{\centering Given a value of $'
-            + known + r'$, these equations give every other joint exactly.'
-            r'\\ They hold only where that value is correct.}}' + eol)
-    sec += r'\end{center}' + eol
-    sec += (r'\item \textbf{A one-dimensional search}'
-            r' (Section~\ref{sec:onevarsearch}) for the values of $' + known
-            + r'$ that are correct:  those where the resulting joint-pose,'
-            r' put through the forward kinematics, reproduces the goal.  Every'
-            r' value found gives an exact solution.' + eol)
-    sec += r'\end{enumerate}' + eol
-
-    counts = onevar.get('counts') or {}
-    if counts.get('n1') is not None:
-        sec += (r'IKBT chose $' + known + r'$ because treating it as known'
-                r' generated the most equations with only one unknown.' +eol)
-
-    sec += (r'See Friedman \emph{et al.}, \emph{Freeing the'
-            r' serial mechanism designer from inverse kinematic solvability'
-            r' constraints}, Applied Bionics and Biomechanics 7(3), 2010,'
-            r' 209--216.' + eol)
-    return sec.splitlines()
-
-
 def onevar_search_section(onevar, name):
     r"""The numerical half of a one-variable report:  the 1-D search, and what
        the generated code calls it."""
@@ -761,6 +603,14 @@ def _path(p):
     return r'\nolinkurl{' + p + '}'
 
 
+def _num(x):
+    '''A DH value as a reader writes it:  0.013, not 0.0130000000000000.'''
+    try:
+        return '%g' % float(x)
+    except (TypeError, ValueError):
+        return str(x)
+
+
 def _tt(s):
     return r'{\tt ' + tex_name(s) + '}'
 
@@ -776,70 +626,6 @@ def _file_table(rows):
         sec += (_path(p) + r' & \raggedright ' + what
                 + r' \tabularnewline[3pt]' + eol)
     return sec + r'\end{tabular}\par' + eol
-
-
-def redundant_section(redundant, name, sub=None):
-    r"""The part of a REDUNDANT report that says which joints are free and
-       what the generated code does with them.  Second, right after the
-       introduction, like the one-variable assumption:  every equation below
-       has the free joints in it."""
-
-    if not redundant:
-        return []
-    eol = '\n'
-    free = [str(f) for f in redundant.get('free') or []]
-    fm = ', '.join('$' + known_math(f) + '$' for f in free)
-    robot = tex_name(name)
-    rid = py_identifier(name)
-    pl = len(free) > 1
-    kr = len(free)
-    gname = _tt(f'ikin_{rid}_given(T, {", ".join(free)})')
-    #  The title is the arm's name;  the intro has already said n and m, so
-    #  this section starts from what redundancy means for the equations.
-    sec = r'\section{' + robot + r'}\label{sec:redundant}' + eol
-    sec += (r'Every end-effector-pose ' + robot + r' can reach is reached by'
-            r' infinitely many joint-poses, so IKBT treats ' + str(kr)
-            + r' joint' + ('s' if pl else '') + r' as \emph{free}:  ' + fm
-            + r'.  The equations in this report give every other joint in closed'
-            r' form from the goal end-effector-pose $T$ \emph{and} the free joint'
-            + ('s' if pl else '') + r'.  Any value of ' + fm + r' gives an exact'
-            r' joint-solution-vector, wherever its branch exists.' + eol + eol)
-    sec += (r'For a fixed $T$, the joint-poses that reach it form '
-            + (r'curves' if kr == 1 else f'surfaces of dimension {kr}')
-            + r' in joint space, the \emph{self-motion manifold}:  moving along'
-            r' it moves the joints but not the end effector.  Choosing a free'
-            r' joint does not change this set;  it only picks a coordinate on'
-            r' it.  Each branch of the closed form covers one piece of the'
-            r' self-motion manifold, and ' + fm + r' say' + ('' if pl else 's')
-            + r' where on that piece the arm is.  A different choice of free'
-            r' joint would describe the same pieces with a different'
-            r' coordinate.' + eol + eol)
-    sec += (r'Something must still choose ' + fm + r'.  Given $T$, the generated'
-            r' function ' + _tt(f'solve_{rid}(T)') + r' chooses for you:  it'
-            r' evaluates the closed form on a grid of values of ' + fm
-            + r', keeps the joint-poses that reach $T$, and from each of them'
-            r' adjusts ' + fm + r' to maximize a score, the \emph{merit}.  It'
-            r' returns one joint-pose for each separate local maximum, best'
-            r' first.  Each is an exact joint-solution-vector;  which one to'
-            r' use is the caller' + "'" + r's choice'
-            r' (Section~\ref{sec:calling}).' + eol + eol)
-    sec += (r'The merit is the arm' + "'" + r's manipulability (Yoshikawa' + "'"
-            + r's measure, large far from a singularity).  Given joint limits,'
-            r' ' + _tt(f'solve_{rid}(T, limits)') + r' multiplies it by a factor'
-            r' that is 1 in the middle of each joint' + "'" + r's range and falls'
-            r' smoothly to 0 at a limit.  To optimize something else (distance'
-            r' from an obstacle, closeness to a preferred joint-pose), replace'
-            r' the body of ' + _tt(f'merit_{rid}(q, limits)') + r' in '
-            + _tt(f'IK_redundant{name}.py') + r' (C++:  {\tt merit()} in '
-            + _tt(f'{name}.cpp') + r') with your own function of $q$;  the'
-            r' change is lost if IKBT writes the file again.  Or choose ' + fm
-            + r' yourself and call ' + gname + r' (C++:  {\tt ikin\_given()}).'
-            + eol + eol)
-    if (redundant.get('counts') or {}).get('n1') is not None:
-        sec += (r'IKBT chose ' + fm + r' because treating '
-                + ('it' if len(free) == 1 else 'them') + r' as given generated the'
-                r' most equations with only one unknown.' + eol)
-    return sec.splitlines()
 
 
 ####  Calling the IK:  one section for every path
@@ -1074,7 +860,7 @@ def generated_files_section(orig_name, solved_name, hybrid=None, onevar=None,
             (f'{py}IK_redundant{R}.py',
              r'\textbf{the entry point.}  ' + _tt(f'solve_{rid}(T)')
              + r' returns the best joint-poses that reach $T$ (Section~'
-             r'\ref{sec:redundant});  ' + _tt(f'nullspace_{rid}(q)')
+             r'\ref{sec:calling});  ' + _tt(f'nullspace_{rid}(q)')
              + r' says how to move the joints without moving the hand.  Run it'
              r' as a script for a self-test at a random end-effector-pose.'),
             (f'{py}IK_conditional{R}.py',
@@ -1211,6 +997,28 @@ def subspace_sentence(fixed_name, sub):
     return text
 
 
+def solution_path_lines(fixed_name, hybrid=None, onevar=None, redundant=None):
+    r'''One paragraph for every report:  which of the four methods at the top
+       of IKBT's behavior tree produced it.  What each method means for the
+       equations is in the rest of the report and in the USER_MANUAL.'''
+    used = ('hybrid' if hybrid else 'one-variable' if onevar else
+            'redundant' if redundant else 'symbolic')
+    text = (r'\textbf{Solution method.}  IKBT solves an arm by one of four'
+            r' methods:  \emph{symbolic} (every joint in closed form),'
+            r' \emph{one-variable} (closed form once one joint is known, plus'
+            r' a one-dimensional search for that joint), \emph{hybrid} (closed'
+            r' form for a nearby simplified arm, corrected numerically), and'
+            r' \emph{redundant} (for an arm with more joints than it needs:'
+            r' closed form once the extra joints are chosen).  ' + fixed_name
+            + r' was solved by the \textbf{' + used + r'} method.  Section~'
+            r'\ref{sec:generic} gives each variable' + "'" + r's solution'
+            r' and the solver leaf that found it (atan2, arcsin, \ldots);  the'
+            r' IKBT User Manual (\texttt{IKdocs/USER\_MANUAL.pdf}), Section'
+            r' \emph{Which method did my robot get?}, explains the four'
+            r' methods.')
+    return ['', text, '']
+
+
 def output_latex_solution(Robot, variables, groups, hybrid=None, R_true=None,
                           onevar=None, force_ids=None, long_report=False,
                           redundant=None):
@@ -1306,25 +1114,44 @@ def output_latex_solution(Robot, variables, groups, hybrid=None, R_true=None,
 
     ####################  Which arm is this, really?
 
-    #  HYBRID ONLY, and it goes SECOND on purpose -- immediately after the
-    #  introduction and before any kinematics.  Everything below this point is
+    #  The HYBRID section goes right after section 2 on purpose, before any
+    #  kinematics.  Everything below this point is
     #  generated from Robot.Mech, which on this path is the DERIVED arm, so a
     #  reader who met the closed form first would have no way to know it was
     #  not the robot named on the title page.
-    LF.sections.append(hybrid_true_arm_section(hybrid, R_true))
+    #  Section 2, on every path, is one paragraph titled with the arm's name:
+    #  which of the four methods solved it (solution_path_lines).  How each
+    #  method works is in the USER_MANUAL, not here.
+    LF.sections.append([r'\section{' + fixed_name + r'}\label{sec:path}']
+                       + solution_path_lines(fixed_name, hybrid=hybrid,
+                                             onevar=onevar, redundant=redundant))
 
-    #  ONE-VARIABLE ONLY, and second for the same reason:  every equation below
-    #  carries the assumption, so the reader meets it first.
-    LF.sections.append(onevar_assumption_section(onevar))
-    LF.sections.append(redundant_section(redundant, orig_name, sub))
+    ####################   Kinematic params:  section 3, on every path
 
-    ####################   Kinematic params
-
-    paramsection = r'''\section{Kinematic Parameters''' + (
-        (r''' of the Simplified Arm ''' + solved_fixed) if hybrid else '') + r'''}
-    The kinematic parameters for ''' + (solved_fixed if hybrid else 'this robot') + r''' are
-    \[ \left [ \alpha_{i-1}, \quad a_{i-1}, \quad d_i, \quad \theta_i \right  ] \]
-    \begin{dmath}''' + sp.latex(Robot.Mech.DH) +  r'\end{dmath}'
+    dh_head = (r'\[ \left [ \alpha_{i-1}, \quad a_{i-1}, \quad d_i, \quad'
+               r' \theta_i \right  ] \]' + eol)
+    paramsection = r'\section{Kinematic Parameters}\label{sec:params}' + eol
+    if hybrid and R_true is not None and getattr(R_true, 'Mech', None) is not None:
+        #  HYBRID:  the arm the user asked for first, then the simplified arm
+        #  every equation below belongs to, and what differs.
+        paramsection += ('The kinematic parameters of ' + fixed_name + ' are'
+                         + eol + dh_head + r'\begin{dmath}'
+                         + sp.latex(R_true.Mech.DH) + r'\end{dmath}' + eol)
+        edits = hybrid.get('edits') or []
+        paramsection += (r'The equations in this report are for the simplified'
+                         r' arm ' + solved_fixed + r', which differs from '
+                         + fixed_name + r' in '
+                         + ', '.join(r'$' + sp.latex(sp.Symbol(str(e['symbol'])))
+                                     + r'$ (' + _num(e['from']) + r' $\to$ '
+                                     + _num(e['to']) + ')' for e in edits)
+                         + r'.  Its parameters are' + eol)
+    elif hybrid:
+        paramsection += (r'The equations in this report are for the simplified'
+                         r' arm ' + solved_fixed + r', whose parameters are'
+                         + eol)
+    else:
+        paramsection += r'The kinematic parameters for this robot are' + eol
+    paramsection += dh_head + r'\begin{dmath}' + sp.latex(Robot.Mech.DH) + r'\end{dmath}'
 
     #  Declare the invented twist constants HERE:  with the other kinematic
     #  parameters, and before the first equation that uses them.
@@ -1341,10 +1168,8 @@ def output_latex_solution(Robot, variables, groups, hybrid=None, R_true=None,
     #  attribute, and a missing statement must not break the report.
     #  (output_FK_equations() below does not get this -- fkOnly.py never ticks
     #  the BT, so nothing would have written it.)
-    #  SKIPPED on the hybrid path:  hybrid_true_arm_section() above already
-    #  printed the same snapshot, for the TRUE arm, which is the arm the reader
-    #  needs it for.
-    pieper_section = None if hybrid else getattr(Robot, 'pieper_latex', None)
+    #  On the hybrid path, the TRUE arm's:  the arm the reader asked about.
+    pieper_section = getattr(R_true if hybrid else Robot, 'pieper_latex', None)
     if pieper_section:
         LF.sections.append(pieper_section.splitlines())
 
@@ -1401,7 +1226,7 @@ def output_latex_solution(Robot, variables, groups, hybrid=None, R_true=None,
     ##########################################################################
     ####################   Solutions to IK    ( convert to use Robot.solListMatrix)
 
-    solsection = r'\section{Solutions in Generic Form} '+eol
+    solsection = r'\section{Solutions in Generic Form}\label{sec:generic}'+eol
     solsection += ''' The following equations comprise solutions for each unknown.''' + eol
     if long_report:
         solsection += LONG_REPORT_INTRO + eol
@@ -1528,7 +1353,7 @@ def output_latex_solution(Robot, variables, groups, hybrid=None, R_true=None,
                      + (r'assumed known, Section~\ref{sec:onevarsearch}'
                         if onevar else
                         r'free joint' + ('s' if len(fl) > 1 else '')
-                        + r' of a redundant arm, Section~\ref{sec:redundant}')
+                        + r' of a redundant arm')
                      + r').')
     try:
         edgesection += gl.solution_graph_tikz(
