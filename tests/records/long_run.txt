@@ -3,8 +3,8 @@ IKBT long test run record
 
 robot              status            solved   solns closed loop    artifacts
 ------------------------------------------------------------------------------
-Panda7             solved (redundant)   6/6        16 748/1476 redundant cond, fk, redundant, tex
-RailPanda8         solved (redundant)   6/6        16 148/280 redundant cond, fk, redundant, tex
+Panda7             solved (redundant)   6/6        16 748/1476 redundant cond, cpp_robot, fk, redundant, tex
+RailPanda8         solved (redundant)   6/6        16 148/280 redundant cond, cpp_robot, fk, redundant, tex
 ------------------------------------------------------------------------------
   solved (redundant): 2
 

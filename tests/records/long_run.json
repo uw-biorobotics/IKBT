@@ -47,9 +47,10 @@
    },
    "solution_set_error": null,
    "status": "solved (redundant)",
-   "wall_s": 915.64,
+   "wall_s": 782.12,
    "written": [
     "cond",
+    "cpp_robot",
     "fk",
     "redundant",
     "tex"
@@ -92,9 +93,10 @@
    },
    "solution_set_error": null,
    "status": "solved (redundant)",
-   "wall_s": 2258.11,
+   "wall_s": 2044.11,
    "written": [
     "cond",
+    "cpp_robot",
     "fk",
     "redundant",
     "tex"
