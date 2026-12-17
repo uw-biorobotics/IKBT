@@ -377,11 +377,12 @@ def build_default_bt(leaf_debug=False, solver_debug=False, codegen=False,
 
            Sequence[ subspace_rank, load_kinematics, analysis, report_gen ]
 
-           analysis        = Priority[ Sequence[ is_square, symbolic_branch ],
-                                       Sequence[ is_square, onevar_branch ],
-                                       Sequence[ is_square, hybrid_branch ],
-                                       Sequence[ is_redundant,
-                                                 Priority[ free_branch, numeric_only ] ] ]
+           analysis        = Priority[ Sequence[ is_redundant,
+                                                 Priority[ free_branch, numeric_only ] ],
+                                       Sequence[ is_square,
+                                                 Priority[ symbolic_branch,
+                                                           onevar_branch,
+                                                           hybrid_branch ] ] ]
 
            symbolic_branch = Sequence[ clear_state,
                                        symbolic_loop(x20, solveRoutine),
@@ -508,9 +509,9 @@ def build_default_bt(leaf_debug=False, solver_debug=False, codegen=False,
     onevarBranch.Name = 'One Variable Branch'
 
     #  b3.Priority (the standard Selector/Fallback) stops at its first
-    #  non-FAILURE child, so each branch ticks ONLY when everything before it
+    #  non-FAILURE child, so each method ticks ONLY when everything before it
     #  came up empty.  Any of the three can SUCCEED, and report_gen -- the
-    #  shared node after this Priority -- reads onevar_source / hybrid_source to
+    #  shared node after Analysis -- reads onevar_source / hybrid_source to
     #  tell which.
     #
     #  ONE VARIABLE BEFORE HYBRID (BH, 2026-09-21), so a robot it can crack
@@ -520,17 +521,19 @@ def build_default_bt(leaf_debug=False, solver_debug=False, codegen=False,
     #  correct its way back numerically.  When both would work, the one that
     #  never approximated the robot is the one to keep.
     #
-    #  is_square ADMITS today's three branches only for an arm with as many
-    #  joints as its Jacobian has rank (redundancy_design.md §3.2).  A
-    #  redundant arm would cost the symbolic branch its 20 passes and fail,
-    #  the hybrid branch reasons from Pieper triples that presume a genuine
-    #  6-DOF arm, and the one-variable search would root-search an error
-    #  curve that is zero everywhere.  It goes to numeric_only instead.
-    #  Three is_square instances, because one in three positions collides.
-    def square(branch, tag, label):
-        s = b3.Sequence([is_square(tag), branch])
-        s.Name = 'Square Arm: ' + label
-        return s
+    #  is_square (n = m) admits all three, checked once.  A redundant arm
+    #  would cost the symbolic branch its 20 passes and fail, the hybrid
+    #  branch reasons from Pieper triples that presume a genuine 6-DOF arm,
+    #  and the one-variable search would root-search an error curve that is
+    #  zero everywhere (redundancy_design.md §3.2).
+    #
+    #  NO numeric_only HERE (BH, 2026-12-16):  for a square arm that every
+    #  method fails, a purely numerical solver is the user's choice, and good
+    #  ones exist;  IKBT has nothing to add to it.
+    squareMethods = b3.Priority([symbolicBranch, onevarBranch, hybridBranch])
+    squareMethods.Name = 'Square Arm Methods'
+    squareBranch = b3.Sequence([is_square(), squareMethods])
+    squareBranch.Name = 'Square Arm Branch'
 
     #  A REDUNDANT ARM declares kr joints FREE and solves the rest in closed
     #  form:  the same two leaves as the one-variable branch, in their own
@@ -559,10 +562,9 @@ def build_default_bt(leaf_debug=False, solver_debug=False, codegen=False,
                                    b3.Priority([freeBranch, numeric_only()])])
     redundantBranch.Name = 'Redundant Branch'
 
-    analysis = b3.Priority([square(symbolicBranch, '', 'Symbolic'),
-                            square(onevarBranch, ' (onevar)', 'One Variable'),
-                            square(hybridBranch, ' (hybrid)', 'Hybrid'),
-                            redundantBranch])
+    #  The two conditions exclude each other (n > m, n = m), so exactly one
+    #  branch is admitted, and their order does not matter.
+    analysis = b3.Priority([redundantBranch, squareBranch])
     analysis.Name = 'Analysis'
 
     ###  Report and code generation.  ONE generator, at the end of the tree,

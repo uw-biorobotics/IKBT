@@ -877,10 +877,11 @@ class TestSolver013(unittest.TestCase):
         #  does not make this a false alarm -- what is asserted is the
         #  correspondence, and below it that no two branches share an instance.
         sel = [n for n in bt_nodes(bt)
-               if isinstance(n, b3.Priority) and n.Name == 'Analysis'][0]
-        #  Every branch has one, the redundant one included:  its free-joint
-        #  branch solves, and numeric_only beside it adds no loop.
+               if isinstance(n, b3.Priority) and n.Name == 'Square Arm Methods'][0]
+        #  One per square-arm method, plus one for the redundant branch:  its
+        #  free-joint branch solves, and numeric_only beside it adds no loop.
         branches = [k for k in child_slots(sel) if isinstance(k, b3.BaseNode)]
+        branches.append('redundant')
         loops = [n for n in bt_nodes(bt) if isinstance(n, symbolic_loop)]
         self.assertEqual(len(loops), len(branches),
                          fs + ' (expected one solve loop per branch, got %d for'
@@ -944,10 +945,10 @@ class TestSolver013(unittest.TestCase):
         memo = {}
 
         sel = [n for n in bt_nodes(bt)
-               if isinstance(n, b3.Priority) and n.Name == 'Analysis']
-        self.assertEqual(len(sel), 1, fs + ' (no Analysis selector)')
+               if isinstance(n, b3.Priority) and n.Name == 'Square Arm Methods']
+        self.assertEqual(len(sel), 1, fs + ' (no Square Arm Methods selector)')
         kids = [k for k in child_slots(sel[0]) if isinstance(k, b3.BaseNode)]
-        self.assertGreaterEqual(len(kids), 2, fs + ' (Analysis needs 2 branches)')
+        self.assertGreaterEqual(len(kids), 2, fs + ' (a square arm needs 2 methods)')
 
         first = _subtree_classes(kids[0], memo)
         self.assertIn(symbolic_loop, first,
@@ -1036,8 +1037,10 @@ class TestSolver013(unittest.TestCase):
             self.assertIsInstance(first, (is_square, is_redundant),
                                   fs + ' (branch "%s" is not admitted by '
                                   'is_square or is_redundant)' % b.Name)
-        self.assertIsInstance(child_slots(branches[-1])[0], is_redundant,
-                              fs + ' (the redundant branch is not last)')
+        firsts = sorted(type(child_slots(b)[0]).__name__ for b in branches)
+        self.assertEqual(firsts, ['is_redundant', 'is_square'],
+                         fs + ' (expected one redundant and one square branch,'
+                         ' each checked once)')
 
     def test_btaV_simplified_arm_is_the_gate(self):
         '''simplified_arm must sit inside the hybrid branch, sequenced AFTER
@@ -1062,7 +1065,7 @@ class TestSolver013(unittest.TestCase):
 
         #  it must not be on the PRIMARY symbolic path (see the docstring)
         sel = [n for n in bt_nodes(bt)
-               if isinstance(n, b3.Priority) and n.Name == 'Analysis'][0]
+               if isinstance(n, b3.Priority) and n.Name == 'Square Arm Methods'][0]
         kids = [k for k in child_slots(sel) if isinstance(k, b3.BaseNode)]
         self.assertNotIn(simplified_arm, _subtree_classes(kids[0], memo),
                          fs + ' (simplified_arm is on the primary symbolic path)')

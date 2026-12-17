@@ -107,8 +107,8 @@ order, no shared node or cycle, names unique, `codegen` off unless asked. It
 also asserts the properties that are easy to undo by accident — that
 `pieper_geom_report` **gates nothing**, that `report_gen` is last and shared,
 that `simplified_arm` is the hybrid branch's gate, that the rank gate
-(`subspace_rank`, then `load_kinematics`) heads the root and every branch of
-`Analysis` is admitted by `is_square` or `is_redundant`, and that the tree contains
+(`subspace_rank`, then `load_kinematics`) heads the root and `Analysis` has two
+branches, admitted once each by `is_redundant` and `is_square`, and that the tree contains
 no `Inverter`.
 
 The tree is the same for every robot, so this needs no robot and takes seconds.

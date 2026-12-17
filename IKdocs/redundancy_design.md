@@ -254,6 +254,17 @@ given_branch = Sequence[ given_rank,
                                      symbolic_branch (given) ]) ]
 ```
 
+**As built (2026-12-16).** Each condition is checked once, and the two branches exclude each other:
+
+```
+Analysis = Priority[ Sequence[ is_redundant, Priority[ free_branch, numeric_only ] ],
+                     Sequence[ is_square,    Priority[ symbolic_branch, onevar_branch,
+                                                       hybrid_branch ] ] ]
+```
+
+A square arm that all three methods fail gets no numerical fallback: a purely numerical solver is
+the user's choice, and good ones exist.
+
 A **square** arm (n = m) ticks symbolic, then given with p = 1, then hybrid. That is today's order,
 with today's one-variable branch generalized and renamed. A **redundant** arm ticks given with
 p = kr, then `numeric_only`. The two `is_square` conditions keep a redundant arm out of the two

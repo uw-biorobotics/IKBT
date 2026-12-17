@@ -45,7 +45,7 @@ from xml.sax.saxutils import escape
 import b3
 from ikbtfunctions.bt_assembly import build_default_bt
 
-TAGS = (' (onevar)', ' (hybrid)')
+TAGS = (' (onevar)', ' (hybrid)', ' (redundant)')
 
 TOP = None      # the panel holding the root
 
@@ -59,7 +59,7 @@ PAGES = [
 
 SUBTITLE = {
     TOP:                        'bt_assembly.build_default_bt():  the rank gate, the '
-                                'kinematics, three strategies for a square arm, '
+                                'kinematics, the redundant branch or the three methods for a square arm, '
                                 'then the report',
     'One Variable Branch':      'declare one unknown known, solve the true arm for the rest',
     'Hybrid Branch':            'solve a nearby arm with a Pieper triple, refine numerically',
