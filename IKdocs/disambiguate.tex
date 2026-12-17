@@ -1,0 +1,211 @@
+%%  disambiguate.tex -- how IKBT removes solutions that the arm's
+%%  other equations rule out.  Example:  Panda.
+%%
+%%  Build:  cd IKdocs && pdflatex disambiguate.tex   (then delete .aux .log)
+
+\documentclass[letterpaper,11pt]{article}
+\usepackage[margin=1in]{geometry}
+\usepackage{amsmath}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta}
+
+\title{Disambiguation in IKBT:\\ removing solutions the other equations rule out}
+\author{}
+\date{December 2026}
+
+\begin{document}
+\maketitle
+\sloppy  % long file names in \texttt cannot be hyphenated
+
+\section*{What it does}
+
+IKBT solves the joint variables one at a time. Each variable is solved
+from one or two scalar equations taken from the matrix equation
+$T = \mathrm{FK}(q)$, where $T$ is the target end-effector-pose (a $4\times4$
+transform) and $q$ is a joint-pose (the vector of joint values). Some solving
+methods return two \emph{solutions} for a variable: $\arcsin$ gives $\theta$ and
+$\pi-\theta$, and a square root gives $+\sqrt{\cdot}$ and $-\sqrt{\cdot}$.
+
+\texttt{Robot.create\_solution\_set()} then returns one joint-solution-vector (a
+complete $q$) for every combination of the variables' solutions: two solutions
+of $A$ and two of $B$ give four. It treats each variable's choice between its
+solutions as independent of every other variable's choice. Dependencies, found
+by \texttt{unknown.record\_versions()} as the earlier variables that appear in a
+solution's right-hand side, only make each joint-solution-vector use one
+consistent value of every earlier variable. The choices are not always
+independent, in two ways:
+\begin{enumerate}
+\item an equation the solver did not use decides the sign of a variable's
+  solution (MiniDD, Mackler13, Palm13, Wachtveitl, and others), or
+\item a sign choice inside $u$'s formula, a $\pm\sqrt{Q}$, is the same choice an
+  earlier variable's solution already made, although $u$'s formula never
+  mentions that variable (Panda, below).
+\end{enumerate}
+In either case some joint-solution-vectors miss $T$. This is not rare: 8 of the
+35 robots in the full test run need it.
+
+\emph{Disambiguation} is the step that finds these hidden couplings and
+replaces a variable's two solutions by one formula. It runs once, after every
+variable has been solved, as the last step of each of the behavior tree's
+solving paths (symbolic, one-variable and hybrid). It is a \emph{selector}: it
+tries its two children in order and stops at the first that succeeds. Below,
+$u$ is the variable being disambiguated.
+\begin{enumerate}
+\item \textbf{Quick methods} (seconds at most per variable). This child
+  succeeds only if no variable is left with two solutions; otherwise the
+  Gr\"obner search runs next, even when the remaining pairs are genuine.
+  \begin{itemize}
+  \item \emph{Square-root method} (case 2): $u$'s two solutions differ only in
+    the sign of one $\sqrt{Q}$, and $Q$ is the square of an expression $W$ in a
+    variable solved earlier. The $\pm\sqrt{Q}$ then becomes $W$ (with
+    whichever sign is correct), so $u$ follows the choice the earlier variable
+    already made.
+  \item \emph{Substitution} (case 1): both solutions of $u$ share $\cos u$ (from
+    $\arccos$) or $\sin u$ (from $\arcsin$). Two unused equations, linear in
+    the sine and cosine of one other unknown, give the missing $\sin u$ or
+    $\cos u$, sign included, and then $u=\mathrm{atan2}(\sin u,\cos u)$.
+  \end{itemize}
+\item \textbf{Gr\"obner search} (case 1, general, slow, 20\,s limit per
+  variable): the sines and cosines become polynomial variables, and a
+  Gr\"obner basis (a standard way to eliminate variables from polynomial
+  equations) is searched for an expression of $u$ that uses only quantities
+  already known.
+\end{enumerate}
+
+\paragraph{Numerical check of a proposed formula.}
+After 0 or more prior variables are solved ($U$),
+each method proposes one formula $f(T,U)$ for $u$,
+in terms of the end effector pose
+matrix elements, $T$ and the variables
+solved before $u$, $U$.
+The proposed formula for $u$  is accepted only after a numerical check. At each of six
+random joint-poses $q^{(k)}$ of the arm, compute $T_k=\mathrm{FK}(q^{(k)})$, and
+evaluate $f(T_k,U_k)$ where $U_k$ is the earlier variables' values in $q^{(k)}$. The
+result must equal $u^{(k)}$, $u$'s own value in $q^{(k)}$, within $10^{-6}$
+(modulo $2\pi$). Joint-poses where $f(T,U)$ cannot be evaluated are skipped; at
+least three must pass and none may fail. If no method finds a formula that
+passes, both solutions stay. Usually they are a genuine pair, such as a Puma's
+elbow up and elbow down, and both joint-solution-vectors reach $T$.
+
+\paragraph{What is, and is not, tested numerically.}
+This check tests only the new formulas that disambiguation proposes, and only
+once, while the robot is being solved. The solutions the solver nodes produce
+are not tested numerically during the solve. Two other things test them:
+\begin{itemize}
+\item \emph{The test scripts}, run by hand: \texttt{scripts.robot\_tests}
+  (closed loop) and \texttt{scripts.check\_solution\_sets} compute
+  $T=\mathrm{FK}(q)$ at random joint-poses, run the generated IK, and report
+  every joint-solution-vector that misses $T$.
+\item \emph{The checked IK mode}, at every call. It is part of the generated
+  code, not of the solver: every symbolic solve writes it, with no option to
+  turn it on. In python it is \texttt{solve\_<R>(T)} in
+  \texttt{CodeGen/Python/IK\_checked<R>.py} (generator:
+  \texttt{ikbtfunctions/output\_checked\_python.py}); in C++ it is
+  \texttt{solve(T)} in \texttt{<R>.cpp} (generator:
+  \texttt{ikbtfunctions/output\_cpp\_checked.py}, shared code in
+  \texttt{Cpp\_src/ikbt\_checked.h}). It runs FK on every joint-solution-vector
+  it returns and marks one that misses $T$ with the warning
+  \texttt{fk\_check\_failed}. The caller chooses the mode by which function it
+  calls: \texttt{ikin\_<R>(T)} (no check), \texttt{solve\_<R>(T)} (checked) or
+  \texttt{solve\_<R>(T, repair=True)}. See the USER\_MANUAL, \emph{Checked and
+  repaired modes}.
+\end{itemize}
+So a wrong pair that disambiguation cannot resolve (DZhang has one) stays in
+\texttt{ikin\_<R>(T)}'s output, and \texttt{solve\_<R>(T)} flags it at every call.
+
+\section*{Example: Panda}
+
+Write $p = (P_x,\,P_y,\,P_z - l_1)$ for the target position measured from the
+shoulder, and $\mathbf{r}_1,\mathbf{r}_2,\mathbf{r}_3$ for the columns of $T$'s
+rotation. The tree solves $\theta_4$ first (two solutions, elbow up and down),
+then $\theta_5$ and $\theta_6$, each from equations that contain only
+$\theta_4$:
+\begin{align*}
+  \theta_5 &= \arcsin\frac{N}{D}
+    \quad\text{or}\quad \pi - \arcsin\frac{N}{D},\\
+  \theta_6 &= \mathrm{atan2}\!\left(\pm\sqrt{x^2+y^2-c^2},\; c\right)
+              + \mathrm{atan2}(x,\,y),
+\end{align*}
+where $N = p\cdot\mathbf{r}_3$, $x = -p\cdot\mathbf{r}_1$ and
+$y = -p\cdot\mathbf{r}_2$ come from the target, and
+$D = a_1\cos\theta_4 + a_2 + l_3\sin\theta_4$ and
+$c = a_1\sin\theta_4 - l_3\cos\theta_4 - l_5$ from $\theta_4$ and the link
+lengths.
+Neither formula mentions the other variable, so the solution graph
+(Figure~\ref{fig:panda}, left) has no arrow between $\theta_5$ and $\theta_6$,
+and the IK pairs each $\theta_5$ solution with each $\theta_6$ solution. With
+two solutions each for $\theta_4$, $\theta_5$, $\theta_6$ and $\theta_1$, that
+makes $2^4 = 16$ joint-solution-vectors, and 8 of them miss $T$.
+
+The two $\pm$ choices are really one. Wherever the arm can reach,
+$|p|^2 = x^2+y^2+N^2 = c^2+D^2$ and $N = D\sin\theta_5$, so
+\[
+  x^2+y^2-c^2 \;=\; D^2-N^2 \;=\; \left(D\cos\theta_5\right)^2 .
+\]
+The $\pm$ in $\theta_6$ is the sign of $D\cos\theta_5$, and $\theta_5$'s choice
+between $\arcsin$ and $\pi-\arcsin$ has already fixed it. The square-root method
+finds this by testing $Q = (D\cos\theta_5)^2$ numerically, then keeps the sign
+that passes the check:
+\[
+  \theta_6 = \mathrm{atan2}\!\left(D\cos\theta_5,\; c\right) + \mathrm{atan2}(x,\,y).
+\]
+$\theta_6$ now has one solution and depends on $\theta_5$ (Figure~\ref{fig:panda},
+right). The IK returns $2\cdot2\cdot1\cdot2 = 8$ joint-solution-vectors, and
+every one of them reaches $T$. The other pairs stay: Panda's two $\theta_4$, two
+$\theta_5$ and two $\theta_1$ solutions are genuine, and no method finds a single
+formula for any of them.
+
+\begin{figure}[ht]
+\centering
+\begin{tikzpicture}[>=Stealth, thick,
+    every node/.style={draw, circle, minimum size=9mm, inner sep=1pt},
+    n/.style={draw=none, font=\footnotesize}]
+  % before
+  \node (a4) at (0,0)       {$\theta_4$};
+  \node (a5) at (-1.15,-1.7) {$\theta_5$};
+  \node (a6) at (1.15,-1.7)  {$\theta_6$};
+  \node (a1) at (0,-3.4)     {$\theta_1$};
+  \node (a23) at (0,-5.1)    {$\theta_2,\theta_3$};
+  \draw[->] (a4) -- (a5);  \draw[->] (a4) -- (a6);
+  \draw[->] (a5) -- (a1);  \draw[->] (a6) -- (a1);
+  \draw[->] (a4) to[out=200, in=160, looseness=1.4] (a1);
+  \draw[->] (a1) -- (a23);
+  \node[n] at (-1.15,-2.45) {2};  \node[n] at (1.15,-2.45) {2};
+  \node[n] at (0.55,0.45) {2};    \node[n] at (0.6,-3.75) {2};
+  \node[n] at (0,-6.2) {before};
+  % after
+  \begin{scope}[xshift=7cm]
+  \node (b4) at (0,0)       {$\theta_4$};
+  \node (b5) at (-1.15,-1.7) {$\theta_5$};
+  \node (b6) at (1.15,-1.7)  {$\theta_6$};
+  \node (b1) at (0,-3.4)     {$\theta_1$};
+  \node (b23) at (0,-5.1)    {$\theta_2,\theta_3$};
+  \draw[->] (b4) -- (b5);  \draw[->] (b4) -- (b6);
+  \draw[->, red, very thick] (b5) -- (b6);
+  \draw[->] (b5) -- (b1);  \draw[->] (b6) -- (b1);
+  \draw[->] (b4) to[out=200, in=160, looseness=1.4] (b1);
+  \draw[->] (b1) -- (b23);
+  \node[n] at (-1.15,-2.45) {2};  \node[n, red] at (1.15,-2.45) {1};
+  \node[n] at (0.55,0.45) {2};    \node[n] at (0.6,-3.75) {2};
+  \node[n] at (0,-6.2) {after};
+  \end{scope}
+\end{tikzpicture}
+\caption{Panda's solution graph before and after disambiguation. An arrow
+points from a variable to one whose formula uses it. The small number beside a
+variable is its count of solutions; $\theta_2$ and $\theta_3$ have one each.
+The new arrow (red) ties $\theta_6$ to $\theta_5$. Before:
+$2\cdot2\cdot2\cdot2 = 16$ joint-solution-vectors, 8 of which miss $T$. After:
+$2\cdot2\cdot1\cdot2 = 8$, all of which reach $T$.}
+\label{fig:panda}
+\end{figure}
+
+\section*{Where to find it}
+The code is in \texttt{ikbtleaves/disambiguate.py}. The tree node
+\texttt{disambiguate\_substitution} runs both quick methods, and the node
+\texttt{disambiguate} runs the Gr\"obner search. The three methods are the
+functions \texttt{root\_target} (square root), \texttt{substitute\_target}
+(substitution) and \texttt{solve\_target} (Gr\"obner).
+A variable that a method changed is marked \emph{disambiguated} in the report's
+list of solution methods.
+
+\end{document}

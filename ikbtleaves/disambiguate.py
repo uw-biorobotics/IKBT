@@ -492,6 +492,90 @@ def substitute_target(u, eqns, unk_syms, allowed, extras, deadline=None):
                [c[1] for c in used])
 
 
+#  THE SQUARE-ROOT METHOD:  TIE A +-sqrt TO AN UNKNOWN SOLVED EARLIER.
+#
+#  Some solvers (sinANDcos, x2y2) give u two branches that differ only in the
+#  sign of one square root, +-sqrt(Q).  Sometimes Q is the square of something
+#  an EARLIER unknown already decided, and the +- re-opens a choice that was
+#  made there.  Panda:
+#
+#      th_5 = asin(N/D)  or  pi - asin(N/D),   D = a_1 c4 + a_2 + l_3 s4
+#      th_6 = atan2(+-sqrt(Q), c) + atan2(x, y)
+#
+#  Wherever the arm can reach, Q = (D cos(th_5))^2.  So the +- is the sign of
+#  D cos(th_5), which th_5's branch already fixes:  replacing +-sqrt(Q) by
+#  D cos(th_5) gives th_6 ONE solution, which depends on th_5.  Without this,
+#  every th_5 branch is paired with both th_6 branches, and half of Panda's
+#  16 rows miss the target end-effector-pose.
+#
+#  Tried:  for each unknown v solved before u, and each asin(N/D) or acos(N/D)
+#  in v's solutions, W = D cos(v) (asin) or W = D sin(v) (acos), since then
+#  W^2 = D^2 - N^2.  Q = W^2 is tested numerically at the checker's joint-poses
+#  of the true arm;  if it holds, +W and -W are offered, and the usual check
+#  (step 4) keeps the one that reproduces u.
+
+def _root_split(u):
+    """(one solution, sqrt(Q)) when u's two solutions differ only in the
+       sign of the one square root sqrt(Q), else None."""
+    if len(u.solutions) != 2:
+        return None
+    a, b = u.solutions
+    for r in a.atoms(sp.Pow):
+        if r.exp == sp.S.Half and a.xreplace({r: -r}) == b:
+            return a, r
+    return None
+
+
+def _root_candidates(v):
+    """W with W^2 = D^2 - N^2, for each asin(N/D) or acos(N/D) in v's
+       solutions:  D cos(v) and D sin(v) respectively."""
+    out = []
+    for s in v.solutions:
+        for f in s.atoms(sp.asin, sp.acos):
+            _, D = sp.fraction(sp.together(f.args[0]))
+            trig = sp.cos if isinstance(f, sp.asin) else sp.sin
+            W = D * trig(v.symbol)
+            if W not in out:
+                out.append(W)
+    return out
+
+
+def _equal_on_poses(a, b, poses):
+    """a == b at every joint-pose in poses (relative tolerance CHECK_TOL);
+       False if either cannot be evaluated at more than half of them."""
+    ok = 0
+    for vals in poses:
+        try:
+            x = complex(sp.N(a.subs(vals)))
+            y = complex(sp.N(b.subs(vals)))
+        except (TypeError, ZeroDivisionError):
+            continue
+        if not (np.isfinite(x) and np.isfinite(y)):
+            continue
+        if abs(x - y) > CHECK_TOL * (1 + abs(x)):
+            return False
+        ok += 1
+    return ok >= N_CHECK // 2
+
+
+def root_target(u, earlier, poses):
+    """Yield (new solution of u, equations used) by the square-root method.
+       `earlier`:  the unknowns solved before u.  `poses`:  value dicts at
+       joint-poses of the true arm (_Checker.poses).  No matrix equation is
+       used, so the list of equations is empty."""
+    split = _root_split(u)
+    if split is None:
+        return
+    sol, root = split
+    Q = root.base
+    for v in earlier:
+        for W in _root_candidates(v):
+            if not _equal_on_poses(Q, W**2, poses):
+                continue
+            for sign in (1, -1):
+                yield sol.xreplace({root: sign * W}), []
+
+
 class _Checker:
     '''Step 4:  values of everything at random joint-poses of the true arm.'''
 
@@ -557,7 +641,8 @@ def _replace(node, u, new, used):
 
 def disambiguate_robot(R, unknowns, method='groebner', verbose=False):
     """Run steps 1-5 over every solved unknown that still has two or more
-       solutions.  method:  'substitution' (the quick method) or 'groebner'.
+       solutions.  method:  'root' (the square-root method), 'substitution'
+       (the quick method) or 'groebner'.
        Returns a list of (unknown name, old solution count, equations used)
        for those changed."""
     nodes = sorted(R.solution_nodes, key=lambda n: n.unknown.solveorder)
@@ -575,7 +660,11 @@ def disambiguate_robot(R, unknowns, method='groebner', verbose=False):
         revolute = _is_revolute(u, eqns)
         allowed = {n.unknown.symbol for n in nodes
                    if n.unknown.solveorder < u.solveorder}
-        if method == 'substitution':
+        if method == 'root':
+            earlier = [n.unknown for n in nodes
+                       if n.unknown.solveorder < u.solveorder]
+            found = root_target(u, earlier, checker.poses)
+        elif method == 'substitution':
             if not revolute:
                 continue
             extras = [n.unknown.symbol for n in nodes
@@ -596,8 +685,10 @@ def disambiguate_robot(R, unknowns, method='groebner', verbose=False):
                 continue
             changed.append((u.name, u.nsolutions, used))
             if verbose:
+                how = (f'from {len(used)} equations' if used else
+                       'tied to an earlier unknown')
                 print(f'disambiguate ({method}): {u.name} {u.nsolutions} -> 1'
-                      f' solution, from {len(used)} equations')
+                      f' solution, {how}')
             _replace(node, u, new, used)
             break
 
@@ -626,7 +717,9 @@ def _record(tick, changed):
 
 
 class disambiguate_substitution(b3.Action):
-    """BT leaf, the quick method (see THE QUICK METHOD above).  SUCCESS when
+    """BT leaf, the two quick methods:  the square-root method, then the
+       substitution (see THE SQUARE-ROOT METHOD and THE QUICK METHOD above).
+       SUCCESS when
        no unknown is left with two or more solutions (nothing for the Groebner
        search to do);  FAILURE otherwise, so that a Selector runs the Groebner
        leaf next."""
@@ -643,6 +736,7 @@ class disambiguate_substitution(b3.Action):
         R, unknowns = ready
         tick.blackboard.set('disambiguated', [])
         try:
+            _record(tick, disambiguate_robot(R, unknowns, 'root', verbose=True))
             _record(tick, disambiguate_robot(R, unknowns, 'substitution',
                                              verbose=True))
         except Exception as e:           # an improvement must never break a solve
@@ -690,6 +784,7 @@ class TestSolver032(unittest.TestCase):
         self.test_disD_extra_unknown_eliminated()
         self.test_disE_time_limit_holds()
         self.test_disF_substitution()
+        self.test_disG_square_root()
 
     def setUp(self):
         print('\n\n===============  Test disambiguate  =====================')
@@ -816,6 +911,46 @@ class TestSolver032(unittest.TestCase):
         e1 = [sp.cos(th_1) - Px/l_3, Py - l_4*sp.sin(th_1)*sp.sin(th_2)]
         self.assertEqual(list(substitute_target(u1, e1, {th_1, th_2}, set(),
                                                 [th_2])), [])
+
+
+    def test_disG_square_root(self):
+        """Panda's shape, by the square-root method:  sin(th_5) = N/D, and
+           th_6 = atan2(+-sqrt(Q), c) + atan2(x, y) with Q = (D cos(th_5))^2.
+           The +- becomes D cos(th_5), with the sign that reproduces th_6.  A
+           root that no earlier unknown explains is left alone."""
+        from types import SimpleNamespace
+        th_5, th_6, N, D, c = sp.symbols('th_5 th_6 N D c')
+        x, y = sp.symbols('x y')
+        v = SimpleNamespace(symbol=th_5,
+                            solutions=[sp.asin(N/D), sp.pi - sp.asin(N/D)])
+        Q = x**2 + y**2 - c**2
+        u = SimpleNamespace(symbol=th_6, solutions=[
+            sp.atan2(sp.sqrt(Q), c) + sp.atan2(x, y),
+            sp.atan2(-sp.sqrt(Q), c) + sp.atan2(x, y)])
+        #  Joint-poses:  pick th_5, th_6, D, c, then the "pose" entries so
+        #  that every equation holds:  N = D sin(th_5), and (x, y) is the
+        #  point whose angle makes the th_6 formula true.
+        rng = np.random.default_rng(3)
+        poses = []
+        for _ in range(N_CHECK):
+            q5, q6 = rng.uniform(-np.pi, np.pi, 2)
+            Dv, cv = rng.uniform(0.5, 1.5), rng.uniform(-1, 1)
+            W = Dv*np.cos(q5)
+            r = np.hypot(W, cv)          # |(x, y)| = sqrt(W^2 + c^2)
+            phi = q6 - np.arctan2(W, cv)
+            poses.append({th_5: q5, th_6: q6, D: Dv, c: cv, N: Dv*np.sin(q5),
+                          x: r*np.sin(phi), y: r*np.cos(phi)})
+        got = [new for new, _ in root_target(u, [v], poses)]
+        self.assertEqual(len(got), 2, 'Q = (D cos th_5)^2 not recognised')
+        good = [g for g in got
+                if all(self.reaches(g, p[th_6], p) for p in poses)]
+        self.assertEqual(len(good), 1, 'exactly one sign must reproduce th_6')
+        self.assertTrue(good[0].has(sp.cos(th_5)) and not good[0].has(sp.sqrt(Q)))
+
+        #  A root unrelated to th_5:  nothing offered.
+        u2 = SimpleNamespace(symbol=th_6, solutions=[
+            sp.atan2(sp.sqrt(x + 2), c), sp.atan2(-sp.sqrt(x + 2), c)])
+        self.assertEqual(list(root_target(u2, [v], poses)), [])
 
 
 if __name__ == '__main__':

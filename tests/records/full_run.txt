@@ -26,7 +26,7 @@ Minder13           solved             4/4         2 2/2 symbolic   checked, cpp_
 MiniDD             solved             5/5         1 1/1 symbolic   checked, cpp_robot, fk, py, tex
 Olson13            solved             7/7         4 4/4 symbolic   checked, cpp_robot, fk, py, tex
 Palm13             solved             4/4         1 1/1 symbolic   checked, cpp_robot, fk, py, tex
-Panda              solved             6/6        16 8/16 symbolic  checked, cpp_robot, fk, py, tex
+Panda              solved             6/6         8 8/8 symbolic   checked, cpp_robot, fk, py, tex
 Parkman13          solved             6/6         2 1/2 symbolic   checked, cpp_robot, fk, py, tex
 Planar4R           solved (redundant)   9/9         2 16/16 redundant cond, cpp_robot, fk, redundant, tex
 Planar5R           solved (redundant)  13/13        2 12/12 redundant cond, cpp_robot, fk, redundant, tex
@@ -55,7 +55,6 @@ Raven-II           SIMPLIFIED to Raven-II_a_5_0 -- a_5: 0.0130000000000000 -> 0 
 FAILURES
 --------------------------------------------------------------
 DZhang             1 of 2 returned joint vectors miss the target
-Panda              8 of 16 returned joint vectors miss the target
 Parkman13          1 of 2 returned joint vectors miss the target
 
 Solution methods  (recorded, not compared)
@@ -218,7 +217,7 @@ Panda
     th_3     simultaneous eqn
     th_4     sinANDcos
     th_5     arcsin
-    th_6     sinANDcos
+    th_6     sinANDcos, disambiguated
 Parkman13
     d_4      algebra
     th_1     atan2(y,x)
