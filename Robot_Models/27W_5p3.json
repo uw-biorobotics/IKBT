@@ -14,7 +14,7 @@
   "vv": [1, 1, 1, 1, 1, 1],
   "unknowns": ["th_1", "th_2", "th_3", "th_4", "th_5", "th_6"],
   "params": ["l_0", "l_3", "l_2"],
-  "pvals": {"l_0": 1, "l_2": .305, "l_3": .402},
-  "length_note": "Different from paper: in paper L_0--> d1(t), th_1=0"
+  "pvals": {"l_0": 1, "l_2": 0.305, "l_3": 0.402},
+  "length_note": "Different from paper: in paper L_0--> d1(t), th_1=0",
   "joint_limits": null
 }
