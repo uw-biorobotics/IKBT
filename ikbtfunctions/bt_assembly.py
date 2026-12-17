@@ -58,7 +58,7 @@ from ikbtleaves.sub_transform   import sub_transform
 from ikbtleaves.sum_id          import sum_id      # detect and sub sum-of-angles
 from ikbtleaves.updateL         import updateL
 from ikbtleaves.comp_detect     import comp_det
-from ikbtleaves.disambiguate    import disambiguate
+from ikbtleaves.disambiguate    import disambiguate, disambiguate_substitution
 
 #  Top-of-tree leaves.  symbolic_loop is the outer solve loop (it replaced
 #  b3.RepeatUntilSuccess -- see below) and report_gen is codegen-as-a-leaf.
@@ -258,7 +258,7 @@ def build_symbolic_branch(tag='', leaf_debug=False, solver_debug=False,
     '''Assemble one complete symbolic solver, building its leaves as it wires them.
 
            Sequence[ clear_state, symbolic_loop(x20, solveRoutine),
-                     disambiguate ]
+                     Priority[ disambiguate_substitution, disambiguate ] ]
 
            solveRoutine = Sequence[ sub_transform,
                                     RepeatUntilSuccess(x6, Sequence[assigner,
@@ -355,10 +355,16 @@ def build_symbolic_branch(tag='', leaf_debug=False, solver_debug=False,
     clearState.BHdebug = leaf_debug
 
     ###  Once every unknown is solved:  drop solution branches that an
-    #  equation no solver used rules out.  Always SUCCESS.
-    disamb = disambiguate()
+    #  equation no solver used rules out.  The quick substitution first;  the
+    #  Groebner search only if a pair is left.  Always SUCCESS.
+    disSub = disambiguate_substitution()
+    disSub.Name = 'Disambiguate (substitution)' + tag
+    disSub.BHdebug = leaf_debug
+    disGroeb = disambiguate()
+    disGroeb.Name = 'Disambiguate (Groebner)' + tag
+    disGroeb.BHdebug = leaf_debug
+    disamb = b3.Priority([disSub, disGroeb])
     disamb.Name = 'Disambiguate' + tag
-    disamb.BHdebug = leaf_debug
 
     branch = b3.Sequence([clearState, symLoop, disamb])
     branch.Name = 'Symbolic Branch' + tag
@@ -379,7 +385,8 @@ def build_default_bt(leaf_debug=False, solver_debug=False, codegen=False,
 
            symbolic_branch = Sequence[ clear_state,
                                        symbolic_loop(x20, solveRoutine),
-                                       disambiguate ]
+                                       Priority[ disambiguate_substitution,
+                                                 disambiguate ] ]
 
            onevar_branch   = Sequence[ onevar_rank,
                                        RepeatUntilSuccess(
