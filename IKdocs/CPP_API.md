@@ -820,7 +820,7 @@ never brackets it at any resolution. C-Arm with `th_2` assumed has roots within 
 in a spike of slope 1000. And locate-seed-polish catches a root beside a **pole**, which stays finite
 at every sample so the edge probe never fires: C-Arm with `th_6` assumed has 1/cos(th_2) in its
 closed form, and before this mechanism the search missed the generating joint-pose at 12 of 25
-targets with th_2 1e-3 from ±π/2; now at none, down to 1e-9 (DEV_NOTES).
+targets with th_2 1e-3 from ±π/2; now at none, down to 1e-9.
 
 ---
 
@@ -946,7 +946,7 @@ searches for the values that are right.
 | `SearchConfig search_config(int n_samples = N_SAMPLES)` | the baked-in config |
 | `std::vector<std::vector<double>> watch_given(const Eigen::Matrix4d &T, double <known>)` | the closed form's watch values at one assumed value, one list per branch (`watch_slots()`), with their table: `watch_forms()`, `watch_variables()`, `watch_conditions()`, `watch_scale()` |
 | `const std::vector<int> &watch_target()` | the watch values that do not move with the assumed variable: degenerate conditions of T alone, which `solve()` reads at `TARGET_PROBES` values and warns about below `WATCH_TOL` |
-| `const PolishConfig &polish_config()` | what the search's fourth mechanism needs from this robot |
+| `const PolishConfig &polish_config()` | what the search's locate-seed-polish step needs from this robot |
 | `ROBOT`, `KNOWN_VARIABLE`, `COND_KNOWN_VARIABLE` | the robot, and which variable was assumed known |
 | `ONEVAR_JOINT_NAMES[]`, `ONEVAR_NDOF` | the order of `IKSolution::q` |
 | `SEARCH_LO`, `SEARCH_HI`, `PERIODIC`, `N_SAMPLES`, `MAX_SAMPLES`, `ACCEPT_TOL`, `DEDUP_TOL`, `WATCH_TOL`, `TARGET_PROBES`, `ONEVAR_W_ROT` | the search parameters |
@@ -1188,5 +1188,4 @@ python3 -m scripts.cpp_closed_loop_check --redundant Planar4R  # same optima as 
 `detect_path()` in that script reads `SOLUTION_PATH` out of the robot file, which is how one command
 covers every path.
 
-See `IKdocs/TESTING.md` for what each one asserts and where its log lands, and
-`IKdocs/DEV_NOTES.md` for the measurements behind the decisions above.
+See `IKdocs/TESTING.md` for what each one asserts and where its log lands.

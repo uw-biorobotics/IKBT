@@ -76,7 +76,8 @@ RECORD_VERSION = 2
 
 #  A backstop against a HANG, not a performance target.  Generous, because run
 #  time on the slow robots varies enough that a tight ceiling made the recorded
-#  STATUS flip run to run.  See IKdocs/DEV_NOTES.md.
+#  STATUS flip run to run
+#  (at 900 s, Issue4 went between `partial (hybrid)` and `timeout`).
 DEFAULT_TIMEOUT = 1800
 
 #  The child hands its result back on stdout, fenced, because everything else

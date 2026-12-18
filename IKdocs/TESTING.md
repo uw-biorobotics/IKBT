@@ -54,8 +54,8 @@ pass degrades with no `pdflatex`. Every one compiles `-std=c++17` against the
 Eigen vendored in `Cpp_src/third_party/eigen3/`, so no system Eigen is needed
 or used.
 
-Why a particular threshold, timeout or expected count is what it is:
-[DEV_NOTES.md](DEV_NOTES.md).
+Why a particular threshold, timeout or expected count is what it is: the comment beside it in
+the code.
 
 ---
 
@@ -260,7 +260,7 @@ It fails on two defects:
 - **a version that does not reproduce the end-effector-pose.** Every version, not most of
   them — a partial score is a failure here, so MiniDD (1-of-4) and the other
   robots with spurious branches do not pass.
-  Why is diagnosed (2026-10-15, DEV_NOTES.md): the extra rows are combinations
+  Why: the extra rows are combinations
   of branches that satisfy the equations each variable was solved from but not
   the rest, and the true solution is always among the rows. The `disambiguate`
   leaf (2026-10-16) removes them where an unused equation decides the branch
@@ -359,7 +359,7 @@ so only the nearest distance found is compared.
 
 ## Beside the poles of a one-variable closed form — `--breaks`
 
-The one-variable search's fourth mechanism (locate, seed, polish) finds a root
+The one-variable search's locate-seed-polish step finds a root
 beside a pole of the conditional closed form, where random targets land about 6
 times in 10,000. `--breaks` builds targets there, generically:
 `near_break_targets()` takes a random joint-pose, scans one joint at a time for

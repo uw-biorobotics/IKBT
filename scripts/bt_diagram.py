@@ -2,14 +2,15 @@
 #
 #   bt_diagram.py --  the IKBT behavior tree drawn in the BT style guide
 #
-#        python3 -m scripts.bt_diagram           -> IKdocs/IKBT_BT_p1.svg ... _p3.svg
+#        python3 -m scripts.bt_diagram           -> graphs/IKBT_BT_p1.svg ... _p3.svg
 #        python3 -m scripts.bt_diagram -o /tmp   (directory for the pages)
 #
 #   A SIDE SCRIPT.  Nothing in the solver calls it.  It builds the tree with
 #   bt_assembly.build_default_bt() and walks the live node objects, so the
 #   drawing is the tree the code runs, not a hand copy of it that can drift.
 #
-#   Symbols and fills are those of IKdocs/BT_Symbols.svg (UW Biorobotics, 2018):
+#   Symbols and fills are those of the UW Biorobotics BT style guide (2018),
+#   BT_Symbols.svg, kept beside this repo in ../IKBTbackground/:
 #
 #     Selector  (b3.Priority)          green circle, "?"
 #     Sequence  (b3.Sequence)          yellow circle, arrow
@@ -332,7 +333,7 @@ def draw_panel(root, refs, name, ox, oy, width, root_img=None):
 
 
 def legend(ox, oy, width):
-    out = [text(ox, oy + 16, 'Symbols  (IKdocs/BT_Symbols.svg)', 14, 'start', 'font-weight:bold')]
+    out = [text(ox, oy + 16, 'Symbols  (UW Biorobotics BT style guide, 2018)', 14, 'start', 'font-weight:bold')]
     items = [('sel', 'Selector  (b3.Priority):  first non-FAILURE child wins'),
              ('seq', 'Sequence  (b3.Sequence):  FAILs at first failing child'),
              ('par', 'Parallel  (b3.OrNode):  ticks ALL children'),
@@ -351,10 +352,11 @@ def legend(ox, oy, width):
 
 
 def root_image():
-    '''The root-node icon from the style guide, if the guide is there.'''
+    '''The root-node icon from the style guide, if the guide is there
+       (../IKBTbackground/BT_Symbols.svg);  without it the root has no icon.'''
     here = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
     try:
-        with open(os.path.join(here, 'IKdocs', 'BT_Symbols.svg')) as f:
+        with open(os.path.join(here, '..', 'IKBTbackground', 'BT_Symbols.svg')) as f:
             m = re.search(r'xlink:href="(data:image/png;base64,[^"]+)"', f.read())
         return re.sub(r'\s+', '', m.group(1)) if m else None
     except OSError:
@@ -427,8 +429,9 @@ def build_pages():
 
 def main():
     ap = argparse.ArgumentParser(description='Draw the IKBT behavior tree as portrait SVG pages.')
-    ap.add_argument('-o', '--outdir', default='IKdocs')
+    ap.add_argument('-o', '--outdir', default='graphs')
     args = ap.parse_args()
+    os.makedirs(args.outdir, exist_ok=True)
     for n, svg in enumerate(build_pages(), 1):
         path = os.path.join(args.outdir, f'IKBT_BT_p{n}.svg')
         with open(path, 'w') as f:

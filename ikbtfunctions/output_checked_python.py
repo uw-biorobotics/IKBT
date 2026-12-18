@@ -3,7 +3,7 @@
 #   output_checked_python.py --  IK_checked<Robot>.py:  the CHECKED and
 #                                REPAIRED IK modes of a symbolic solve
 #
-#   IKdocs/degeneracy_fix_plan.md §3.  A closed form can break where the arm
+#   A closed form can break where the arm
 #   is fine:  a denominator vanishes, or both atan2 arguments do (Diankov
 #   2010, §4.1, "degenerate cases").  IK_equations<Robot>.py (symbolic mode)
 #   returns what the formula gives there.  This module writes its partner:
@@ -16,7 +16,6 @@
 #       closest_<R>(T)             the nearest end-effector-pose the arm
 #                                  reaches, for a T it cannot:  damped least
 #                                  squares from the real part of each branch
-#                                  (IKdocs/manip_subspace.md section 3)
 #
 #   ITS OWN COPY OF THE CLOSED FORM, from the same sympy expressions in the
 #   same run as IK_equations<Robot>.py, so the two cannot drift apart.  In it
@@ -358,7 +357,7 @@ def _random_q(rng):
 
 
 def _repair(T, slots):
-    """Perturb-and-polish (degeneracy_fix_plan.md §2.2):  every valid
+    """Perturb-and-polish:  every valid
        joint-solution-vector the seeds polish to, each with the branch that
        seeded it.  Deterministic:  the random numbers restart every call."""
     rng = np.random.default_rng(0)
@@ -493,7 +492,7 @@ CLOSEST_CORE = '''
 #   still gives a seed -- and measured in stage S3c it is the seed of the
 #   best answer at about half of all out-of-reach targets.  The real part is
 #   a seed, not the answer:  it is typically 1.2 to 5 times farther from T
-#   than the minimum it leads to (IKdocs/DEV_NOTES.md).
+#   than the minimum it leads to (measured on eight arms with m < 6).
 #
 #############################################################
 
@@ -634,8 +633,8 @@ def closest_**IDENT**(T, q_current=None, multistart=MULTISTART):
 '''
 
 
-#  The guards of watch_<R>_given(), the one-variable path's watch values
-#  (redundancy_design.md §4.6).  As GUARDS above, with one difference:  a
+#  The guards of watch_<R>_given(), the one-variable path's watch values.
+#  As GUARDS above, with one difference:  a
 #  denominator's watch value is SIGNED, D / scale, not |D| / scale, because
 #  the search LOCATES a pole by the sign change of its denominator, and an
 #  absolute value has none.
@@ -679,7 +678,7 @@ def given_watch_section(Robot, known):
     L = ['', '',
          '#############################################################',
          '#',
-         '#   WATCH VALUES of the closed form above (redundancy_design.md §4.6)',
+         '#   WATCH VALUES of the closed form above',
          '#',
          '#   Where a formula of the closed form breaks -- a denominator',
          f'#   vanishes, both arguments of an atan2 do, an arccosine reaches',

@@ -462,8 +462,8 @@ def fk_body_cpp(M, name, f, jacobian=True, owner=None, inline=True):
         print('    return J;', file=f)
         print('}', file=f)
         print('', file=f)
-        #  cond() beside jacobian(), the twin of output_numeric_common.COND_PY
-        #  (degeneracy_fix_plan.md §3.6).  The weight is local, not a
+        #  cond() beside jacobian(), the twin of output_numeric_common.COND_PY.
+        #  The weight is local, not a
         #  namespace constant:  the hybrid file already has a W_ROT.
         print('//  Condition number of the base-frame Jacobian at q, rotation', file=f)
         print('//  rows scaled by w_rot (one L_reach per radian, the weight', file=f)

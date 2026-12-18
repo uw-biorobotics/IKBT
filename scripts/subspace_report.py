@@ -5,8 +5,7 @@
 #       python3 -m scripts.subspace_report            # every Robot_Models/*.json
 #       python3 -m scripts.subspace_report Puma RR7   # just these
 #
-#   The measurement IKdocs/redundancy_design.md §1.2 rests on, re-run rather
-#   than quoted.  Exits 1 if a robot in ROBOT_LIST has more than 6 joints
+#   Exits 1 if a robot in ROBOT_LIST has more than 6 joints
 #   (those belong in the slower LONG_ROBOTS), or if the exact and float64
 #   ranks disagree.  A redundant arm with at most 6 joints is
 #   solved on the redundant path (S5).

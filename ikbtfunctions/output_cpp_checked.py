@@ -14,7 +14,6 @@
 #       solve(T, true)      repaired mode
 #
 #   The check and the repair are generic and live in Cpp_src/ikbt_checked.h.
-#   IKdocs/degeneracy_fix_plan.md §3.
 #
 #   Copyright 2026 University of Washington
 #

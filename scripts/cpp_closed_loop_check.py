@@ -907,7 +907,7 @@ def check_hybrid(name, n_poses=3, seed=19, verbose=False):
 #
 #    Checked and repaired modes at degenerate targets  (--degenerate)
 #
-#  IKdocs/degeneracy_fix_plan.md §4.  The C++ solve() over the target
+#  The C++ solve() over the target
 #  families of scripts/degenerate_targets.py, against the python
 #  IK_checked<R>.py on the same targets:
 #

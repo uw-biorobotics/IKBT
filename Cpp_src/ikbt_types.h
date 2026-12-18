@@ -146,8 +146,7 @@ inline Eigen::MatrixXd jacobian_base(const Eigen::Matrix4d &T, const Eigen::Matr
 }
 
 
-//  One degenerate condition that is near, at one target
-//  (IKdocs/degeneracy_fix_plan.md §3.2):  which variable's formula, which
+//  One degenerate condition that is near, at one target:  which variable's formula, which
 //  form ("denominator", "atan2", "acos", "asin", "sqrt"), the condition
 //  written out, and the watch value here.
 struct Watch {

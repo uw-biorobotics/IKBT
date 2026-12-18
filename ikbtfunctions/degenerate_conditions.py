@@ -17,7 +17,7 @@
 #   degenerate_conditions.py --  where a closed form is degenerate, and the
 #                                report section that says so
 #
-#   IKdocs/degeneracy_fix_plan.md §3.2 and §3.5.  Many users never command a
+#   Many users never command a
 #   degenerate target:  they place the base, the fixture or the task so that
 #   the arm stays away from one.  They need to know WHERE the conditions are.
 #   analyze() takes every watch value of IK_checked<R>.py, merges the
@@ -173,7 +173,7 @@ def analyze(name, seed=0):
 #
 
 def degenerate_section(entries, jnames, name='<R>'):
-    '''*Degenerate conditions* (degeneracy_fix_plan.md §3.5).'''
+    '''The report section *Degenerate conditions*.'''
     L = [r'\section{Degenerate conditions}\label{sec:degenerate}', '',
          r' Degenerate conditions are joint poses where a solution of the closed form breaks.',
          r' For example, a denominator vanishes,'

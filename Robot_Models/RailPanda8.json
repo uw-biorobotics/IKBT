@@ -1,6 +1,6 @@
 {
   "name": "RailPanda8",
-  "notes": ["IKBT 4.0 redundant test arm, stage S0b (IKdocs/IKBT4_status_and_roadmap.md).", "Panda7 on a linear rail: n = 8, m = 6, kr = 2 (the first spatial arm with two free joints).", "Row 1 is the rail, prismatic d_1 along the base z axis (horizontal). Row 2 turns to the Panda's vertical", "first axis (alpha = -pi/2) and carries its 0.333 m base height; rows 3-8 are Panda7's rows 2-7.", "Needs n-row kinematics (stage S6) to solve.", "No flange row (removed 2026-12-08, S6), as in Panda7: a constant tool offset adds nothing to the IK."],
+  "notes": ["IKBT 4.0 redundant test arm.", "Panda7 on a linear rail: n = 8, m = 6, kr = 2 (the first spatial arm with two free joints).", "Row 1 is the rail, prismatic d_1 along the base z axis (horizontal). Row 2 turns to the Panda's vertical", "first axis (alpha = -pi/2) and carries its 0.333 m base height; rows 3-8 are Panda7's rows 2-7.", "Needs n-row kinematics (stage S6) to solve.", "No flange row (removed 2026-12-08, S6), as in Panda7: a constant tool offset adds nothing to the IK."],
   "dh": [
     ["0", "0", "d_1", "0"],
     ["-pi/2", "0", "l_1", "th_2"],

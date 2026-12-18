@@ -294,7 +294,7 @@ def stretched_length(dh, pvals):
 
 def L_reach(dh, pvals):
     '''THE arm's length:  half its stretched-out length, roughly its mean
-       reach (IKdocs/manip_subspace.md section 3).  1.0 if the arm has no
+       reach.  1.0 if the arm has no
        constant length at all (a pure wrist).
 
        It is the one length every unit-dependent number in IKBT is measured

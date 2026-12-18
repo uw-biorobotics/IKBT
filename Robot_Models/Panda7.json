@@ -1,6 +1,6 @@
 {
   "name": "Panda7",
-  "notes": ["IKBT 4.0 redundant test arm, stage S0b (IKdocs/IKBT4_status_and_roadmap.md).", "Franka Emika Panda (FR3: same kinematics) with all 7 joints: n = 7, m = 6, kr = 1.", "Franka's published DH, meters. The first six rows are IKBT's 6-joint Panda.", "Needs n-row kinematics (stage S6) to solve.", "No flange row (removed 2026-12-08, S6): Franka's published DH ends in a fixed row d = 0.107 m (the flange). A constant tool offset adds nothing to the IK (solve for T * T_tool^-1), so this arm ends at joint 7's frame."],
+  "notes": ["IKBT 4.0 redundant test arm.", "Franka Emika Panda (FR3: same kinematics) with all 7 joints: n = 7, m = 6, kr = 1.", "Franka's published DH, meters. The first six rows are IKBT's 6-joint Panda.", "Needs n-row kinematics (stage S6) to solve.", "No flange row (removed 2026-12-08, S6): Franka's published DH ends in a fixed row d = 0.107 m (the flange). A constant tool offset adds nothing to the IK (solve for T * T_tool^-1), so this arm ends at joint 7's frame."],
   "dh": [
     ["0", "0", "l_1", "th_1"],
     ["-pi/2", "0", "0", "th_2"],

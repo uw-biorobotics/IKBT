@@ -20,8 +20,7 @@
 #   multiplicities and does not disturb Robot.create_solution_set().
 #
 #   Yields, on the shipped FK pickles:  Puma's meqn 2 ||P||^2 drops to ONE
-#   unknown, Kawasaki's likewise;  KinovaLite gains nothing.  See
-#   IKdocs/DEV_NOTES.md.
+#   unknown, Kawasaki's likewise;  KinovaLite gains nothing.
 #
 #   Copyright 2026 University of Washington
 #
@@ -441,7 +440,7 @@ class invariant_gen(b3.Action):
        The class default is OFF;  bt_assembly.build_worktools() switches the
        tree's instance on.  To switch it off again:
        find(bt.root, 'Invariant Generator').enabled = False.
-       Costs and benefits: IKdocs/DEV_NOTES.md.'''
+       Costs and benefits:  bt_assembly.build_worktools().'''
 
     enabled = False
 

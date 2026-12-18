@@ -653,7 +653,7 @@ MANUAL_REF = (r'The IKBT User Manual (\texttt{IKdocs/USER\_MANUAL.pdf}) lists ev
 
 
 def calling_section(name, B=None, path='symbolic', derived=None):
-    '''*Calling the IK* (degeneracy_fix_plan.md §3.2), for
+    '''The report section *Calling the IK*, for
        whichever path solved name.  B is the number of rows of the symbolic
        closed form;  derived is the hybrid path's simplified arm.'''
     ident = tex_escape(py_identifier(name))

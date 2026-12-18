@@ -64,9 +64,9 @@ from ikbtfunctions.output_numeric_common import (DIR_NAME, MODULE_HEADER,
                                                  write_fk_module)
 
 
-#  The fourth mechanism's constants (locate, seed, polish), written into the
-#  generated search in both languages from here.  Their meaning:  the
-#  comment above SEARCH_CORE's section, and IKdocs/DEV_NOTES.md.
+#  The constants of locate-seed-polish (a root beside a pole), written into
+#  the generated search in both languages from here.  Their meaning:  the
+#  comment above that section of SEARCH_CORE.
 LOCATE_ITER = 60        # bisections of a denominator's sign change
 WATCH_NEAR = 0.25       # an atan2 hypot below this on the grid is refined ...
 WATCH_ZERO = 1e-2       # ... and is a break if it gets below this
@@ -505,8 +505,7 @@ def _hunt_edges_**IDENT**(T, values, curve, b, cache, tol, refine_iters,
 
 #############################################################
 #
-#   The fourth mechanism:  locate, seed, polish
-#   (IKdocs/redundancy_design.md section 4.6)
+#   A root beside a pole of the closed form:  locate, seed, polish
 #
 #   A ROOT BESIDE A POLE OF THE CLOSED FORM IS A SPIKE NO GRID RESOLVES.
 #   With th_6 assumed, C-Arm's d_1 has 1/cos(th_2) in it:  a pole in th_6,
@@ -788,7 +787,7 @@ def _target_breaks_**IDENT**(T):
        Such a watch value is the same at every value of the assumed
        variable, so the search's grid cannot locate it, and near it the
        closed form loses precision at every value tried:  roots come back
-       imprecise or not at all (ArmRobo's d_6 divides by r_23;  DEV_NOTES).
+       imprecise or not at all (ArmRobo's d_6 divides by r_23).
        Read at TARGET_PROBES values, keeping the smallest finite magnitude,
        so a branch undefined at one value cannot hide it."""
     fn = getattr(cond_ik, 'watch_**IDENT**_given', None)
@@ -834,7 +833,7 @@ def _repair_target_**IDENT**(T, out, n, n_samples, tol, refine_iters, max_sample
        search's own roots at T are polished too, since the closed form is
        imprecise there.  Roots not already found are added, source
        'repaired'.  The same perturb-and-polish as the symbolic path's
-       repaired mode (degeneracy_fix_plan.md §2.2).  The move is drawn
+       repaired mode.  The move is drawn
        again (up to 8 times) while the moved target is still near the
        condition:  a move along it does not help.  Deterministic:  the
        random numbers restart on every call."""
@@ -1151,7 +1150,7 @@ def _sibling(filename, modname):
               file=f)
         print('DEDUP_TOL      = 1e-6', file=f)
         print('', file=f)
-        print('#  The fourth mechanism (locate, seed, polish):  how finely a break', file=f)
+        print('#  Locate, seed, polish (a root beside a pole):  how finely a break', file=f)
         print('#  is bisected;  an atan2 hypot below WATCH_NEAR on the grid is', file=f)
         print('#  refined, and a break if it reaches WATCH_ZERO;  how far down the', file=f)
         print('#  halving ladder a seed is sought;  and the polish on the true arm.', file=f)
@@ -1572,7 +1571,7 @@ def ikin_**IDENT**_given(T, d_1):
                         fs + ' (accepted an error of %.2e)' % found[0][1])
 
 
-    #  A ROOT BESIDE A POLE (the fourth mechanism, redundancy_design.md §4.6).
+    #  A ROOT BESIDE A POLE (locate, seed, polish).
     #  The closed form gives th_2 = (t - t0)/cos(t)**2, with the root t0 just
     #  1e-3 below the pole at t = pi/2.  Its error rises as about 1/distance
     #  all the way toward the pole and drops to zero only in a notch ~1e-6

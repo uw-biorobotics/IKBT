@@ -10,7 +10,7 @@
 #
 #   whose A and B are both identically zero once UR5's own T_06 is substituted,
 #   so every value of th_2 satisfies it.  sinANDcos evaluated atan2(0, 0) and
-#   reported an answer.  See IKdocs/DEV_NOTES.md.
+#   reported an answer.
 #
 #   A SYMBOLIC TEST CANNOT CATCH IT.  A and B are not zero as expressions --
 #   they are zero only on the manifold where the r_ij come from this robot's

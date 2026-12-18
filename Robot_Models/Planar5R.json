@@ -1,7 +1,7 @@
 {
   "name": "Planar5R",
   "notes": [
-    "IKBT 4.0 redundant test arm, stage S0b (IKdocs/IKBT4_status_and_roadmap.md).",
+    "IKBT 4.0 redundant test arm.",
     "Five parallel revolute axes: n = 5, m = 3, kr = 2 (the test for two free joints).",
     "The last link length l_5 is on the fixed sixth row."
   ],

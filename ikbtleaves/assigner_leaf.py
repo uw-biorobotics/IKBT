@@ -45,7 +45,7 @@ import b3 as b3          # behavior trees
 #   th_23 is classified into L2/L3p instead of L1, and the ID nodes, which scan
 #   eqns_1u only, cannot see it.  Delaying a free variable hides equations from
 #   the solvers that need them, and the spurious branches that follow inflate
-#   the solution matrix.  (Worked example: IKdocs/DEV_NOTES.md.)
+#   the solution matrix.
 #
 #   THE RULE, precisely.  An unsolved unknown is DETERMINED when
 #   Robot.kequation_aux_list holds a *definition* of it:  an equation whose LHS

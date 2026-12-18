@@ -2,8 +2,7 @@
 #
 #   degenerate_targets.py --  the generated closed form at DEGENERATE targets
 #
-#   Stage S1a of IKdocs/degeneracy_fix_plan.md (stage ids:
-#   IKdocs/IKBT4_status_and_roadmap.md).  Random targets never put an exact
+#   Random targets never put an exact
 #   zero into a closed form, so every other check passes on a formula that is
 #   wrong wherever a denominator or both atan2 arguments vanish.  Targets that
 #   people actually command hit those zeros:  a tool pointed straight down,

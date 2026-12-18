@@ -146,7 +146,6 @@ class comp_det(b3.Action):
         #   create_solution_set() when it is set and solved_anything() gates
         #   emit_outputs() on it, so setting it for a PARTIAL solve would
         #   discard a partial closed form that IKBT has always reported.
-        #   See IKdocs/DEV_NOTES.md.
         #
         L1 = tick.blackboard.get('eqns_1u') or []
         L2 = tick.blackboard.get('eqns_2u') or []

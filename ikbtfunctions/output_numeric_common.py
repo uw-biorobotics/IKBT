@@ -195,7 +195,7 @@ def write_fk_module(M, name, jacobian=True, dirname=DIR_NAME, what=None):
     return path
 
 
-#  cond_<R>(q), written beside jacobian_<R>() (degeneracy_fix_plan.md §3.6).
+#  cond_<R>(q), written beside jacobian_<R>().
 #  The rotation rows are scaled by W_ROT, the weight the DLS uses, so the
 #  number does not depend on the arm's size.
 COND_PY = """

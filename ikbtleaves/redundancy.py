@@ -10,7 +10,7 @@
 #       numeric_only     the fallback for a redundant arm:  a stub that says
 #                        why nothing is written, until the redundant solver
 #
-#   IKdocs/redundancy_design.md §3.2-3.4.  THE GATE GOES FIRST so the banner
+#   THE GATE GOES FIRST so the banner
 #   comes before the minutes of FK, which is when a user who typed a wrong
 #   DH table wants to hear about it, and it reads any number of DH rows.
 #
@@ -152,8 +152,7 @@ class is_redundant(b3.Condition):
 
 class numeric_only(b3.Action):
     '''The last resort for a redundant arm:  FK, Jacobian, the null space and
-       a damped-least-squares solve, with no closed form
-       (redundancy_design.md §3.4).
+       a damped-least-squares solve, with no closed form.
 
        NOT BUILT (after 4.0):  says so, sets `no_progress` so the caller reports no
        solution, and FAILs.  Nothing is written.'''
@@ -170,8 +169,8 @@ class numeric_only(b3.Action):
               f'({sub.get("name", "this arm")}:  {sub.get("n")} joints, '
               f'rank {sub.get("m")}).\n'
               '              A purely numerical solve for such an arm (numeric_only) '
-              'comes after IKBT 4.0\n'
-              '              (IKdocs/IKBT4_status_and_roadmap.md).  Nothing is written.\n')
+              'comes after IKBT 4.0.\n'
+              '              Nothing is written.\n')
         bb.set('no_progress', True)
         return b3.FAILURE
 

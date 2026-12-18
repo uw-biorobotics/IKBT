@@ -8,8 +8,9 @@
 #   reported both kinds;  every solver leaf was written for the intersecting
 #   one.  This leaf is the parallel case.
 #
-#   See IKdocs/parallel_triple_refs.md for the derivation, the published
-#   algorithm.
+#   The published algorithm:  Elias and Wen, "IK-Geo: Unified robot inverse
+#   kinematics using subproblem decomposition", arXiv:2211.05737, whose
+#   example of three parallel axes is the UR5.
 #
 #   WHAT IT DOES, in one sentence:  split each position component into the part
 #   that still contains an unsolved unknown and the part that does not, move the

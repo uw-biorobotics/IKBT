@@ -136,7 +136,7 @@ class onevar_rank(b3.Action):
         self.max_candidates = 3
         self.min_new_eqns = 1
 
-        #  free=True:  the REDUNDANT arm's version (redundancy_design.md §3.4).
+        #  free=True:  the REDUNDANT arm's version.
         #  The candidates are the sets of kr joints whose removal keeps the
         #  Jacobian's rank (`subspace['admissible']`, from the rank gate),
         #  declared FREE rather than assumed:  every value of them is a

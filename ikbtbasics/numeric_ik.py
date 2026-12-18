@@ -15,7 +15,7 @@
 #
 #   behaves like Newton away from singularities and degrades gracefully to
 #   gradient descent as lam grows, which is what a 6R arm needs at a wrist
-#   singularity.  Convergence data and design notes: IKdocs/DEV_NOTES.md.
+#   singularity (Wampler 1986;  Nakamura and Hanafusa 1986).
 #
 #   Two properties this module relies on:
 #

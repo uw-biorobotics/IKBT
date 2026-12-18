@@ -49,7 +49,7 @@ The main new features are two new hybrid (symbolic + numerical)
 solvers which are tried if the symbolic solver cannot find a closed 
 form solution:
 * The "One-variable" method:  Sometimes if one joint variable is *assumed* to 
-   be known, the others have a symbolic form (Friedman et al., 2010, see IKdocs/ folder). In this case the remaining joints are solved symbolically 
+   be known, the others have a symbolic form (Friedman et al., Applied Bionics and Biomechanics, 2010). In this case the remaining joints are solved symbolically 
    and a 1-D search is performed on the "assumed" variable.
    
 * The "Hybrid method": (see notes below)
@@ -79,7 +79,7 @@ every returned solution reproduces the target end-effector configuration, and no
   Developed a major new feature for RelCandidate2: 
 
   One-Variable hybrid solution for faster and more robust numerical solution finding when no
-  fully analytic solution can be found.  Based on Friedman et al., 2010 (see IKdocs/ folder).
+  fully analytic solution can be found.  Based on Friedman et al., Applied Bionics and Biomechanics, 2010.
   If fully symbolic solve fails, this **assumes** that one joint variable is known, which often unlocks the rest of the joint variables'  symbolic solutions.  
   
   First, all variables
@@ -191,8 +191,6 @@ when the alpha parameter is not a nice multiple of pi/2 (sin(al) != {0,1}).  Thi
 Now in this case constants with the sine and cosine values of alpha are automatically created and swapped in to the FK equations.
 Generated code initializes the new constants.   Try >python3 fkOnly \<RobotName\>.  Output is in the CodeGen directory.
 
-## [Old News](IKdocs/oldNews.md)
-
 # IKBT Overview
 ## Our contributions to automate closed-form kinematics solving are:
  1. We built an autonomous inverse kinematics solver (IKBT) using a behavior tree to organize solution algorithms. 
@@ -214,7 +212,6 @@ Generated code initializes the new constants.   Try >python3 fkOnly \<RobotName\
 ### Documenation:  
    * [ User Manual: using the generated code and reports ](IKdocs/USER_MANUAL.pdf)
    * [ Theory of Operation ](https://www.jair.org/index.php/jair/article/view/11592)
-   * [ Major Classes ](IKdocs/classes.md)
    * [ Solution Set Generation Strategy Doc ](IKdocs/solExamp.pdf) (updated June 2024)
 
 ## How to cite: 

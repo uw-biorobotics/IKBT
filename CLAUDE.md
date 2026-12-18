@@ -9,7 +9,8 @@ then solves its inverse kinematics (IK) in closed form. A behavior tree (BT) pic
 "solver leaves" (the algorithms a human expert would apply) and ticks until every joint variable
 is solved. For arms with no full closed form there are two fallbacks: a one-variable search and a
 symbolic-numerical "hybrid" method. Output is a LaTeX report plus generated Python and C++ code.
-Theory: @IKdocs/IKBT_JAIR_2019.pdf.
+Theory: Zhang and Hannaford, "IKBT: Solving Symbolic Inverse Kinematics with Behavior Tree",
+JAIR 65 (2019), <https://www.jair.org/index.php/jair/article/view/11592>.
 
 Dependencies: Python 3, `sympy`, `numpy` (a LaTeX distribution only to compile reports). No
 packaging; everything runs from the repo root as modules.
@@ -22,7 +23,7 @@ is read by a robot-kinematics graduate student who has not read the code. Write 
 - Say what a thing does and why, in ordinary sentences. Define a term the first time it is used.
 - Prefer one concrete example (a robot, a joint, a number) to several qualifications.
 - Be brief. Cut what the reader does not need to use or change the code; measurements, dated
-  decisions and abandoned designs go in `IKdocs/DEV_NOTES.md`.
+  decisions and abandoned designs go in `../IKBTbackground/DEV_NOTES.md` (outside this repo).
 - No ALL-CAPS slogans, no private shorthand ("slot", "rung", "the fourth mechanism") without a
   plain explanation beside it.
 - Prefer the simple method that handles most cases and says when it cannot, over a complete one
@@ -35,15 +36,24 @@ is read by a robot-kinematics graduate student who has not read the code. Write 
 | `IKdocs/TESTING.md` | what to run, when, what each check asserts, where logs land. Read "Testing Overview" before adding a test. |
 | `IKdocs/USER_MANUAL.pdf` (source `LaTex_src/USER_MANUAL.tex`, build command in its header; rebuild after editing) | the person *using* the outputs: which files a solve writes, how to call them, the return keys and warning codes |
 | `IKdocs/CPP_API.md` | every C++ type and function, with an example program per solve path. Read before changing a generated C++ signature. |
-| `IKdocs/DEV_NOTES.md` | why things are the way they are: measurements, dated decisions, designs tried and abandoned |
-| `IKdocs/IKBT4_status_and_roadmap.md` | the stage numbers (S0 ... S8) and what each delivers |
-| `IKdocs/degeneracy_fix_plan.md` | the checked and repaired IK modes, and how repair relates to IKFast |
-| `IKdocs/redundancy_design.md` | the plan for redundant arms (S5 onward) |
 | `IKdocs/IKBT_prompt_history.md` | every prompt typed to Claude Code on this project, by date. A hook in `.claude/settings.local.json` appends each prompt to `IKdocs/prompt_log.jsonl`; `python3 -m scripts.prompt_history` rebuilds the .md from it |
 
 Every report's last section, *Files Produced for <Robot>* (`output_latex.generated_files_section()`),
 lists that robot's files and points to the USER_MANUAL. It follows the same rule as
 `robot_tests.artifacts_owed()`: change both together.
+
+**Background documents live outside this repo**, in `../IKBTbackground/` (to become a repo of its
+own): design notes, the papers from the literature, and these four, which you will still want:
+
+| document | for |
+|---|---|
+| `DEV_NOTES.md` | why things are the way they are: measurements, dated decisions, designs tried and abandoned |
+| `IKBT4_status_and_roadmap.md` | the stage numbers (S0 ... S8) and what each delivers |
+| `degeneracy_fix_plan.md` | the checked and repaired IK modes, and how repair relates to IKFast |
+| `redundancy_design.md` | the plan for redundant arms (S5 onward) |
+
+Nothing in this repo points to them: a user of IKBT does not have them. A code comment explains
+itself in a sentence or two, and cites published work (author, venue, year) where that helps.
 
 ## Terminology (must use)
 
@@ -66,7 +76,7 @@ Never write a bare "pose". In anything written for this project, say which one i
 - **Never "sweep".** Say *test run* (running robots), *sampling* / *error curves* (the one-variable
   search's grid over the assumed variable), or *traverse the self-motion* (moving a redundant arm
   without moving its end-effector-pose).
-- **Name work by its roadmap stage** (`IKdocs/IKBT4_status_and_roadmap.md`): "S5", a sub-stage
+- **Name work by its roadmap stage** (`../IKBTbackground/IKBT4_status_and_roadmap.md`): "S5", a sub-stage
   "S4a", and a step inside a stage "S5 step 4". Never a bare "step 4", in messages, commits or docs.
 - A variable's **solutions** (`th_1s2`: branch 2 of its own equation) and **versions** (`th_1v5`:
   row 5 of the solution matrix, one per combination with what it depends on) are two separate
@@ -97,7 +107,7 @@ python3 -m scripts.axis_triple_check       # DH joint-axis geometry vs. numeric 
 python3 -m scripts.subspace_report         # n, generic rank m, kr for every robot, from the DH tables
 
 python3 -m scripts.tube_map Puma           # solution graph as a subway map -> graphs/Puma_tube.svg
-python3 -m scripts.bt_diagram              # the BT itself, as slides -> IKdocs/IKBT_BT_p1..p3.svg
+python3 -m scripts.bt_diagram              # the BT itself, as slides -> graphs/IKBT_BT_p1..p3.svg
 
 python3 -m scripts.check_solution_sets Puma                   # is the SYMBOLIC solution set correct? (10 random poses)
 python3 -m scripts.check_solution_sets Puma --poses 20 --strict # ... exit 1 unless EVERY version reproduces EVERY pose
@@ -211,7 +221,7 @@ ranks the DH changes that would create such a triple, cheapest first by task-spa
 
 ### The one-variable path (`ikbtleaves/onevar_ik.py`, `output_onevar_python.py`, `Cpp_src/ikbt_search.h`)
 
-Method from Friedman et al. 2010 (`IKdocs/`); its arm is `Robot_Models/C-Arm.json`. One unknown is
+Method from Friedman et al., Applied Bionics and Biomechanics, 2010; its arm is `Robot_Models/C-Arm.json`. One unknown is
 removed from the `unknowns` list, so it becomes a parameter everywhere, and the rest is solved
 symbolically. The robot itself is unchanged, which is why this path runs before hybrid: its answers
 are exact for the real arm. `onevar_rank` picks which unknown to assume (the one that gives the most
@@ -224,7 +234,7 @@ unconditional IK), with the assumed value as an argument of `ikin_<R>_given(T, v
 values where the pose error is zero, one error curve per branch, and returns the joint-solution-
 vectors found. A root can hide from a uniform grid in several ways (a close pair, a spike at a
 domain edge, a basin beside a pole of the closed form), so the search refines its grid until two
-resolutions agree and adds a targeted check for each case; details in DEV_NOTES. Near a degenerate
+resolutions agree and adds a targeted check for each case; details in `../IKBTbackground/DEV_NOTES.md`. Near a degenerate
 condition of T alone (ArmRobo's `r_23 = 0`), every result carries the warning `degenerate_target`,
 and `solve_<R>(T, repair=True)` re-runs the search just off the condition and polishes the roots
 back onto T. The python search is emitted into each module (`SEARCH_CORE`); the C++ one is written
@@ -239,7 +249,7 @@ In C++, `solve(T)` returns an `ikbt::IKFamily`, the python family dict member fo
 is written once, in `Cpp_src/ikbt_redundant.h`, step for step like the python `REDUNDANT_CORE`.
 The solve records `redundant_source`, never `onevar_source`. Test arms: Planar4R, Planar5R, Panda7,
 RailPanda8.
-Details: `IKdocs/redundancy_design.md` §4.3 "As built".
+Design: `../IKBTbackground/redundancy_design.md` §4.3 "As built".
 
 ### The hybrid path (`ikbtleaves/hybrid_ik.py`, `output_hybrid_python.py`)
 
@@ -267,7 +277,7 @@ that must scale with the arm is a multiple of it.
 
 `nullspace.py` holds tools for redundant arms at one joint-pose: the null-space basis in the
 coordinates of the free joints, the two condition-number guards, manipulability and a joint-limit
-merit. It is the test oracle for S5. Theory: `IKdocs/redundant_arms_feasibility.md`.
+merit. It is the test oracle for S5. Theory: `../IKBTbackground/redundant_arms_feasibility.md`.
 
 ### IK modes and return values (`output_checked_python.py`, `Cpp_src/ikbt_checked.h`)
 
@@ -370,7 +380,7 @@ The redundant solver is built in Python and C++. Planar4R and Planar5R are in `R
 (th_7 free) and RailPanda8 (d_1 and th_8 free) solve and are in `LONG_ROBOTS`. RR7 has no closed form
 with any joint free and waits for `numeric_only`, after 4.0. S7 (C++) is built; its declared record
 change (`cpp_robot` for the four redundant arms) still needs a full and a long test run. Next: S8,
-the release (`IKdocs/IKBT4_status_and_roadmap.md`).
+the release (`../IKBTbackground/IKBT4_status_and_roadmap.md`).
 
 Deferred: IKFast-style symbolic special-case branches (solve the arm again on a clean degenerate
 condition). A working start is parked on branch `S4b-special-cases`; on Stanford it gave no

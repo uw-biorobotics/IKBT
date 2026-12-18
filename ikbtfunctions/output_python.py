@@ -602,7 +602,7 @@ def ''' + funcname + '''_labeled(''' + arglist + '''):
 ''', file=f)
 
     #  The conditional closed form's watch values, for the search's
-    #  find-then-polish (redundancy_design.md §4.6).  A closed form that
+    #  find-then-polish.  A closed form that
     #  cannot be guarded still gets its IK:  watch_<R>_given() then returns
     #  None, and the search runs as it did before it had watch values.
     if known:

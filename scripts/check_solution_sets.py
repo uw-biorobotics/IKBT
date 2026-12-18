@@ -44,9 +44,9 @@
 #   robots score less than 100% because of it -- Craig417 at 2-of-4, MiniDD at
 #   1-of-4, and others.  Those are TEST FAILURES here, not accepted states:  a
 #   branch handed to the user that puts the arm somewhere other than where it
-#   was asked for is wrong (BH, 2026-09-17).  Why they fail is in
-#   IKdocs/DEV_NOTES.md (2026-10-15):  the true solution is always among the
-#   rows, and the extra rows violate equations no leaf consulted.
+#   was asked for is wrong (BH, 2026-09-17).  Why they fail:  the
+#   true solution is always among the rows, and the extra rows violate
+#   equations no leaf consulted.
 #
 #   A version that evaluates COMPLEX is excused rather than failed:  that
 #   posture does not exist at that pose, which is a fact about the arm.

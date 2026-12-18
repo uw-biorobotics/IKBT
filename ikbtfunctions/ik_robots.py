@@ -19,9 +19,8 @@
 # THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 '''EVERY ROBOT IS ONE FILE, Robot_Models/<name>.json.  To add a robot, add a
-file;  there is no python to edit.  The format is in
-IKdocs/redundancy_design.md section 5.6, and every existing file is an
-example (Puma.json is a plain one).
+file;  there is no python to edit.  The format is below,
+and every existing file is an example (Puma.json is a plain one).
 
     {
       "name":     "Puma",                 # must equal the file name
@@ -110,8 +109,8 @@ ALL_ROBOTS = list(_model_files())
 #
 #  ROBOT_LIST:  the FULL test-robot-set, what `robot_tests --full` and the
 #  other batch scripts run.  Every robot the tree is expected to handle today.
-#  Not in it:  Issue4, whose run time varies 18x on identical code (see
-#  IKdocs/DEV_NOTES.md), which makes a timeout on it mean nothing;  the arms
+#  Not in it:  Issue4, whose run time varies 18x on identical code (97 s
+#  to over 1790 s), which makes a timeout on it mean nothing;  the arms
 #  with more than 6 joints,
 #  which are in LONG_ROBOTS;  and RR7, which the tree cannot solve.  Planar4R
 #  and Planar5R are redundant (rank 3, one and two free joints) and joined in

@@ -8,7 +8,7 @@
 #   left-hand side already used.  None of that can be seen in the expression
 #   itself, which is why every cheap estimate tried here failed when measured:
 #   character count and count_ops describe the EXPRESSION, while running off
-#   the page is a property of the TYPESET LINE.  See IKdocs/DEV_NOTES.md.
+#   the page is a property of the TYPESET LINE.
 #
 #   SO ASK TeX.  pdflatex already reports exactly this, in points, with source
 #   line numbers:

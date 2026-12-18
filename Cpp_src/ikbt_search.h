@@ -505,8 +505,7 @@ hunt_edges(const Eigen::Matrix4d &T, const std::vector<double> &values,
 
 /////////////////////////////////////////////////////////////
 //
-//   The fourth mechanism:  locate, seed, polish
-//   (IKdocs/redundancy_design.md section 4.6)
+//   A root beside a pole of the closed form:  locate, seed, polish
 //
 //   The twin of the same section of output_onevar_python.SEARCH_CORE.  A
 //   root beside a pole of the closed form is a spike no grid resolves, so
@@ -570,7 +569,7 @@ inline double sqrt_w(double u, GivenWatch &w, int k)
 //  the values of slots[b] in that order.  Empty where there are none.
 using WatchFn = std::function<std::vector<std::vector<double> >(const Eigen::Matrix4d &, double)>;
 
-//  What the fourth mechanism needs from the robot.  A default-constructed
+//  What locate-seed-polish needs from the robot.  A default-constructed
 //  one (no watch) switches the mechanism off.
 struct PolishConfig {
     WatchFn watch;

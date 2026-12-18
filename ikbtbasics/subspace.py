@@ -4,8 +4,8 @@
 #
 #   n joints, but the end effector moves in only m independent directions:
 #   m is the rank of the Jacobian at a generic joint-pose, the dimension of
-#   the manipulator subspace (IKdocs/manip_subspace.md §1.1).  kr = n - m is
-#   the degree of redundancy.  IKdocs/redundancy_design.md §3.3, §4.1, §4.2.
+#   the manipulator subspace.  kr = n - m is
+#   the degree of redundancy.
 #
 #   NO SYMBOLIC FK.  The Jacobian is the geometric one, built from frames
 #   multiplied out from the DH rows at sample joint-poses:  a revolute
@@ -260,7 +260,7 @@ def generic_rank(dh, vv, pvals, joints, draws=N_DRAWS, seed=SEED):
            ranks_without {(name, ...): rank of J without those kr columns}
                          -- every kr-subset;  {} when kr == 0
            admissible    the kr-subsets whose removal keeps rank m:  a valid
-                         set of free joints (redundancy_design.md §4.2)
+                         set of free joints
            exact         True:  rational arithmetic;  False:  DPS-digit floats
            float_m       the same rank from a float64 SVD (a cross-check)
            defaulted     parameters with no value, given a random one
@@ -298,7 +298,7 @@ def _summarise(arm, Js, Jfs, exact):
 
 
 def likely_cause(sub):
-    '''The banner's middle line (redundancy_design.md §2.2):  why this arm
+    '''The banner's middle line:  why this arm
        is redundant, when the DH table shows it.  None for an arm that is not.'''
     n, m, names = sub['n'], sub['m'], sub['joints']
     if sub['kr'] <= 0:
@@ -337,8 +337,7 @@ def likely_cause(sub):
 
 
 def banner(name, sub, model_file=None):
-    '''What the user is told before the FK starts (redundancy_design.md
-       §2.2), as a list of lines.  [] for an arm with n = m = 6.'''
+    '''What the user is told before the FK starts, as a list of lines.  [] for an arm with n = m = 6.'''
     n, m, kr = sub['n'], sub['m'], sub['kr']
     model_file = model_file or f'Robot_Models/{name}.json'
     if kr > 0:

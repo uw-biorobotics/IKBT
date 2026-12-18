@@ -10,8 +10,8 @@
 #       nullspace(J, m, free, w_rot) all of the above at once, as a dict
 #       merit(J, m, q, limits, ...)  w, or w * M when limits are given
 #
-#   IKdocs/redundancy_design.md §4.4, IKdocs/redundant_arms_feasibility.md
-#   §2-§6.  Everything needs only the Jacobian at q:  no closed form, no
+#   Manipulability w is Yoshikawa's (Int. J. Robotics Research, 1985).
+#   Everything needs only the Jacobian at q:  no closed form, no
 #   target, no branch index.  This module is the TEST ORACLE for the
 #   generated nullspace_<R>(q), in the role numeric_ik plays for the DLS.
 #
@@ -146,7 +146,7 @@ def nullspace(J, m, free, w_rot=1.0):
 
 def merit(J, m, q=None, limits=None, w_rot=1.0, beta=BETA):
     '''What the redundant search maximizes:  w, or w * M when limits are
-       given (redundancy_design.md §4.4).'''
+       given.'''
     w = manipulability(scale_rows(J, w_rot), m)
     return w if limits is None else w * jl_merit(q, limits, beta)
 

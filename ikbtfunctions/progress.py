@@ -17,8 +17,7 @@
 #   calls varies 34x -- so size does not discriminate a fast call from a slow
 #   one.  A long run here is thousands of small sympy calls, not a few enormous
 #   ones.  Individual slow calls are still named as they happen (slow_call_s),
-#   and their size is printed there, where it is diagnostic.  See
-#   IKdocs/DEV_NOTES.md for the measurements.
+#   and their size is printed there, where it is diagnostic.
 #
 #   Output is deliberately LINE-ORIENTED, never carriage-return animated:  a
 #   \r-animated progress bar collapses into one unreadable multi-kilobyte line

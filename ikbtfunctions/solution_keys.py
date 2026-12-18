@@ -3,7 +3,7 @@
 #   solution_keys.py --  the ONE table of what an IK entry point returns
 #
 #   Every IK entry point returns a list of dictionaries, one per
-#   joint-solution-vector (IKdocs/degeneracy_fix_plan.md §3.2);  in C++ a
+#   joint-solution-vector;  in C++ a
 #   std::vector<ikbt::IKSolution>, one member per key, of the same name.
 #
 #   This table defines the keys:  the generated docstrings are written from

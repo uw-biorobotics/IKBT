@@ -1,6 +1,6 @@
 //
 //  ikbt_checked.h --  the CHECKED and REPAIRED IK modes, for any symbolic
-//                     solve  (IKdocs/degeneracy_fix_plan.md §3)
+//                     solve
 //
 //      checked_solve(arm, T)         checked mode:  the closed form's own B
 //                                    branches, each an IKSolution saying how
@@ -275,7 +275,7 @@ inline IKSolution slot(const CheckedArm &A, const Eigen::Matrix4d &T, int b,
 
 /////////////////////////////////////////////////////////////
 //
-//   Repaired mode:  perturb-and-polish (degeneracy_fix_plan.md §2.2)
+//   Repaired mode:  perturb-and-polish
 //
 /////////////////////////////////////////////////////////////
 

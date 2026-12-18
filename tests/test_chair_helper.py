@@ -78,8 +78,7 @@ class TestChairHelper(unittest.TestCase):
            is then wrong at every pose -- measured, valid 0 times out of 20.
            Simu_Eqn_Sol runs ahead of sc_tan and reads a sin/cos PAIR, which
            pins both and gives a single atan2.  Do not "restore" the second
-           branch;  see IKdocs/DEV_NOTES.md and
-           bt_assembly.build_worktools().'''
+           branch;  see bt_assembly.build_worktools().'''
         fs = 'Chair_Helper   FAIL'
         u = self.unk(th_2)
         self.assertEqual(u.nsolutions, 1, fs + ' n(th_2)')

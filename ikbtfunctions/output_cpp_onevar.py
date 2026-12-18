@@ -56,7 +56,7 @@ def _cstr(s):
 def write_watch_given_cpp(R, known, M, f):
     '''Emit the conditional closed form's watch values -- watch_given(T,
        <known>) and its table -- and polish_config(), what the search's
-       fourth mechanism needs (Cpp_src/ikbt_search.h).  The twin of
+       locate-seed-polish step needs (Cpp_src/ikbt_search.h).  The twin of
        output_checked_python.given_watch_section(), from the same
        guarded_closed_form().  A closed form that cannot be guarded gets an
        empty table and no watch callback:  the search runs without the
@@ -153,7 +153,7 @@ def write_watch_given_cpp(R, known, M, f):
         p('    return std::vector<std::vector<double> >();')
     p('}')
     p()
-    p('//  What the search\'s fourth mechanism needs from this robot.')
+    p('//  What the search\'s locate-seed-polish step needs from this robot.')
     p('inline const PolishConfig &polish_config()')
     p('{')
     p('    static const PolishConfig P = [] {')
@@ -197,7 +197,7 @@ def write_onevar_top_cpp(M, name, known, f, n_samples=128, max_samples=4096,
        n_samples    where the resolution ladder starts
        max_samples  where it gives up looking for more
        R            the solved Robot, for the watch values of its closed form
-                    (without it the search has no fourth mechanism)
+                    (without it the search has no locate-seed-polish step)
 
        Returns the name of the entry point emitted.'''
 

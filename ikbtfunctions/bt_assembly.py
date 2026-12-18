@@ -127,7 +127,7 @@ def build_worktools(tag='', leaf_debug=False, solver_debug=False):
 
        invariantGen is last, which keeps it behaviour-preserving for robots that
        already solve.  Promoting it produces better solutions but costs much
-       more time;  see IKdocs/DEV_NOTES.md.
+       more time (4.8x on Puma, all of it sympy simplify() over the full FK).
 
        Craig417 (2/4), Parkman13 (0/4) and UR5 (0/8) are still open.
 
@@ -219,7 +219,7 @@ def build_worktools(tag='', leaf_debug=False, solver_debug=False):
     #  pair of position equations, and invariant_gen emits that plus trace(R)
     #  and the column invariants over every pair.  x2z2_transform and its
     #  TestSolver010 remain in ikbtleaves/x2y2_transform.py, still unit-tested
-    #  and re-wirable in one line here.  See IKdocs/DEV_NOTES.md.
+    #  and re-wirable in one line here.
 
     ###  Three consecutive PARALLEL axes -- the other half of Pieper's
     #  condition, and the half no solver leaf was written for.  It declines
@@ -227,7 +227,7 @@ def build_worktools(tag='', leaf_debug=False, solver_debug=False):
     #  arithmetic, so an arm without one pays only a table scan.  It restocks
     #  eqns_1u with the law-of-cosines equation for the middle joint of the
     #  triple;  the existing arccos/atan2/algebra leaves finish the job.
-    #  See IKdocs/parallel_triple_refs.md.
+    #  Method:  Elias and Wen, IK-Geo, arXiv:2211.05737.
     parallelTriple = parallel_triple_transform()
     parallelTriple.Name = 'Parallel Triple Transform' + tag
     parallelTriple.BHdebug = leaf_debug
@@ -332,8 +332,9 @@ def build_symbolic_branch(tag='', leaf_debug=False, solver_debug=False,
 
     #  The outer loop and its budget.  symbolic_loop reports what happened --
     #  SUCCESS if anything was solved, FAILURE if nothing was -- and that
-    #  FAILURE is what admits the next branch.  See IKdocs/DEV_NOTES.md for
-    #  why it is not b3.RepeatUntilSuccess.
+    #  FAILURE is what admits the next branch.  It is not b3.RepeatUntilSuccess,
+    #  which returns FAILURE when its loops run out and so would discard a
+    #  partial solve.
     #
     #  Budget 20 (raised from 10, BH 2026-08-28):  the solvers now refuse
     #  equations that constrain nothing and fall through to invariant_gen, so a
@@ -428,7 +429,7 @@ def build_default_bt(leaf_debug=False, solver_debug=False, codegen=False,
     #  usable candidate.  It is NOT conditioned on Pieper's condition:  the
     #  condition is sufficient for a closed form and not known to be necessary,
     #  so neither its presence nor its absence predicts whether IKBT can crack
-    #  a given arm.  See IKdocs/DEV_NOTES.md.
+    #  a given arm.
     #
     #  pieper_geom_report heads the branch for WHAT IT STORES, not for what it
     #  returns -- pieper_triples, and the pieper_latex snapshot of the TRUE
@@ -525,7 +526,7 @@ def build_default_bt(leaf_debug=False, solver_debug=False, codegen=False,
     #  would cost the symbolic branch its 20 passes and fail, the hybrid
     #  branch reasons from Pieper triples that presume a genuine 6-DOF arm,
     #  and the one-variable search would root-search an error curve that is
-    #  zero everywhere (redundancy_design.md §3.2).
+    #  zero everywhere.
     #
     #  NO numeric_only HERE (BH, 2026-12-16):  for a square arm that every
     #  method fails, a purely numerical solver is the user's choice, and good
@@ -537,7 +538,7 @@ def build_default_bt(leaf_debug=False, solver_debug=False, codegen=False,
 
     #  A REDUNDANT ARM declares kr joints FREE and solves the rest in closed
     #  form:  the same two leaves as the one-variable branch, in their own
-    #  instances, with free=True (redundancy_design.md §3.4).  numeric_only
+    #  instances, with free=True.  numeric_only
     #  is the fallback when no admissible set of free joints solves.
     freeRank = onevar_rank()
     freeRank.Name = 'Free Joint Rank'
@@ -584,7 +585,7 @@ def build_default_bt(leaf_debug=False, solver_debug=False, codegen=False,
     reportGen.enabled = bool(codegen)
 
     ###  THE RANK GATE GOES FIRST, from the DH table alone, and LOADING
-    #  COMES AFTER IT, in the tree (redundancy_design.md §3.3):  the banner
+    #  COMES AFTER IT, in the tree:  the banner
     #  for a redundant arm -- often a mistyped DH table -- is printed in about
     #  a second, before the minutes of FK.  A caller that brings its own Robot
     #  (run_solver(R, unknowns, ...)) still gets the gate, read from R.Mech,

@@ -1,7 +1,7 @@
 {
   "name": "Planar4R",
   "notes": [
-    "IKBT 4.0 redundant test arm, stage S0b (IKdocs/IKBT4_status_and_roadmap.md).",
+    "IKBT 4.0 redundant test arm.",
     "Four parallel revolute axes: n = 4, m = 3, kr = 1.",
     "The last link length l_4 is on the fixed fifth row, so the tool sits at the end of link 4."
   ],

@@ -98,7 +98,7 @@ REQUIRED_SOLVERS = [algebra_id, algebra_solve,
                     simu_id, simu_solver]
 
 #  x2z2_transform is deliberately NOT required:  invariant_gen subsumes it,
-#  and it never fires.  See IKdocs/DEV_NOTES.md.
+#  and it never fires.
 
 #  Not solvers, but nothing solves without them:  assigner advances curr_unk,
 #  rank is what actually calls set_solved() for tan/sincos, sum_id makes the
@@ -1020,7 +1020,7 @@ class TestSolver013(unittest.TestCase):
 
            The gate needs only the DH table, so it goes before the FK, which
            is when a user who typed a redundant DH table by mistake wants to
-           hear about it (redundancy_design.md §3.3).  A branch with no
+           hear about it.  A branch with no
            condition would hand a redundant arm to a solver that misreads it.'''
         fs = ' bt_assembly rank gate FAIL'
         bt = build_default_bt()

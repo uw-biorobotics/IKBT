@@ -909,7 +909,7 @@ def main_degenerate(names, a):
 
     print('')
     print('  The generated closed form at DEGENERATE targets, before -> after repair')
-    print('  (definitions: scripts/degenerate_targets.py, IKdocs/degeneracy_fix_plan.md §2.1)')
+    print('  (definitions: scripts/degenerate_targets.py)')
     print(f'  seed {a.seed}')
     print('')
     failures, skipped = [], []
@@ -974,7 +974,7 @@ def near_break_targets(mod, n, eps, rng, tries=40, of_target=False):
        bisected to the zero, and moved eps off it.
        Generic:  on C-Arm with th_6 assumed it finds th_2 = +-pi/2.
 
-       The search's targets near a pole are where its fourth mechanism
+       The search's targets near a pole are where its locate-seed-polish step
        (locate, seed, polish) is needed;  random targets land there about 6
        times in 10,000.  [] when the closed form has no denominator watch.
 
@@ -1010,7 +1010,7 @@ def near_break_targets(mod, n, eps, rng, tries=40, of_target=False):
     #  A BREAK THAT MOVES WITH THE ASSUMED VARIABLE, or (of_target) one of T
     #  ALONE (ArmRobo's d_6:  r_23 = 0):  a degenerate condition of the
     #  target, the same at every value of the assumed variable, which no grid
-    #  locates and the fourth mechanism is not for.  The classification is
+    #  locates and locate-seed-polish is not for.  The classification is
     #  the generated one, TARGET_WATCHES, from the solution graph.
     of_T = set(getattr(cond, 'TARGET_WATCHES', None) or [])
 

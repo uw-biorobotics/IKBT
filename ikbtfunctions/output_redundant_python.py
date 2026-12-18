@@ -9,7 +9,7 @@
 #   value of ψ where a branch exists is an exact joint-solution-vector, so
 #   there are infinitely many, and the generated solve_<R>(T) picks the BEST
 #   ones by a merit:  the arm's manipulability, times a joint-limit merit when
-#   limits are given (IKdocs/redundancy_design.md §4.3, §4.4).
+#   limits are given.
 #
 #   The search (REDUNDANT_CORE, emitted verbatim, so the module needs numpy
 #   only):
@@ -24,11 +24,10 @@
 #     4. remove duplicates:  two pieces that reach the same joint-pose are
 #        one optimum.
 #
-#   SIMPLER THAN THE DESIGN (S5, 2026-12-07).  redundancy_design.md §4.3 polishes
-#   chart-free (a projected-gradient step in all n joints).  Here the climb
-#   stays in ψ, through the closed form.  What that gives up:  an optimum
+#   THE CLIMB STAYS IN ψ, through the closed form, rather than taking a
+#   projected-gradient step in all n joints.  What that gives up:  an optimum
 #   lying exactly where ψ stops being a good coordinate (det J_s = 0) is
-#   approached only as closely as its piece reaches.  The chart-free polish
+#   approached only as closely as its piece reaches.  An all-joint polish
 #   can be added later without changing what solve_<R> returns.
 #
 #   Copyright 2026 University of Washington
