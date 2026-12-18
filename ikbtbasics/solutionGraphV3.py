@@ -20,7 +20,6 @@ import unittest
 import sympy as sp
 from ikbtbasics.ik_classes import *
 import ikbtbasics.kin_cl as kc
-from ikbtbasics.matching import *
 import itertools as itt
 
 
@@ -75,27 +74,3 @@ class Edge: # from unk --->  dependency
 
     def __hash__(self):
         return self.StartNode.__hash__() * self.dependsOn.__hash__() + self.mult.__hash__()
-
-
-
-
-
-
-
-
-
-
-
-
-class SolutionGraphV2Tests(unittest.TestCase):
-    # the tests were designed for v1 (independent module), not suitable for v2
-    def test_mock(self):
-        print("place holder for real test: solution_graph_v2")
-
-if __name__ == '__main__':
-    print('\n\n===============  Test solutionGraphV3 =====================')
-    #testsuite = unittest.TestLoader().loadTestsFromTestCase(SolutionGraphV2Tests)  # replace TEMPLATE
-    #unittest.TextTestRunner(verbosity=2).run(testsuite)
-    unittest.main()
-
-

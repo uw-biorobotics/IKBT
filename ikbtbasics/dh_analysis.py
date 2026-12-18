@@ -176,19 +176,6 @@ def pieper_triples(dh, pvals, ndof):
     return out
 
 
-def has_pieper_triple(dh, pvals, ndof):
-    '''True iff at least one triple qualifies.
-
-       NOTHING GATES ON THIS (2026-08-31, and there are no callers left).  The
-       condition is sufficient for a closed form and is not known to be
-       necessary, so neither its presence nor its absence decides anything:
-       9 of the 32 robots have no triple and solve completely, while ArmRobo,
-       Panda and Raven-II have one and solve 0 of their unknowns.  See
-       ikbtleaves/hybrid_ik.pieper_geom_report, which always returns SUCCESS.'''
-
-    return len(pieper_triples(dh, pvals, ndof)) > 0
-
-
 ###############################################################################
 #
 #    Where the FK has sums of joint angles

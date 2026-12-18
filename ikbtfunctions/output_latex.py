@@ -29,7 +29,6 @@ import re
 import ikbtbasics.pykinsym as pks
 import ikbtbasics.kin_cl as kc
 from   ikbtbasics.solutionGraphV3 import *
-import ikbtbasics.matching as mtch
 import ikbtbasics.numeric_ik as nik
 
 import b3 as b3          # behavior trees

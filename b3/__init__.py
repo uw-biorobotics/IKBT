@@ -23,7 +23,6 @@ from b3.core.condition import Condition
 # COMPOSITES
 from b3.composites.sequence import Sequence
 from b3.composites.priority import Priority
-from b3.composites.mempriority import MemPriority
 from b3.composites.memsequence import MemSequence
 from b3.composites.ornode import OrNode
 
@@ -36,9 +35,6 @@ from b3.actions.wait import Wait
 
 # DECORATORS
 from b3.decorators.inverter import Inverter
-from b3.decorators.limiter import Limiter
-from b3.decorators.maxtime import MaxTime
 from b3.decorators.repeater import Repeater
-from b3.decorators.repeatuntilfailure import RepeatUntilFailure
 from b3.decorators.repeatuntilsuccess import RepeatUntilSuccess
 

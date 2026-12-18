@@ -415,11 +415,6 @@ class TestSolver010(unittest.TestCase):
 #    Can run your test from command line by invoking this file
 #
 
-def run_test():
-    print('\n\n===============  Test X2Y2 transform=====================r')
-    testsuite = unittest.TestLoader().loadTestsFromTestCase(TestSolver010)
-    unittest.TextTestRunner(verbosity=2).run(testsuite)
-
 if __name__ == "__main__":
     
     print('\n\n===============  Test X2Y2 transform=====================m')

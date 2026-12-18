@@ -410,11 +410,6 @@ class TestSolver003(unittest.TestCase):
 
         self.assertTrue(ntests == 4, 'sinANDcos_solver:    Assert count fail       FAIL')
  
-def run_test():
-    print('\n\n===============  Test sinANDcos_solver.py =====================')
-    testsuite = unittest.TestLoader().loadTestsFromTestCase(TestSolver003)
-    unittest.TextTestRunner(verbosity=2).run(testsuite)
-        
 if __name__ == "__main__":
     
     suite = unittest.TestLoader().loadTestsFromTestCase(TestSolver003)

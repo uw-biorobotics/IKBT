@@ -646,12 +646,5 @@ class TestSolver024(unittest.TestCase):
             expr_py(sp.sinh(x))
 
 
-def run_test():
-    t = TestSolver024()
-    t.setUp()
-    t.runTest()
-    print('\n\n            hybrid code generator PASSES\n\n')
-
-
 if __name__ == '__main__':
     unittest.main()

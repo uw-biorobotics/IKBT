@@ -488,11 +488,6 @@ class TestSolver001(unittest.TestCase):
         ntests += 2
         print('\nPassed all ', ntests, ' asserts.')
 
-def run_test():
-    suite2 = unittest.TestLoader().loadTestsFromTestCase(TestSolver001)
-    unittest.TextTestRunner(verbosity=2).run(suite2)	
-
-
 if __name__ == "__main__":
     
     suite2 = unittest.TestLoader().loadTestsFromTestCase(TestSolver001)

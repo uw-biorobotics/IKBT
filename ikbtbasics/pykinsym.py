@@ -45,45 +45,6 @@ stype_m_one = type(sp.S(sp.sin(-sp.pi/2)))
 params = {}
 
 
-###############################################################################################
-#
-#                   useful functions
-#
-# test for approximate equality
-def approx_N(a,b,verbose):
-  thr = max(0.001*max(abs(a),abs(b)), 1.0E-5)
-  if(np.abs(a-b) < thr):
-    return True
-  if(verbose):
-    print('approx = False [',a,b,']'),
-  return False
-
-# move angles into the range -pi to +pi
-def wrap_angle_N(t):
-  if(t < -np.pi):
-    t = t + 2*np.pi
-  elif(t >= np.pi):
-    t = t - 2*np.pi
-  return(t)
-
-#  check a matrix to make sure all its elements were properly converted to numerical form
-#   (if they were not, very cryptic error messages result)
-
-def Num_check(x):
-  r,c = np.shape(x)
-  for i in range(0,r):
-    for j in range(0,c):
-      if ((type(x[i,j]) != stype_zero) &
-          (type(x[i,j]) != stype_one)  &
-          (type(x[i,j]) != stype_m_one)  &
-          (type(x[i,j]) != stype_int )  &
-          (type(x[i,j]) != stype_float)):
-               print('Symbolic to Numeric Conversion Error: at least one of your symbols not converted')
-               print(' >> ',i,j)
-               print(type(sp.pi))
-               sp.pprint(x[i,j])
-               sys.exit()
-
 #################################################################################################
 #
 #             Kinematics
@@ -148,84 +109,7 @@ def notation_squeeze(T):
   return T.subs(pairs)
 
 
-
-  
-
-
 ###################### Symbolic functions
-
-##  The cannonical rotation matrices
-
-
-def RotX_S(t):
-  return(sp.Matrix([
-    [1,         0,           0],
-    [0, sp.cos(t),  -sp.sin(t)],
-    [0, sp.sin(t),   sp.cos(t)]
-    ]))
-
-def RotY_S(t):
-  return(sp.Matrix([
-    [ sp.cos(t),   0,      sp.sin(t)],
-    [0,            1,          0    ],
-    [-sp.sin(t),   0,      sp.cos(t)]
-    ]))
-
-def RotZ_S(t):
-  return(sp.Matrix([
-    [ sp.cos(t),  -sp.sin(t),       0],
-    [ sp.sin(t),   sp.cos(t),       0],
-    [ 0,              0,            1]
-    ]))
-
-#  4x4 transforms which are pure rotations
-
-def RotX4_S(t):
-  return(sp.Matrix([
-    [1,         0,           0,      0],
-    [0, sp.cos(t),  -sp.sin(t),      0],
-    [0, sp.sin(t),   sp.cos(t),      0],
-    [0,0,0,1]
-    ]))
-
-def RotY4_S(t):
-  return(sp.Matrix([
-    [ sp.cos(t),   0,      sp.sin(t),    0],
-    [0,            1,          0    ,    0],
-    [-sp.sin(t),   0,      sp.cos(t),    0],
-    [0,0,0,1]
-    ]))
-
-def RotZ4_S(t):
-  return(sp.Matrix([
-    [ sp.cos(t),  -sp.sin(t),       0,    0],
-    [ sp.sin(t),   sp.cos(t),       0,    0],
-    [ 0,              0,            1,    0],
-    [0,0,0,1]
-    ]))
- 
-#  Roll, Pitch, Yaw to rotation matrix (symbolic)
-
-def RPY3_S(r,p,y):
-   R = RotZ_S(y)*RotY_S(p)*RotX_S(r)
-   return R
-
-def RPY4_S(r,p,y):
-   R = RPY3_S(r,p,y)
-   T = sp.Matrix(sp.zeros(4))
-   for i in range(0,3):
-     for j in range(0,3):
-       T[i,j] = R[i,j]
-   T[3,3] = 1.0
-   return T
- 
-#  translate along a symbolic vector
-def Trans4_S(v):
-  T = sp.eye(4)
-  T[0,3] = v[0]
-  T[1,3] = v[1]
-  T[2,3] = v[2]
-  return T
 
 
 #   Get the inverse of a symbolic 4x4 Homogeneous transform
@@ -235,41 +119,10 @@ def H_inv_S(T):
   T1 = R.row_join(P)
   T1 = T1.col_join(sp.Matrix([0,0,0,1]).T)
   return T1
-  
-  
-  
+
 
 ###################### Numerical functions
 
-#  translate along a Numeric vector
-def Trans4_N(v):
-  T = np.eye(4)
-  T[0,3] = v[0]
-  T[1,3] = v[1]
-  T[2,3] = v[2]
-  return T
-##  The cannonical rotation matrices
-
-def RotX_N(t):
-  return(np.matrix([
-    [1,         0,           0],
-    [0, np.cos(t),  -np.sin(t)],
-    [0, np.sin(t),   np.cos(t)]
-    ]))
-
-def RotY_N(t):
-  return(np.matrix([
-    [ np.cos(t),   0,      np.sin(t)],
-    [0,            1,          0    ],
-    [-np.sin(t),   0,      np.cos(t)]
-    ]))
-
-def RotZ_N(t):
-  return(np.matrix([
-    [ np.cos(t),  -np.sin(t),       0],
-    [ np.sin(t),   np.cos(t),       0],
-    [ 0,              0,            1]
-    ]))
 
 #  4x4 transforms which are pure rotations
 
@@ -288,41 +141,6 @@ def RotY4_N(t):
     [-np.sin(t),   0,      np.cos(t),    0],
     [0,0,0,1]
     ]))
-
-def RotZ4_N(t):
-  return(np.matrix([
-    [ np.cos(t),  -np.sin(t),       0,    0],
-    [ np.sin(t),   np.cos(t),       0,    0],
-    [ 0,              0,            1,    0],
-    [0,0,0,1]
-    ]))
- 
-
-#  Roll, Pitch, Yaw to rotation matrix (numerical)
-
-def RPY3_N(r,p,y):
-   R = RotZ_N(y)*RotY_N(p)*RotX_N(r)
-   return R
-
-def RPY4_N(r,p,y):
-   R = RPY3_N(r,p,y)
-   #T = np.matrix(np.zeros(16).reshape(4,4))
-   T = np.matrix(np.zeros(4))
-   for i in range(0,3):
-     for j in range(0,3):
-       T[i,j] = R[i,j]
-   T[3,3] = 1.0
-   return T
-
-#   Get the inverse of a 4x4 Homogeneous transform, numeric caller
-#   (NOTE: the body still builds the bottom row with sp.Matrix, so the
-#    result is a sympy Matrix, not numpy -- unlike every other *_N here.)
-def H_inv_N(T):
-  R = T[0:3,0:3].T
-  P = -R*T[0:3,3]
-  T1 = R.row_join(P)
-  T1 = T1.col_join(sp.Matrix([0,0,0,1]).T)
-  return T1
 
 
 ###############################################################################

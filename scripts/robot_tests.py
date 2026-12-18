@@ -32,7 +32,7 @@
 #   Two things about IKBT shape this design:
 #
 #   ONE SUBPROCESS PER ROBOT.  Several functions end the *process* rather
-#   than returning an error when something goes wrong -- Num_check() (pykinsym.py),
+#   than returning an error when something goes wrong --
 #   get_variable_index() (ik_classes.py), robot_params() on an unknown name
 #   (ik_robots.py) -- so in-process iteration would stop at the first robot
 #   that trips one.  A solve also leaves a great deal behind (sympy caches, the

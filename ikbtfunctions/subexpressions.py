@@ -402,12 +402,5 @@ class TestSolver025(unittest.TestCase):
                             fs + ' (chose a prefix that is a joint name)')
 
 
-def run_test():
-    t = TestSolver025()
-    t.setUp()
-    t.runTest()
-    print('\n\n            subexpression naming PASSES\n\n')
-
-
 if __name__ == '__main__':
     unittest.main()

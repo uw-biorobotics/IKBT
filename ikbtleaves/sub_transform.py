@@ -225,14 +225,6 @@ class TestSolver006(unittest.TestCase):
         self.assertTrue(Tm.Ts[0,1]==sp.sin(r_11), fs)
         print('\n\n        Passed 6 assertions\n\n')
 
-#
-#    Can run your test from command line by invoking this file
-#
-def run_test():
-    print('\n\n===============  Test sub_transform nodes=====================')
-    testsuite = unittest.TestLoader().loadTestsFromTestCase(TestSolver006)
-    unittest.TextTestRunner(verbosity=2).run(testsuite)
-    
 if __name__ == "__main__":
     
     print('\n\n===============  Test sub_transform nodes=====================')

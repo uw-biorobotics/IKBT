@@ -354,17 +354,6 @@ class TestIkClass(unittest.TestCase):
         c.add(b)
         self.assertEqual(len(c),1, "hashing (unknown/variable) class fail")
 
-class TestSolvers(unittest.TestCase):
-    def setUp(self):
-        self.DB = False  # debug flag
-        return
-
-
-def run_test_IK_class():
-    suite1 = unittest.TestLoader().loadTestsFromTestCase(TestIkClass)
-    print('\n\n>>>>>>>>>>>>>>>>>>>>  Test ik_classes >>>>>>>>>>>>>>>>>>>>\n')
-    unittest.TextTestRunner(verbosity=2).run(suite1)
-
 if __name__ == '__main__':
     HTML = False
     if (len(sys.argv) > 1):

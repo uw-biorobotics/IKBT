@@ -555,23 +555,6 @@ class mechanism:
 # sample params: {a_1: 2, l_4: 10}
 # M: a mechanism
 
-def forward_kinematics_N(M, pose, params):
-    pp = pose.copy()
-    pp.update(params)    # combine the pose and the params
-    T1 = sp.N(M.T_06.subs(pp))    # substitute for all symbols (including sp.pi)
-
-    # test to make sure all symbols are substituted with numeric values
-    Num_check(T1)     # this quits if fails
-
-    T2 = np.matrix(T1)   # convert from sympy to numpy matrix
-    return T2
-
-
-
-
-
-
-
 #####################################################################################
 # Test code below.  See sincos_solver.py for example
 #
@@ -725,11 +708,6 @@ class TestSolver008(unittest.TestCase):
 #    Can run these tests from the command line by invoking this file,
 #      - or - by calling run_test() from elsewhere.
 #
-
-def run_test():
-    print('\n\n===============  Test kin_cl.py =====================')
-    testsuite = unittest.TestLoader().loadTestsFromTestCase(TestSolver008)
-    unittest.TextTestRunner(verbosity=2).run(testsuite)
 
 if __name__ == "__main__":
 

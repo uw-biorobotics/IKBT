@@ -830,11 +830,6 @@ class TestSolver004(unittest.TestCase):
 #
 
 
-def run_test():
-    print('\n\n===============  Test tan_solver.py =====================')
-    testsuite = unittest.TestLoader().loadTestsFromTestCase(TestSolver004)
-    unittest.TextTestRunner(verbosity=2).run(testsuite)
-
 if __name__ == "__main__":
     print('\n\n===============  Test tan_solver.py =====================')
     testsuite = unittest.TestLoader().loadTestsFromTestCase(TestSolver004)

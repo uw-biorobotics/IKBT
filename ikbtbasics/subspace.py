@@ -48,13 +48,6 @@ MP_RANK_TOL = mpmath.mpf('1e-40')   # relative singular-value cut, 60 digits
 FLOAT_RANK_TOL = 1e-9               # relative singular-value cut, float64
 
 
-def _rational(v):
-    '''A number as the rational its decimal spells (0.0825 -> 33/400).'''
-    if isinstance(v, (int, np.integer)):
-        return sp.Integer(int(v))
-    return sp.Rational(repr(float(v)))
-
-
 def _random_rational(rng):
     '''A generic rational of moderate size, never 0.'''
     return sp.Rational(int(rng.integers(1, 2000)), int(rng.integers(1, 2000))) \

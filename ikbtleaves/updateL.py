@@ -253,11 +253,6 @@ class TestSolver007(unittest.TestCase):
 #    Can run your test from command line by invoking this file
 #
 
-def run_test():
-    print('\n\n===============  Test updateL.py =====================')
-    testsuite = unittest.TestLoader().loadTestsFromTestCase(TestSolver007)
-    unittest.TextTestRunner(verbosity=2).run(testsuite)
-
 if __name__ == "__main__":
 
     print('\n\n===============  Test updateL.py =====================')

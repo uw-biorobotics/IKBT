@@ -27,7 +27,6 @@ import copy
 import ikbtbasics.pykinsym as pks
 import re
 import ikbtbasics.solutionGraphV3 as sg
-import ikbtbasics.matching as mtch
 import sys as sys
 import b3 as b3          # behavior trees
 import pickle

@@ -210,12 +210,5 @@ class TestSolver026(unittest.TestCase):
         self.assertEqual(overfull_ids('/nonexistent/nope.tex'), {}, fs)
 
 
-def run_test():
-    t = TestSolver026()
-    t.setUp()
-    t.runTest()
-    print('\n\n            tex width measurement PASSES\n\n')
-
-
 if __name__ == '__main__':
     unittest.main()

@@ -462,11 +462,6 @@ class TestSolver002(unittest.TestCase):
 #    Can run your test from command line by invoking this file
 #
 
-def run_test():
-    print('\n\n===============  Test algebra solver =====================')
-    testsuite = unittest.TestLoader().loadTestsFromTestCase(TestSolver002)
-    unittest.TextTestRunner(verbosity=2).run(testsuite)
-
 if __name__ == "__main__":
     
     print('\n\n===============  Test algebra solver =====================')
