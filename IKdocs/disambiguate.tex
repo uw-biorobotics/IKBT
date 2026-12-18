@@ -113,6 +113,37 @@ are not tested numerically during the solve. Two other things test them:
 So a wrong pair that disambiguation cannot resolve (DZhang has one) stays in
 \texttt{ikin\_<R>(T)}'s output, and \texttt{solve\_<R>(T)} flags it at every call.
 
+\paragraph{Wrong pairs left to the runtime check: Panda7 and RailPanda8.}
+Panda7 (Panda with $\theta_7$ free) and RailPanda8 (on a rail, with $d_1$ and
+$\theta_8$ free) are redundant arms. They solve their other six joints with the
+same \emph{methods} as Panda, but not the same equations. Once the free joint
+is a known parameter, the tree solves $\theta_6$ (in RailPanda8, $\theta_7$)
+from the base-frame $P_x$ equation, which already contains $\theta_5$. Its
+$\pm\sqrt{Q}$ is therefore not a repeat of $\theta_5$'s choice (case 2), so the
+square-root method correctly leaves it alone. The sign is decided by an equation
+the solver did not use (case 1), and neither substitution nor the Gr\"obner
+search finds that equation. About half of the closed form's
+joint-solution-vectors at a given free-joint value miss $T$: 748 of 1476 reach
+$T$ for Panda7 and 148 of 280 for RailPanda8, in the long test run.
+We leave these wrong pairs in place, for three reasons:
+\begin{itemize}
+\item A caller of these arms does not use the raw closed form. The entry point
+  \texttt{solve\_<R>(T)} in \texttt{IK\_redundant<R>.py} searches over the
+  free joints and, at every sample, runs FK on every joint-solution-vector
+  of the closed form; it keeps only those within its tolerance of $T$. A
+  wrong joint-solution-vector costs one FK evaluation and is never returned.
+\item The test failures come only from the raw closed form,
+  \texttt{ikin\_<R>\_given(T, free joints)}, which the closed-loop test checks
+  at random free-joint values. The joint-poses that \texttt{solve\_<R>(T)}
+  returns all reach $T$, and the original joint-pose is always recovered.
+\item The fixes we found would cost more than they gain. One would change how
+  the tree ranks equations, which touches every robot. The other would solve
+  $\sin\theta_6$ and $\cos\theta_6$ from two unused position equations, a large
+  formula whose denominator vanishes at targets where the arm itself is fine.
+\end{itemize}
+The two arms therefore stay on the failure list of the long test run, as
+known failures of the raw closed form only.
+
 \section*{Example: Panda}
 
 Write $p = (P_x,\,P_y,\,P_z - l_1)$ for the target position measured from the
