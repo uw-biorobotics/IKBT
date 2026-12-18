@@ -1,6 +1,6 @@
 # Prompts to Claude Code on IKBT
 
-359 entries (330 typed prompts, 29 interrupts), 2026-09-15 to 2026-12-15, across 31 sessions.  All times UTC.
+433 entries (404 typed prompts, 29 interrupts), 2026-09-15 to 2026-12-18, across 34 sessions.  All times UTC.
 
 Written by `python3 -m scripts.prompt_history` from `IKdocs/prompt_log.jsonl`;  edit only the section *Notes*.  No prompts survive from about 2026-10-04 to 2026-11-17:  Claude Code had deleted those transcripts before they were copied here.
 
@@ -15,7 +15,7 @@ Written by `python3 -m scripts.prompt_history` from `IKdocs/prompt_log.jsonl`;  
 | 2026-11-16 | 4 | 38 | 1 |
 | 2026-11-30 | 5 | 87 | 7 |
 | 2026-12-07 | 4 | 63 | 2 |
-| 2026-12-14 | 2 | 24 | 3 |
+| 2026-12-14 | 5 | 98 | 3 |
 
 
 ## Notes
@@ -2735,5 +2735,701 @@ where are we keeping the log of prompts?
 
 ```
 yes, do both and create the new script.    I'm sorry to hear that all prompts haven't been logged in this project in spite of my asking for that.  Let's salvage what we can and make a new setting to keep a full log (although the 7 step plan is mostly done!)
+```
+
+
+**18:02 UTC · session cd8bc0f1**
+
+```
+In our code for checking solutions, we sometimes compare two end-effector poses.   Do we have a centralized method for doing that?  or is it done repeatedly throughout the code??   Should it be standardized (if it isnt?)
+```
+
+
+**19:05 UTC · session cd8bc0f1**
+
+```
+yes, do both, but postpone the tests.  Then please type a definition in LaTex of the ones used for closed-loop tests.  Go ahead and put the latex output in /tmp/ikbt_latex.tex  for now, I'm pasting it into something.
+```
+
+
+### 2026-12-16
+
+
+**00:38 UTC · session cd8bc0f1**
+
+```
+I did the commits.   Now, for a new document I am writing, could you convert (or re-look up) the following bibitems into bibtex .bib format please?    
+
+<pasted_content id="27c2">
+
+\begin{thebibliography}{99}
+
+\bibitem{baillieul85}
+J.~Baillieul, ``Kinematic programming alternatives for redundant manipulators,''
+\emph{Proc.\ IEEE Int.\ Conf.\ Robotics and Automation}, pp.~722--728, 1985.
+
+\bibitem{burdick89}
+J.~W.~Burdick, ``On the inverse kinematics of redundant manipulators: characterization of the
+self-motion manifolds,'' \emph{Proc.\ IEEE Int.\ Conf.\ Robotics and Automation}, pp.~264--270,
+1989.
+
+\bibitem{klein83}
+C.~A.~Klein and C.-H.~Huang, ``Review of pseudoinverse control for use with kinematically
+redundant manipulators,'' \emph{IEEE Trans.\ Systems, Man, and Cybernetics},
+13(2):245--250, 1983.
+
+\bibitem{klein95}
+C.~A.~Klein, C.~Chu-Jenq and S.~Ahmed, ``A new formulation of the extended Jacobian method and
+its use in mapping algorithmic singularities for kinematically redundant manipulators,''
+\emph{IEEE Trans.\ Robotics and Automation}, 11:50--55, 1995.
+
+\bibitem{kreutz92}
+K.~Kreutz-Delgado, M.~Long, and H.~Seraji, ``Kinematic analysis of 7-DOF manipulators,''
+\emph{Int.\ J.\ Robotics Research}, 11(5):469--481, 1992.
+
+\bibitem{liegeois77}
+A.~Li\'egeois, ``Automatic supervisory control of the configuration and behavior of multibody
+mechanisms,'' \emph{IEEE Trans.\ Systems, Man, and Cybernetics}, 7(12):868--871, 1977.
+
+\bibitem{shimizu08}
+M.~Shimizu, H.~Kakuya, W.-K.~Yoon, K.~Kitagaki, and K.~Kosuge, ``Analytical inverse kinematic
+computation for 7-DOF redundant manipulators with joint limits and its application to redundancy
+resolution,'' \emph{IEEE Trans.\ Robotics}, 24(5):1131--1142, 2008.
+
+\bibitem{whitney69}
+D.~E.~Whitney, ``Resolved motion rate control of manipulators and human prostheses,''
+\emph{IEEE Trans.\ Man-Machine Systems}, 10(2):47--53, 1969.
+
+\bibitem{yoshikawa85}
+T.~Yoshikawa, ``Manipulability of robotic mechanisms,''
+\emph{Int.\ J.\ Robotics Research}, 4(2):3--9, 1985.
+
+\bibitem{zhang19}
+D.~Zhang and B.~Hannaford, ``IKBT: solving symbolic inverse kinematics with behavior tree,''
+\emph{J.\ Artificial Intelligence Research}, 65:457--486, 2019.
+
+\bibitem{burdick90}
+J.~W.~Burdick and H.~Seraji, ``Characterization and control of self-motions in redundant
+manipulators,'' \emph{Proc.\ NASA Conf.\ Space Telerobotics}, vol.~2, pp.~3--14, Pasadena, 1989.
+
+\bibitem{conformal26}
+D.~C.~Vu, V.~T.~Nguyen, D.~H.~Nguyen, M.~C.~Nguyen, V.~T.~Tran, and M.~N.~Vu, ``Real-time
+conformal-seeded hybrid inverse kinematics for offset redundant manipulators,''
+arXiv:2610.04266, 2026.
+
+\bibitem{diankov10}
+R.~Diankov, \emph{Automated Construction of Robotic Manipulation Programs}, Ph.D.\ thesis,
+Carnegie Mellon University, Tech.\ Rep.\ CMU-RI-TR-10-29, 2010.
+
+\bibitem{eaik24}
+D.~Ostermeier, J.~K\"ulz, and M.~Althoff, ``Automatic geometric decomposition for analytical
+inverse kinematics,'' \emph{IEEE Robotics and Automation Letters}, 10:9964--9971, 2025
+(arXiv:2409.14815).
+
+\bibitem{friedman10}
+D.~C.~W.~Friedman, T.~Kowalewski, R.~Jovanovic, J.~Rosen, and B.~Hannaford, ``Freeing the serial
+mechanism designer from inverse kinematic solvability constraints,'' \emph{Applied Bionics and
+Biomechanics}, 7(3):209--216, 2010.
+
+\bibitem{geofik25}
+P.~C.~Lopez-Custodio, Y.~Gong, and L.~F.~C.~Figueredo, ``GeoFIK: a fast and reliable geometric
+solver for the IK of the Franka arm based on screw theory enabling multiple redundancy
+parameters,'' arXiv:2503.03992, 2025.
+
+\bibitem{humanoid7}
+G.~Zhao, B.~Ye, Y.~Tian, J.~Yun, D.~Jiang, and B.~Tao, ``A closed-form inverse kinematic
+analytical method for a humanoid seven-DOF redundant manipulator,'' \emph{Machines}, 14(4):395,
+2026, doi:10.3390/machines14040395.
+
+\end{thebibliography}
+</pasted_content id="27c2">
+```
+
+
+**00:40 UTC · session cd8bc0f1**
+
+```
+/login
+```
+
+
+**00:52 UTC · session cd8bc0f1**
+
+```
+How do I find out which version of Claude AI I am currently running in Claude Code??
+```
+
+
+**04:19 UTC · session cd8bc0f1**
+
+```
+Can you create a tikz figure which is a block diagram of our closed loop validation procedure?   Zhang19 contains an example.
+```
+
+
+**04:22 UTC · session cd8bc0f1**
+
+```
+tex
+
+! Package pgf Error: Unknown arrow tip kind 'Stealth'.
+```
+
+
+**04:51 UTC · session cd8bc0f1**
+
+```
+Another tikz diagram:   generate a tikz diagram showing the behavior tree which selects among redundant and non-redunant solvers. Include only the top level of the symbolic/one-var/hybrid solver BT.
+```
+
+
+**04:58 UTC · session cd8bc0f1**
+
+```
+Change of plan.   Please make the BT in the traditional horizontal layout.   In stead of tikz, lets go with SVG using the symbol conventions in @IKdocs/BT_Symbols.svg.
+```
+
+
+**05:09 UTC · session cd8bc0f1**
+
+```
+Looking at this BT I see two issues.  One is that if m=n and hybrid fails, we don't revert to full numerical.  Two is that it's kludgy to have three m=n? gates.  Why not first have a m>n sequence and then a m=n sequence for the three symbolic paths??
+```
+
+
+**05:12 UTC · session cd8bc0f1**
+
+```
+OK, it's late and I want to quit.    Make a record of my two issues and "What the change touches" for next time but don't do anything else yet.
+```
+
+
+**05:13 UTC · session cd8bc0f1**
+
+```
+I've already copied them into a new project folder for the report I'm writing.
+```
+
+
+**05:14 UTC · session cd8bc0f1**
+
+```
+what is going on in the background?
+```
+
+
+### 2026-12-17
+
+
+**00:07 UTC · session c21def14**
+
+```
+Review current open tasks on the IKBT 4 plan.
+```
+
+
+**00:13 UTC · session c21def14**
+
+```
+ONe thing I've noticed, Panda7 latex report has section 2 "Panda7" but Wrist goes right to the kinematic parameters and doesn't tell the reader which solution leaf was followed.  Can we fix that for all branches (to include the pure symbolic branch)>
+```
+
+
+**00:20 UTC · session c21def14**
+
+```
+<task-notification>
+<task-id>bfwfqvs5h</task-id>
+<tool-use-id>toolu_01KX8eBGg5TAWDcSBeMrCe5A</tool-use-id>
+<output-file>/tmp/claude-1000/-home-blake-Ptmp-IKBT/c21def14-a4c2-4c72-831a-f7e1fa01bce5/tasks/bfwfqvs5h.output</output-file>
+<status>completed</status>
+<summary>Background command "Run the quick test run over seven robots" completed (exit code 0)</summary>
+</task-notification>
+```
+
+
+**00:26 UTC · session c21def14**
+
+```
+where can I edit the text which is displayed for each solution method in Section 2??
+```
+
+
+**00:27 UTC · session c21def14**
+
+```
+<task-notification>
+<task-id>b6atpzkzb</task-id>
+<tool-use-id>toolu_01154Nv6qQ17gVYpGs8K1oFc</tool-use-id>
+<output-file>/tmp/claude-1000/-home-blake-Ptmp-IKBT/c21def14-a4c2-4c72-831a-f7e1fa01bce5/tasks/b6atpzkzb.output</output-file>
+<status>completed</status>
+<summary>Background command "Regenerate Wrist, compile four reports, check errors" completed (exit code 0)</summary>
+</task-notification>
+```
+
+
+**00:31 UTC · session c21def14**
+
+```
+I think this report section got a little out of hand.   The solution sections later in the report already show which leaf was used on which variables.   Section 2 should focus only on the top row of the BT -- which of the 4 methods (symbolic, one-var, hybrid, redundant) was used is the main point of the section.  Maybe just list the 4 methods in the first sentance and then state which was used on this robot.  Refer reader to other explanatory materials in later sections of the report and in the USER Manual.
+```
+
+
+**00:36 UTC · session c21def14**
+
+```
+Almost right.   THe forward reference should point to the "Solutions in Generic Form" section where each variable's solution method (within the symbolic solver e.g. atan2())  is ALREADY given.
+```
+
+
+**00:37 UTC · session c21def14**
+
+```
+<task-notification>
+<task-id>b3vc97cg1</task-id>
+<tool-use-id>toolu_011q2a96Y6PWaWvCTfqqFciG</tool-use-id>
+<output-file>/tmp/claude-1000/-home-blake-Ptmp-IKBT/c21def14-a4c2-4c72-831a-f7e1fa01bce5/tasks/b3vc97cg1.output</output-file>
+<status>completed</status>
+<summary>Background command "Regenerate reports, show section 2, compile" completed (exit code 0)</summary>
+</task-notification>
+```
+
+
+**00:42 UTC · session c21def14**
+
+```
+Section 2 is still too long and detailed.   The following (taken from Planar4R) should be the ENTIRE section: "
+
+<pasted_content id="d9c1">
+Solution method. IKBT solves an arm by one of four methods: symbolic (every joint in closed form), one-
+variable (closed form once one joint is known, plus a one-dimensional search for that joint), hybrid (closed
+form for a nearby simplified arm, corrected numerically), and redundant (for an arm with more joints than
+it needs: closed form once the extra joints are chosen). Planar4R was solved by the redundant method.
+Section 7 gives each variable’s solution and the solver leaf that found it (atan2, arcsin, . . . ); the IKBT User
+Manual (IKdocs/USER MANUAL.pdf), Section Which method did my robot get?, explains the four methods.
+</pasted_content id="d9c1">
+
+"
+```
+
+
+**00:43 UTC · session c21def14**
+
+```
+<task-notification>
+<task-id>blvsqrbnq</task-id>
+<tool-use-id>toolu_01D8PLPgn7mJD7YsYtWwiExn</tool-use-id>
+<output-file>/tmp/claude-1000/-home-blake-Ptmp-IKBT/c21def14-a4c2-4c72-831a-f7e1fa01bce5/tasks/blvsqrbnq.output</output-file>
+<status>completed</status>
+<summary>Background command "Regenerate, compile twice, check references resolve" completed (exit code 0)</summary>
+</task-notification>
+```
+
+
+**00:57 UTC · session c21def14**
+
+```
+Another refactor is needed.   Details of the method used should NOT appear in the LaTex report.   They can appear in a section of the USER manual and will be documented in publications related to this code.   Section 2 is not therefore fixed right now.  Instead, let's just delete all material listed as "Section 3" in the above table except DH parameters etc.  More precisely, The kinematic parameters (DH params) and length constants $l_i$, $d_i$, should comprise a full Latex \section{} which will now be Section 3. (they are a subsection currently for hybrid).
+```
+
+
+**01:04 UTC · session c21def14**
+
+```
+<task-notification>
+<task-id>bv6smggbl</task-id>
+<tool-use-id>toolu_0146UioyruZAAZ7usBCkcEfa</tool-use-id>
+<output-file>/tmp/claude-1000/-home-blake-Ptmp-IKBT/c21def14-a4c2-4c72-831a-f7e1fa01bce5/tasks/bv6smggbl.output</output-file>
+<status>completed</status>
+<summary>Background command "Regenerate, compile, inspect section list and hybrid params" completed (exit code 0)</summary>
+</task-notification>
+```
+
+
+**01:07 UTC · session c21def14**
+
+```
+OK, looks pretty good now.
+```
+
+
+**01:07 UTC · session c21def14**
+
+```
+yes, commit
+```
+
+
+**01:07 UTC · session c21def14**
+
+```
+and push
+```
+
+
+**01:11 UTC · session c21def14**
+
+```
+run the full test run with --diff
+```
+
+
+**01:31 UTC · session c21def14**
+
+```
+<task-notification>
+<task-id>bwr1eg209</task-id>
+<tool-use-id>toolu_01SkAs2mjiUq25H4Tu4EF3Hm</tool-use-id>
+<output-file>/tmp/claude-1000/-home-blake-Ptmp-IKBT/c21def14-a4c2-4c72-831a-f7e1fa01bce5/tasks/bwr1eg209.output</output-file>
+<status>completed</status>
+<summary>Background command "Full test run over 34 robots, diffed against record" completed (exit code 0)</summary>
+</task-notification>
+```
+
+
+**01:47 UTC · session c21def14**
+
+```
+Yes go with the proposed commit / push.   We will start the long test run later tonight.   First  a question, can you summarize how many solves and errors we have in each of the 4 pathways?
+```
+
+
+**01:57 UTC · session c21def14**
+
+```
+Without making a systematic study, it seems that the robots which are failing the closed loop checks often have either rather long (e.g. 5m) or very small (eg 0.005m) dimensions and sometimes large dimensions appear in very distal links.   Could this be affecting our error - tolerance assumptions?
+```
+
+
+**02:11 UTC · session c21def14**
+
+```
+Good work.   What is your specific next step to understand why "a dependent variable should switch but doesn't"??
+```
+
+
+**02:14 UTC · session c21def14**
+
+```
+yes, go ahead with steps 1-3 on MiniDD
+```
+
+
+**02:42 UTC · session c21def14**
+
+```
+<task-notification>
+<task-id>bd0ggdnq2</task-id>
+<tool-use-id>toolu_01MoTvNZSEVWDoahuS7hXwKy</tool-use-id>
+<output-file>/tmp/claude-1000/-home-blake-Ptmp-IKBT/c21def14-a4c2-4c72-831a-f7e1fa01bce5/tasks/bd0ggdnq2.output</output-file>
+<status>completed</status>
+<summary>Background command "Retry the deciding th_3 system with a 600 s limit" completed (exit code 0)</summary>
+</task-notification>
+```
+
+
+**03:59 UTC · session c21def14**
+
+```
+Regarding the simple fix plus Groebner search, can we make those two separate leafs with a selector parent?   i.e. if simple fix fails then do Groebner search?
+```
+
+
+**04:02 UTC · session c21def14**
+
+```
+yes, go ahead and test on MiniDD
+```
+
+
+**04:12 UTC · session c21def14**
+
+```
+<task-notification>
+<task-id>bedqbn7lx</task-id>
+<tool-use-id>toolu_01WQNXfDq1Vdkf7N7D5vQEQb</tool-use-id>
+<output-file>/tmp/claude-1000/-home-blake-Ptmp-IKBT/c21def14-a4c2-4c72-831a-f7e1fa01bce5/tasks/bedqbn7lx.output</output-file>
+<status>completed</status>
+<summary>Background command "Run the quick test run" completed (exit code 0)</summary>
+</task-notification>
+```
+
+
+**04:29 UTC · session c21def14**
+
+```
+Can you just run the new tests with MiniDD and Mackler?  wouldn't that be sufficient?
+```
+
+
+**04:42 UTC · session c21def14**
+
+```
+make a list of all long tests for starting later tonight.    Now one more task.   We made notes about refactoring the top level BT to streamline it, reduce the number of m{<,=,<=}n guards etc.  Do you find those notes?   I want the top level BT to look like what is currently diagrammed in /tmp/ikbt_bt_topBH.png.  Are you ready to change @ikbtfunctions/bt_assembly.py ??
+```
+
+
+**04:49 UTC · session c21def14**
+
+```
+1: great catch.  I'll add the selector for the two m/n-gated solver branches to the .svg using Inkscape.  2. We have always left "numeric-only" out as a manual fallback.   I feel that we have nothing to add to numeric-only solutions and a user can find great numeric-only codes out there already.  We can add this to the user-manual or even generate an empty Latex report (with numeric solver suggestions) if all methods fail but we will not work on this now.
+```
+
+
+**05:01 UTC · session c21def14**
+
+```
+<task-notification>
+<task-id>biemupnvo</task-id>
+<tool-use-id>toolu_01Uz9npe1JTToXDkPiHRokzn</tool-use-id>
+<output-file>/tmp/claude-1000/-home-blake-Ptmp-IKBT/c21def14-a4c2-4c72-831a-f7e1fa01bce5/tasks/biemupnvo.output</output-file>
+<status>completed</status>
+<summary>Background command "Update the BT figures, then run leavestest and the quick test run" completed (exit code 0)</summary>
+</task-notification>
+```
+
+
+**05:18 UTC · session c21def14**
+
+```
+I've updated 27W_5p3.json using actual lengths from Friedman which are < 0.5m for L2 and L3.  I committed that change.
+```
+
+
+**05:19 UTC · session c21def14**
+
+```
+27W_5p3 seems to be a choice to modify C-Arm by swapping a rotary for prismatic joint in joint 1.   Why not add it to ROBOT_LIST???
+```
+
+
+**05:21 UTC · session c21def14**
+
+```
+Good catch on vv for 27W.  I've now fixed that as well and committed it.
+```
+
+
+**05:22 UTC · session c21def14**
+
+```
+OK, I fixed those - let's try again!
+```
+
+
+**05:58 UTC · session c21def14**
+
+```
+Yes, make three commits and push.  Then summarize the test run commands.
+```
+
+
+**18:27 UTC · session b2928d5a**
+
+```
+Please look at test looks and evaluate the tests from last night.
+```
+
+
+**18:28 UTC · session b2928d5a**
+
+```
+\btw BTW I inadvertently ran the long test twice!!
+```
+
+
+**18:30 UTC · session b2928d5a**
+
+```
+commit the records, then check Panda and DZhang using the --verbose flag
+```
+
+
+**18:40 UTC · session b2928d5a**
+
+```
+For Panda, why would the row-doubling solution set algorithm treat two th_4 dependencies as separate?
+```
+
+
+**18:43 UTC · session b2928d5a**
+
+```
+Wait, DZhang doesn't even have a th_6???
+```
+
+
+**18:47 UTC · session b2928d5a**
+
+```
+Oh sorry that was my confusion!!    For Panda, I see the "diamond" shape at the top of the solutiong graph inidicating that versions due to th_4 might be thought of as two.   It would seem though that the algorithm is supposed to be tracking the difference bettween "versions" and "solutions" - could there be a subtle logic bug here? multiplicity due to "versions" should handing the th_4 case... shouldn't it?
+```
+
+
+**18:50 UTC · session b2928d5a**
+
+```
+Can you give me a concise overview of "disambiguate"?
+```
+
+
+**18:53 UTC · session b2928d5a**
+
+```
+what is "u" in this explanation?
+```
+
+
+**18:56 UTC · session b2928d5a**
+
+```
+I'm a little confused: your "Numerical check" seems like a numerical solution to the extra branches which does not need the Substitution or Groebner work.   Are those two leaves kind of wasted effort if the numerical check is always applied?
+```
+
+
+**19:00 UTC · session b2928d5a**
+
+```
+go ahead with the pairing fix for Panda, but also write up a clear Latex couple of paragraphs explaining the disambiguate sub-tree, including a specific example (e.g. Panda) including its solution graph for reference.  Review that latex output for use of jargon and clear terminology.
+```
+
+
+**19:29 UTC · session b2928d5a**
+
+```
+<task-notification>
+<task-id>bj02we1yq</task-id>
+<tool-use-id>toolu_01LFEchgi8FgfvyYPeHf1xZR</tool-use-id>
+<output-file>/tmp/claude-1000/-home-blake-Ptmp-IKBT/b2928d5a-ff22-4c6b-a211-8929b779d7ab/tasks/bj02we1yq.output</output-file>
+<status>failed</status>
+<summary>Background command "Run the full test run and diff against the checked-in record" failed with exit code 1</summary>
+</task-notification>
+```
+
+
+**22:14 UTC · session b2928d5a**
+
+```
+where is the code in symbolic solver which tracks solutions and versions and generates the table of B branches?
+```
+
+
+**22:49 UTC · session b2928d5a**
+
+```
+I've reviewed @IKdocs/disambiguate.tex and made some "clarifying" edits.   Can you look at those in the .shn file and see if I got them right?   Also a couple of questions for you in there.
+```
+
+
+**23:00 UTC · session b2928d5a**
+
+```
+yes, make the edits and recompile, but try to rewrite so the answers to my two questions are clearer.  It just bothers me that we can't figure out the number of solution branches algorithmically rather than by numerical analysis.
+```
+
+
+**23:14 UTC · session b2928d5a**
+
+```
+commit these changes, then tell me what is goal of the next long test run
+```
+
+
+**23:15 UTC · session b2928d5a**
+
+```
+start the long test run now in the background
+```
+
+
+### 2026-12-18
+
+
+**00:21 UTC · session b2928d5a**
+
+```
+how does the test run bgty8i6dq look now?
+```
+
+
+**00:29 UTC · session b2928d5a**
+
+```
+<task-notification>
+<task-id>bgty8i6dq</task-id>
+<tool-use-id>toolu_01L1z9PMtaahdEq4pwZtRGGG</tool-use-id>
+<output-file>/tmp/claude-1000/-home-blake-Ptmp-IKBT/b2928d5a-ff22-4c6b-a211-8929b779d7ab/tasks/bgty8i6dq.output</output-file>
+<status>failed</status>
+<summary>Background command "Run the long test run and diff against the checked-in record" failed with exit code 1</summary>
+</task-notification>
+```
+
+
+**00:53 UTC · session b2928d5a**
+
+```
+Lets go with 3 and please write up a paragraph explaining that and add it to @IKdocs/disambiguate.tex.
+```
+
+
+**02:29 UTC · session b2928d5a**
+
+```
+yes, commit the write-up and discard the timing change
+```
+
+
+**02:29 UTC · session b2928d5a**
+
+```
+what's next for S8?
+```
+
+
+**04:36 UTC · session b2928d5a**
+
+```
+A top level issue is that IKdocs is getting cluttered with (valuable) stuff but not really stuff that we want in the code repo.  I would like you to make a tentative list of these .tex., .md, .pdf files, the paper pdfs from the literature etc, and then we can move those to a separate new dir: ~/Ptmp/IKBTbackground.   I will create a new repo for this eventually.  To be clear, these will be removed from the IKBT repo (not sure if this is done by ">git mv <tracked file> <out of repo> " or if it is copied out and then just git rm'd.  Both have same effect I guess.   First step:  identify the candidate files for this.
+```
+
+
+**04:45 UTC · session b2928d5a**
+
+```
+I'd prefer to move DEV_NOTES.md, IKBT4_status_and_roadmap.md, degeneracy_fix_plan.md, redundancy_design.md, redundant_arms_feasibility.md, manip_subspace.md, parallel_triple_refs.md (cited in parallel_triple.py and bt_assembly.py), , classes.md, oldNews.md, REFERENCES.md, IKBT_BT_p1..p3.svg, BT_Symbols.svg (bt_diagram.py reads it), disambiguate.tex/.pdf and IKBT_JAIR_2019.pdf  to the new repo.    Let's edit code comments which refer to them to be very brief self contained explanations (which could include citations to published works).
+```
+
+
+**04:59 UTC · session b2928d5a**
+
+```
+<task-notification>
+<task-id>bcfb6ez3k</task-id>
+<tool-use-id>toolu_016dXb2DgDxXUS7Wcn5Tct2W</tool-use-id>
+<output-file>/tmp/claude-1000/-home-blake-Ptmp-IKBT/b2928d5a-ff22-4c6b-a211-8929b779d7ab/tasks/bcfb6ez3k.output</output-file>
+<status>completed</status>
+<summary>Background command "Run the quick test run" completed (exit code 0)</summary>
+</task-notification>
+```
+
+
+**05:05 UTC · session b2928d5a**
+
+```
+yes, commit. (I wasn't doing this for repo size but rather focus).
+```
+
+
+**05:08 UTC · session b2928d5a**
+
+```
+yes, commit prompt_history.py and delete the other two.
+```
+
+
+**05:10 UTC · session b2928d5a**
+
+```
+TempTest.json does not matter.  I want to definitely keep the prompt logs - committing is probably the best way to do that.
 ```
 
