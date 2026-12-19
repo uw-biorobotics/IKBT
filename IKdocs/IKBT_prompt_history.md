@@ -1,6 +1,6 @@
 # Prompts to Claude Code on IKBT
 
-433 entries (404 typed prompts, 29 interrupts), 2026-09-15 to 2026-12-18, across 34 sessions.  All times UTC.
+447 entries (418 typed prompts, 29 interrupts), 2026-09-15 to 2026-12-19, across 35 sessions.  All times UTC.
 
 Written by `python3 -m scripts.prompt_history` from `IKdocs/prompt_log.jsonl`;  edit only the section *Notes*.  No prompts survive from about 2026-10-04 to 2026-11-17:  Claude Code had deleted those transcripts before they were copied here.
 
@@ -15,7 +15,7 @@ Written by `python3 -m scripts.prompt_history` from `IKdocs/prompt_log.jsonl`;  
 | 2026-11-16 | 4 | 38 | 1 |
 | 2026-11-30 | 5 | 87 | 7 |
 | 2026-12-07 | 4 | 63 | 2 |
-| 2026-12-14 | 5 | 98 | 3 |
+| 2026-12-14 | 6 | 112 | 3 |
 
 
 ## Notes
@@ -3431,5 +3431,136 @@ yes, commit prompt_history.py and delete the other two.
 
 ```
 TempTest.json does not matter.  I want to definitely keep the prompt logs - committing is probably the best way to do that.
+```
+
+
+**05:11 UTC · session b2928d5a**
+
+```
+push KinRedunancy to origin
+```
+
+
+**21:30 UTC · session 9d7bc308**
+
+```
+Can you go through all python code for IKBT and look for 1) any classes or methods which are never invoked?  2) any files which consist entirely of stuff that is never invoked? (which can be simply git rm'd without loss).   I've used the LSP client within kate editor inside this git repo and it has found some methods which are defined but never referenced.  Can you leverage LSP?
+```
+
+
+**21:42 UTC · session 9d7bc308**
+
+```
+<task-notification>
+<task-id>btt80ga9x</task-id>
+<tool-use-id>toolu_01GKAUjpmTUsuLyipyWfJ9H5</tool-use-id>
+<output-file>/tmp/claude-1000/-home-blake-Ptmp-IKBT/9d7bc308-5ea0-435b-93c5-a8890836e7a6/tasks/btt80ga9x.output</output-file>
+<status>completed</status>
+<summary>Background command "Find defs whose name appears nowhere outside their own body" completed (exit code 0)</summary>
+</task-notification>
+```
+
+
+**21:43 UTC · session 9d7bc308**
+
+```
+<task-notification>
+<task-id>bqxy7ucge</task-id>
+<tool-use-id>toolu_01VQz5ie1ydALF4Mb8Bkxa6q</tool-use-id>
+<output-file>/tmp/claude-1000/-home-blake-Ptmp-IKBT/9d7bc308-5ea0-435b-93c5-a8890836e7a6/tasks/bqxy7ucge.output</output-file>
+<status>completed</status>
+<summary>Background command "Wait for text-reference scan output" completed (exit code 0)</summary>
+</task-notification>
+```
+
+
+**22:13 UTC · session 9d7bc308**
+
+```
+Yes, remove the code in section 1 and files in section 2 on a new branch and test the result.  Report total number of lines and files deleted. (line count includes the delted and edited files).
+```
+
+
+**22:27 UTC · session 9d7bc308**
+
+```
+<task-notification>
+<task-id>b6sbkkate</task-id>
+<tool-use-id>toolu_01PEsFPgSNDXz1QnE7qxjKbn</tool-use-id>
+<output-file>/tmp/claude-1000/-home-blake-Ptmp-IKBT/9d7bc308-5ea0-435b-93c5-a8890836e7a6/tasks/b6sbkkate.output</output-file>
+<status>completed</status>
+<summary>Background command "Run the quick robot test run" completed (exit code 0)</summary>
+</task-notification>
+```
+
+
+**22:41 UTC · session 9d7bc308**
+
+```
+<task-notification>
+<task-id>b2gdcgu1g</task-id>
+<tool-use-id>toolu_01LnAbbhL3KjPcS8w3fE7y3i</tool-use-id>
+<output-file>/tmp/claude-1000/-home-blake-Ptmp-IKBT/9d7bc308-5ea0-435b-93c5-a8890836e7a6/tasks/b2gdcgu1g.output</output-file>
+<status>completed</status>
+<summary>Background command "Rerun all tests and quick run on final state" completed (exit code 0)</summary>
+</task-notification>
+```
+
+
+**23:20 UTC · session 9d7bc308**
+
+```
+Great.  include the line/file counts in the commit msg.
+```
+
+
+**23:22 UTC · session 9d7bc308**
+
+```
+run the full test run with --diff
+```
+
+
+**23:43 UTC · session 9d7bc308**
+
+```
+<task-notification>
+<task-id>brqk8l74x</task-id>
+<tool-use-id>toolu_01LT79hGTfTas6hPWmEzaVGk</tool-use-id>
+<output-file>/tmp/claude-1000/-home-blake-Ptmp-IKBT/9d7bc308-5ea0-435b-93c5-a8890836e7a6/tasks/brqk8l74x.output</output-file>
+<status>completed</status>
+<summary>Background command "Run the full test run and diff against the checked-in record" completed (exit code 0)</summary>
+</task-notification>
+```
+
+
+### 2026-12-19
+
+
+**02:01 UTC · session 9d7bc308**
+
+```
+Can we "merge" the dead code deletions into KinRedundancy?
+```
+
+
+**02:05 UTC · session 9d7bc308**
+
+```
+delete all tags Except: main, release3b, S4b-special-cases, and KinRedundancy
+```
+
+
+**02:10 UTC · session 9d7bc308**
+
+```
+push KinRedunancy to origin
+```
+
+
+**02:10 UTC · session 9d7bc308**
+
+```
+commit and push the prompt log
 ```
 
