@@ -48,7 +48,7 @@ own): design notes, the papers from the literature, and these four, which you wi
 | document | for |
 |---|---|
 | `DEV_NOTES.md` | why things are the way they are: measurements, dated decisions, designs tried and abandoned |
-| `IKBT4_status_and_roadmap.md` | the stage numbers (S0 ... S8) and what each delivers |
+| `IKBT4_status_and_roadmap.md` | the stage numbers (S0 ... S8), what each delivers, what is open or deferred |
 | `degeneracy_fix_plan.md` | the checked and repaired IK modes, and how repair relates to IKFast |
 | `redundancy_design.md` | the plan for redundant arms (S5 onward) |
 
@@ -88,46 +88,25 @@ All commands run **from the repo root** (imports are package-relative):
 
 ```bash
 python3 ikSolver.py Wrist          # full IK solve (Wrist is the fast one; no arg -> Wrist)
-python3 ikSolver.py Puma --long    # ... report shows where each solution came from (--longreport: same)
+python3 ikSolver.py Puma --long    # ... report shows where each solution came from
 python3 fkOnly.py <RobotName>      # forward kinematics + Jacobian only (py, LaTeX, and C++)
 
 python3 -m tests.leavestest        # main unit-test suite (basic classes + all leaves)
-python3 -m tests.leavestest html   # same, writes an HTML report via HTMLTestRunner
-python3 -m tests.helpertest        # helperfunctions only
+python3 -m ikbtleaves.sincos_solver  # one leaf's self-test (every leaf file has a __main__)
 python3 -m ikbtfunctions.ik_robots  # validate every Robot_Models/*.json
-python3 -m ikbtleaves.sincos_solver  # run one leaf's self-test (every leaf file has a __main__)
-python3 -m ikbtbasics.kin_cl         # basic kinematic classes self-test
 
-python3 -m scripts.robot_tests --quick    # quick test run: every BT path, 7 robots, codegen + IK check
-python3 -m scripts.robot_tests --quick --list  # what those seven robots stand for
-python3 -m scripts.robot_tests --full    # all 35, codegen + IK check, record the outcome
-python3 -m scripts.robot_tests --full --diff  # ... and diff it against the checked-in record
-python3 -m scripts.robot_tests --long --diff  # arms with more than 6 joints (15+ min each), own record
-python3 -m scripts.axis_triple_check       # DH joint-axis geometry vs. numeric FK (exit 1 on mismatch)
-python3 -m scripts.subspace_report         # n, generic rank m, kr for every robot, from the DH tables
+python3 -m scripts.robot_tests --quick       # quick test run: every BT path, 7 robots
+python3 -m scripts.robot_tests --full --diff # all 35, diffed against the checked-in record
+python3 -m scripts.robot_tests --long --diff # arms with more than 6 joints (15+ min each)
+python3 -m scripts.numerical_closed_loop_sol_check Puma  # is the generated python IK correct?
+python3 -m scripts.cpp_closed_loop_check --keep          # is the generated C++ correct, = python?
 
-python3 -m scripts.tube_map Puma           # solution graph as a subway map -> graphs/Puma_tube.svg
-python3 -m scripts.bt_diagram              # the BT itself, as slides -> graphs/IKBT_BT_p1..p3.svg
-
-python3 -m scripts.check_solution_sets Puma                   # is the SYMBOLIC solution set correct? (10 random poses)
-python3 -m scripts.check_solution_sets Puma --poses 20 --strict # ... exit 1 unless EVERY version reproduces EVERY pose
-python3 -m scripts.numerical_closed_loop_sol_check Puma       # is the GENERATED python IK correct? (any path)
-python3 -m scripts.numerical_closed_loop_sol_check Puma --degenerate  # all three IK modes at degenerate targets
-python3 -m scripts.numerical_closed_loop_sol_check MiniDD --closest   # closest_<R>: sound, a local minimum, not beaten
-python3 -m scripts.numerical_closed_loop_sol_check C-Arm --breaks     # one-variable search beside the poles of its closed form, and repair
-python3 -m scripts.numerical_closed_loop_sol_check Planar4R           # redundant: optima reach T, J N = 0, each a local maximum
-
-python3 -m scripts.cpp_expr_check                             # do the two expression printers agree?
-python3 -m scripts.cpp_closed_loop_check --keep               # is the GENERATED C++ correct, and does it match the python?  (every path)
-python3 -m scripts.cpp_closed_loop_check --all --compile-only # the compile check
-python3 -m scripts.cpp_closed_loop_check --fk Puma            # FK/Jacobian, elementwise vs python
-python3 -m scripts.cpp_closed_loop_check --dls Puma           # pin ikbt_dls.h against numeric_ik
-python3 -m scripts.cpp_closed_loop_check --onevar C-Arm       # same root set as the python search?
-python3 -m scripts.cpp_closed_loop_check --hybrid Raven-II    # same refined postures?
-python3 -m scripts.cpp_closed_loop_check --degenerate Puma    # C++ checked mode = python's, repaired mode sound?
-python3 -m scripts.cpp_closed_loop_check --closest MiniDD     # C++ closest() = python's?
-python3 -m scripts.cpp_closed_loop_check --redundant Planar4R # C++ solve() = python's optima?
+python3 -m scripts.tube_map Puma   # solution graph as a subway map -> graphs/Puma_tube.svg
+python3 -m scripts.bt_diagram      # the BT itself, as slides -> graphs/IKBT_BT_p1..p3.svg
 ```
+
+Every other check (solution sets, degenerate targets, `--closest`, `--breaks`, the C++ compile
+check and per-path comparisons) and its options are in `IKdocs/TESTING.md`.
 
 To compile a report: `cd LaTex && pdflatex ik_solution_<RobotName>.tex`. Afterwards remove the
 LaTeX by-products (.log, .aux, .bbl, ...); leave only .tex and .pdf.
@@ -149,12 +128,9 @@ any file can be deleted at the cost of recomputing it), `CodeGen/Python/`, `Code
 - `LaTex_src/`: `IK_preamble.tex` and `IK_close.tex`, which `output_latex.py` inlines into each
   report, and `USER_MANUAL.tex`. They are kept out of `LaTex/` so wiping the reports
   (`LaTex_src/cleanLaTexFolder`) cannot take them.
-- `Cpp_src/`: the hand-written C++ headers (`ikbt_types.h`, `ikbt_pose_error.h`, `ikbt_dls.h`,
-  `ikbt_search.h`, `ikbt_checked.h`, `ikbt_redundant.h`) and a vendored, unmodified Eigen 3.4.0 in
-  `Cpp_src/third_party/eigen3/`. There is one copy for the whole package: a generated `.cpp`
-  includes them by a relative path (`../../../Cpp_src/ikbt_types.h`, computed by
-  `output_cpp_common.src_includes()`), so a fix to a header reaches every robot without
-  regenerating. A robot's directory must keep its position relative to `Cpp_src/`.
+- `Cpp_src/`: the hand-written C++ headers and a vendored, unmodified Eigen 3.4.0. A generated
+  `.cpp` includes them by a relative path, so a fix to a header reaches every robot without
+  regenerating, and a robot's directory must keep its position relative to `Cpp_src/`.
 
 ## Architecture
 
@@ -163,18 +139,15 @@ any file can be deleted at the cost of recomputing it), `CodeGen/Python/`, `Code
 `ikSolver.py` calls `run_solver(name, None, bt)`; everything below happens inside the tree.
 
 1. **Load the robot.** `robot_params(name)` (`ikbtfunctions/ik_robots.py`) reads
-   `Robot_Models/<name>.json` and returns `[dh, vv, params, pvals, unknowns]`. An invalid file
-   stops the run with a list of what to fix; a mistyped name gets the closest names. Lengths are
-   in meters: an arm whose stretched-out length is outside 0.5-2.5 m triggers a query naming the
-   cm/mm/inch reading that would fit, unless the file explains itself in `"length_note"`.
+   `Robot_Models/<name>.json` and returns `[dh, vv, params, pvals, unknowns]`. Lengths are in
+   meters; an arm whose stretched-out length is outside 0.5-2.5 m gets a query, unless the file
+   explains itself in `"length_note"`.
 2. **The rank gate** (`ikbtleaves/redundancy.py`, `ikbtbasics/subspace.py`): from the DH table
-   alone, in under a second, it finds n joints, the generic Jacobian rank m, and kr = n - m. A
-   redundant arm (kr > 0) is often a typing mistake, so it gets a banner saying why, then goes to
-   the redundant path (below). The report states n and m.
+   alone it finds n joints, the generic Jacobian rank m, and kr = n - m. A redundant arm (kr > 0)
+   is often a typing mistake, so it gets a banner, then goes to the redundant path (below).
 3. **Load the kinematics.** `kinematics_pickle()` (`ikbtbasics/ik_classes.py`) returns a
-   `mechanism`, a `Robot` and the unknowns, and caches them in `fk_eqns/<name>_pickle.p`, because
-   FK and the sum-of-angles scan are slow. A stale or unreadable pickle is recomputed silently.
-   `R.scan_for_equations()` sorts the matrix-equation elements into `L1`/`L2`/`L3p` (one, two,
+   `mechanism`, a `Robot` and the unknowns, cached in `fk_eqns/<name>_pickle.p` because FK is
+   slow. `R.scan_for_equations()` sorts the matrix-equation elements into `L1`/`L2`/`L3p` (one, two,
    three or more unknowns) on the blackboard.
 4. **Solve.** `bt_assembly.build_default_bt()` builds the tree. A redundant arm takes the
    redundant path (below). For a square arm (n = m) it tries three paths in order:
@@ -207,9 +180,7 @@ equation pattern it can handle, the solve node does the sympy work. Each leaf fi
 `test_<name>_id` action that fakes a blackboard, a `TestSolverNNN` unittest class, a `__main__`, and
 a `BHdebug` flag. Start a new leaf from `TEMPLATE_solver.pyX`.
 
-Non-solver leaves: `assigner_leaf` (picks the next unknown to work on, offering a *determined* one
-first: one whose definition in `Robot.kequation_aux_list` has a transcendental-free right side
-mentioning only solved joints), `rank_leaf` (when two methods solved a variable, keeps the one with
+Non-solver leaves: `assigner_leaf` (picks the next unknown to work on), `rank_leaf` (when two methods solved a variable, keeps the one with
 fewer solutions and dependencies), `updateL` (re-scans the equations), `comp_detect` (termination),
 `sum_id` (spots sum-of-angles terms), `sub_transform` / `x2y2_transform` (equation transforms; the
 latter is Craig eqn 4.65), `cs_elim_transform` (below), and `disambiguate`, which runs once after
@@ -219,10 +190,9 @@ select.
 `cs_elim_transform` takes two equations in x and y that are both linear in cos y and sin y, solves
 them for cos y and sin y (Cramer's rule), and uses cos² + sin² = 1 to leave one equation in x. It
 keeps the result only if it is linear in cos x, sin x, or a quadratic form p c² + q cs + r s² + k
-(no linear terms), which `cs_quad_solver` solves through tan x. Test robots T6_080, T6_044 and
-T6_054 solve in closed form because of it. It is last in the solver Priority, but it fires on any
-variable that no other leaf can solve on that pass, so it can also change robots that already solved
-(Planar4R). It rejects a result of degree 4 in cos x, sin x, which T6_056 and T6_067 need.
+(no linear terms), which `cs_quad_solver` solves through tan x; it rejects degree 4. It is last in
+the solver Priority, but fires on any variable no other leaf can solve on that pass, so it can also
+change robots that already solved (Planar4R).
 
 `pieper_geom_report` (`ikbtleaves/hybrid_ik.py`) checks Pieper's condition (three consecutive axes
 parallel or meeting at a point: sufficient, not necessary, for a closed form). `simplified_arm`
@@ -238,41 +208,25 @@ one-unknown equations); up to 3 candidates are tried, reloading the robot each t
 joints only, never a sum of angles such as th_34: the search scans one joint over its range.
 
 The result is a **conditional** closed form, correct only at the right value of the assumed
-variable. So it is written as `IK_conditional<R>.py` (never `IK_equations<R>.py`, which means an
-unconditional IK), with the assumed value as an argument of `ikin_<R>_given(T, value)`.
-`IK_onevar<R>.py` is the entry point: `solve_<R>(T)` searches the assumed variable's range for the
-values where the pose error is zero, one error curve per branch, and returns the joint-solution-
-vectors found. A root can hide from a uniform grid in several ways (a close pair, a spike at a
-domain edge, a basin beside a pole of the closed form), so the search refines its grid until two
-resolutions agree and adds a targeted check for each case; details in `../IKBTbackground/DEV_NOTES.md`. Near a degenerate
-condition of T alone (ArmRobo's `r_23 = 0`), every result carries the warning `degenerate_target`,
-and `solve_<R>(T, repair=True)` re-runs the search just off the condition and polishes the roots
-back onto T. The python search is emitted into each module (`SEARCH_CORE`); the C++ one is written
-once, in `Cpp_src/ikbt_search.h`.
+variable, written as `IK_conditional<R>.py` (never `IK_equations<R>.py`, which means an
+unconditional IK). `IK_onevar<R>.py`'s `solve_<R>(T)` searches the assumed variable's range for
+zeros of the pose error, one error curve per branch. The python search is emitted into each module
+(`SEARCH_CORE`); the C++ one is written once, in `Cpp_src/ikbt_search.h`.
 
 ### The redundant path (`ikbtleaves/onevar_ik.py`, `output_redundant_python.py`, `Cpp_src/ikbt_redundant.h`)
 
 A redundant arm (rank m < n joints) has infinitely many joint-poses per end-effector-pose. The tree
 declares n - m joints free (the one-variable leaves with `free = True`) and solves the rest in
 closed form; `IK_redundant<R>.py`'s `solve_<R>(T)` returns the best joint-poses by manipulability.
-In C++, `solve(T)` returns an `ikbt::IKFamily`, the python family dict member for key; the search
-is written once, in `Cpp_src/ikbt_redundant.h`, step for step like the python `REDUNDANT_CORE`.
-The solve records `redundant_source`, never `onevar_source`. Test arms: Planar4R, Planar5R, Panda7,
-RailPanda8.
-Design: `../IKBTbackground/redundancy_design.md` §4.3 "As built".
+The C++ search (`Cpp_src/ikbt_redundant.h`) follows the python `REDUNDANT_CORE` step for step.
+The solve records `redundant_source`, never `onevar_source`.
 
 ### The hybrid path (`ikbtleaves/hybrid_ik.py`, `output_hybrid_python.py`)
 
 For Raven-II (the only robot in `ROBOT_LIST` on this path) the simplified arm is
 `Raven-II_a_5_0`. Its closed form gives seeds, and damped least squares refines them on the true
-arm. Two entry points, because choosing a seed is choosing a posture (elbow up or down), which only
-the caller can decide:
-
-```python
-ikin_Raven_II_approx(T)          # the simplified arm's B rows, NaN rows in place: the seeds
-refine_seed_Raven_II(T, q_seed)  # one seed refined on the TRUE arm -> one dict
-refine_all_Raven_II(T)           # every seed refined, dict b from row b
-```
+arm. Choosing a seed is choosing a posture (elbow up or down), so the caller gets both the seeds
+(`ikin_<R>_approx`) and the refinement (`refine_seed_<R>`, `refine_all_<R>`).
 
 ### Numerical tools (`ikbtbasics/numeric_ik.py`, `ikbtbasics/nullspace.py`)
 
@@ -281,30 +235,20 @@ refine_all_Raven_II(T)           # every seed refined, dict b from row b
 callables and knows nothing about the tree. At a target the arm cannot reach it stops as
 `stationary`, and the remaining error is the distance: an answer, not a failure.
 
-**One length, `L_reach`** (`numeric_ik.L_reach(M)`): half the arm stretched out, the sum of |a| and
-|d| over the constant DH cells. It is `w_rot` (meters per radian) everywhere, and every tolerance
-that must scale with the arm is a multiple of it.
-
-`nullspace.py` holds tools for redundant arms at one joint-pose: the null-space basis in the
-coordinates of the free joints, the two condition-number guards, manipulability and a joint-limit
-merit. It is the test oracle for S5. Theory: `../IKBTbackground/redundant_arms_feasibility.md`.
+**One length, `L_reach`** (`numeric_ik.L_reach(M)`), the sum of |a| and |d| over the constant DH
+cells, is `w_rot` (meters per radian) everywhere, and every tolerance that must scale with the arm
+is a multiple of it. `nullspace.py` holds tools for redundant arms at one joint-pose (null-space
+basis, manipulability); it is the test oracle for the redundant path.
 
 ### IK modes and return values (`output_checked_python.py`, `Cpp_src/ikbt_checked.h`)
 
 A closed form can break where the arm itself is fine: a denominator vanishes, or both atan2
-arguments do (Diankov 2010, §4.1). On the symbolic path a caller chooses how much checking to get:
-
-| mode | python | C++ (`namespace ikbt::<R>`) | returns |
-|---|---|---|---|
-| symbolic | `ikin_<R>(T)` in `IK_equations<R>.py` | `ikin(T)` | the closed form's B rows |
-| checked | `solve_<R>(T)` in `IK_checked<R>.py` | `solve(T)` | the same rows as dicts saying how far to trust each |
-| repaired | `solve_<R>(T, repair=True)` | `solve(T, true)` | as checked; at a degenerate target, wrong rows replaced by perturb-and-polish on the true arm |
-| closest | `closest_<R>(T)` | `closest(T)` | for a T the arm cannot reach: the joint-poses whose FK comes nearest |
-
-The checked module carries its own guarded copy of the closed form (`guarded_closed_form()`, shared
-by both languages). Each guard records a **watch value**, how far its formula is from breaking;
-below `WATCH_TOL` (1e-8) the row is marked `degenerate`. The report lists every such condition in
-its *Degenerate conditions* section.
+arguments do (Diankov 2010, §4.1). On the symbolic path the caller chooses how much checking to
+get: `ikin` (the bare closed form), `solve` (checked: each row says how far to trust it),
+`solve(T, repair=True)` (wrong rows at a degenerate target replaced by perturb-and-polish) and
+`closest` (for an unreachable T). The USER_MANUAL and `IKdocs/CPP_API.md` describe each. The checked
+module carries a guarded copy of the closed form; each guard records a **watch value**, how far its
+formula is from breaking, and below `WATCH_TOL` (1e-8) the row is marked `degenerate`.
 
 **A branch that does not exist comes back as NaN.** Besides an arccosine out of range, this
 happens at an `atan2(y, x)` whose two arguments came from different equations: on a wrong root of
@@ -333,32 +277,15 @@ Build with `g++ -std=c++17 -O2 file.cpp -o x -lm`: the standard library and the 
 only, no `-I`. Expressions are printed by `sp.cxxcode`. `#ifdef IKBT_MAIN` guards each file's
 `main()`. `SOLUTION_PATH` in the file says which path produced it.
 
-Each python generator function has one C++ counterpart written from it; the python is the
-specification, and `cpp_closed_loop_check` checks they agree:
-
-| python | C++ | emits |
-|---|---|---|
-| `output_python.output_python_code()` | `output_cpp.output_cpp_code()` | `ikin()` / `ikin_given()` |
-| `output_numeric_common.write_fk_module()` | `output_cpp_common.fk_body_cpp()` | `fk()` / `jacobian()` / `cond()` |
-| `output_checked_python.write_checked_module()` | `output_cpp_checked.write_checked_cpp()` | `solve(T, repair)` |
-| `output_hybrid_python.write_hybrid_top()` | `output_cpp_hybrid.write_hybrid_top_cpp()` | `ikin_approx()` / `refine_seed()` |
-| `output_onevar_python.write_onevar_top()` | `output_cpp_onevar.write_onevar_top_cpp()` | `solve(T, repair)` |
-| `output_redundant_python.write_redundant_top()` | `output_cpp_redundant.write_redundant_top_cpp()` | `solve()` / `nullspace()` |
-| -- | `output_cpp_robot.py` | the file around them |
-| `output_numeric_common.expr_py()` | `output_cpp_common.expr_cpp()` | one expression |
+Each python generator function has one C++ counterpart written from it (the table is in
+`IKdocs/CPP_API.md`). The python is the specification, and `cpp_closed_loop_check` checks they agree.
 
 ### Report extras
 
-- **Width fitting** (`ikbtfunctions/texwidth.py`): the report is compiled, equations TeX says are
-  too wide are shortened by naming sub-expressions `K_i`, and the loop repeats. Width is measured,
-  not predicted. Each equation sits on its own source line after a `%%IKBT-EQ <lhs>` marker.
-- **Long report** (`--long`): under each variable, the equations it was solved from and where they
-  came from (a matrix-equation element, or a transform), via `Robot`'s content-keyed equation
-  registry (`Robot.eqn_id()`, `R.register()`). Off by default.
-- **Solution graph** (`graph2latex.py`): a TikZ figure of which variable depends on which, rows by
-  dependency depth, arrows toward what a variable depends on.
-- **Subway map** (`scripts/tube_map.py`, run by hand): one coloured line per joint-solution-vector
-  through the versions of each variable. It reads only `graphs/<robot>_graph.txt`.
+Width fitting (`ikbtfunctions/texwidth.py`) compiles the report and shortens equations TeX says are
+too wide by naming sub-expressions `K_i`. `--long` lists, under each variable, the equations it was
+solved from, via `Robot`'s equation registry (`Robot.eqn_id()`, `R.register()`). `graph2latex.py`
+draws which variable depends on which.
 
 ### Closed-loop testing
 
@@ -391,15 +318,3 @@ the robot. `scripts/cpp_closed_loop_check.py` does the same for C++ and compares
 ## git etiquette
 
 Keep commit messages to 5 lines or less.
-
-## Still open
-
-The redundant solver is built in Python and C++. Planar4R and Planar5R are in `ROBOT_LIST`; Panda7
-(th_7 free) and RailPanda8 (d_1 and th_8 free) solve and are in `LONG_ROBOTS`. RR7 has no closed form
-with any joint free and waits for `numeric_only`, after 4.0. S7 (C++) is built; its declared record
-change (`cpp_robot` for the four redundant arms) still needs a full and a long test run. Next: S8,
-the release (`../IKBTbackground/IKBT4_status_and_roadmap.md`).
-
-Deferred: IKFast-style symbolic special-case branches (solve the arm again on a clean degenerate
-condition). A working start is parked on branch `S4b-special-cases`; on Stanford it gave no
-measurable gain over perturb-and-polish, so it waits until a robot needs it.
