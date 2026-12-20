@@ -14,8 +14,16 @@ from ikbtfunctions.progress import SolveProgress
 
 
 class symbolic_loop(b3.Decorator):
-    '''Tick the solve routine up to max_loop times;  SUCCEED only when every
-       unknown is solved (require_complete, the default).
+    '''Tick the solve routine until it stops failing, or until max_loop
+       passes have solved nothing;  SUCCEED only when every unknown is solved
+       (require_complete, the default).
+
+       Only a pass that solved no variable counts against max_loop.  A pass
+       that solved one is free, and there can be at most n of those (n
+       unknowns), so the loop runs at most max_loop + n passes.  Counting every
+       pass cut Planar5R off at 8 of 13 variables while it was still solving:
+       transform passes (which add equations and solve nothing) had used the
+       budget.
 
            SUCCESS  every unknown is solved
            FAILURE  one or more unknowns are still unsolved -- there is no
@@ -23,7 +31,8 @@ class symbolic_loop(b3.Decorator):
 
        Blackboard, set every tick for whoever wants to measure the loop:
 
-           symbolic_passes     how many times the child was ticked
+           symbolic_passes     how many times the child was ticked (all
+                               passes, free ones included)
            symbolic_exhausted  True if the budget ran out with the child still
                                failing (as opposed to the child terminating on
                                its own, which is what comp_det does)
@@ -60,7 +69,8 @@ class symbolic_loop(b3.Decorator):
         #  anything is improving.
         R0 = bb.get('Robot')
         unks0 = bb.get('unknowns') or []
-        prog = SolveProgress(getattr(R0, 'name', None), self.max_loop,
+        cap = self.max_loop + len(unks0)      # the hard bound;  see the docstring
+        prog = SolveProgress(getattr(R0, 'name', None), cap,
                              len(unks0), enabled=self.progress,
                              tag=' (hybrid)' if 'hybrid' in self.Name else '')
         prog.banner()
@@ -77,12 +87,18 @@ class symbolic_loop(b3.Decorator):
         #  Identical to RepeatUntilSuccess.tick(): re-_execute() the child while
         #  it FAILs.  The child is a Sequence, which _open()s and _close()s on
         #  every _execute(), so repeated calls are exactly repeated passes.
-        passes = 0
+        def n_solved():
+            return len([u for u in (bb.get('unknowns') or []) if u.solved])
+
+        passes = idle = 0
         status = b3.FAILURE
         try:
-            while passes < self.max_loop:
+            while idle < self.max_loop and passes < cap:
+                before = n_solved()
                 status = self.child._execute(tick)
                 passes += 1
+                if n_solved() <= before:
+                    idle += 1
                 prog.pass_done(passes, bb.get('unknowns') or [], pools())
                 if status != b3.FAILURE:
                     break
@@ -201,14 +217,20 @@ class TestSolver016(unittest.TestCase):
         self.assertFalse(bb.get('symbolic_exhausted'), fs + ' (budget was not used up)')
 
     def test_loopB_honors_the_budget(self):
-        '''A child that never succeeds gets exactly max_loop ticks.  An
+        '''A child that never succeeds gets max_loop passes that solve nothing,
+           plus one free pass for each pass that solved a variable.  An
            unbounded loop here would hang on any robot that stops making
            progress.'''
         fs = ' symbolic_loop budget FAIL'
-        child = test_fake_pass(never_succeeds=True, solves=1)
+        child = test_fake_pass(never_succeeds=True, solves=0)
         st, bb, _ = self.run_loop(child, max_loop=4)
         self.assertEqual(child.ticks, 4, fs + ' (wrong number of passes)')
         self.assertEqual(bb.get('symbolic_passes'), 4, fs)
+        self.assertTrue(bb.get('symbolic_exhausted'), fs + ' (should flag exhaustion)')
+        #  the first pass solves one variable, so it does not count
+        child = test_fake_pass(never_succeeds=True, solves=1)
+        st, bb, _ = self.run_loop(child, max_loop=4)
+        self.assertEqual(child.ticks, 5, fs + ' (a solving pass must be free)')
         self.assertTrue(bb.get('symbolic_exhausted'), fs + ' (should flag exhaustion)')
 
     def test_loopC_partial_solve_is_failure(self):

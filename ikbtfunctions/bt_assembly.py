@@ -358,7 +358,8 @@ def build_symbolic_branch(tag='', leaf_debug=False, solver_debug=False,
     #  Budget 20 (raised from 10, BH 2026-08-28):  the solvers now refuse
     #  equations that constrain nothing and fall through to invariant_gen, so a
     #  pass that used to end in a bogus solve ends in a restock, and real
-    #  solves take more passes.
+    #  solves take more passes.  Only a pass that solves nothing counts against
+    #  it (BH 2026-12-19), so the most passes is 20 + the number of unknowns.
     symLoop = symbolic_loop(solveRoutine, 20)
     symLoop.Name = 'Symbolic Solver Loop' + tag
     symLoop.BHdebug = solver_debug

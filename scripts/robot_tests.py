@@ -51,6 +51,7 @@ import argparse
 import json
 import os
 import subprocess
+import tempfile
 import sys
 import time
 import traceback
@@ -509,25 +510,30 @@ def run_one(name, timeout=DEFAULT_TIMEOUT, logdir=DEFAULT_LOGDIR,
     if codegen:
         cmd.append('--codegen')
 
+    #  The child writes, unbuffered, straight to a file, not to a pipe.  On a
+    #  timeout subprocess.run() kills the child and throws away what was in
+    #  its pipe, so a hung robot left an empty log and no clue where it hung.
+    env['PYTHONUNBUFFERED'] = '1'
+    if logdir and not os.path.isdir(logdir):
+        os.makedirs(logdir)
+    logpath = (os.path.join(logdir, name + '.log') if logdir
+               else tempfile.mkstemp(suffix='.log')[1])
+
     t0 = time.time()
     timed_out = False
-    try:
-        p = subprocess.run(cmd, cwd=os.getcwd(), env=env,
-                           stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
-                           timeout=timeout)
-        out = p.stdout.decode('utf-8', errors='replace')
-        code = p.returncode
-    except subprocess.TimeoutExpired as e:
-        out = (e.output or b'').decode('utf-8', errors='replace')
-        code = None
-        timed_out = True
+    with open(logpath, 'wb') as f:
+        try:
+            p = subprocess.run(cmd, cwd=os.getcwd(), env=env, stdout=f,
+                               stderr=subprocess.STDOUT, timeout=timeout)
+            code = p.returncode
+        except subprocess.TimeoutExpired:
+            code = None
+            timed_out = True
     wall = round(time.time() - t0, 2)
-
-    if logdir:
-        if not os.path.isdir(logdir):
-            os.makedirs(logdir)
-        with open(os.path.join(logdir, name + '.log'), 'w') as f:
-            f.write(out)
+    with open(logpath, 'rb') as f:
+        out = f.read().decode('utf-8', errors='replace')
+    if not logdir:
+        os.remove(logpath)
 
     rec = parse_child_output(out)
 
@@ -753,6 +759,19 @@ def classify(old, new):
                 % (sorted(old.get('written_derived') or []),
                    sorted(new.get('written_derived') or [])))
 
+    #  The closed loop:  how many returned joint-solution-vectors reach T, out
+    #  of how many, and whether the test joint-pose was among them.  Compared
+    #  only when both records ran it (a run without --closed-loop has none).
+    #  The note is free text and is not compared.  Parkman13 went 1/2 -> 1/1
+    #  under an "unchanged" verdict before this check existed.
+    clo, cln = old.get('closed_loop'), new.get('closed_loop')
+    if clo and cln:
+        key = lambda c: (c.get('good'), c.get('total'), c.get('recovered'))
+        if key(clo) != key(cln):
+            show = lambda c: '%s/%s%s' % (c.get('good'), c.get('total'),
+                                         '' if c.get('recovered') else ', probe lost')
+            return 'changed-closed-loop', '%s -> %s' % (show(clo), show(cln))
+
     #  A change in WHICH arm the equations describe, at an unchanged status --
     #  e.g. the same robot simplified a different way.  .get() throughout:  a
     #  record captured before this field existed simply has no key, and an old
@@ -789,7 +808,8 @@ def diff_records(old, new):
             rows.append((verdict, name, detail))
 
     order = ['newly-unsolved', 'newly-solved', 'changed-status',
-             'changed-count', 'changed-artifacts', 'changed-simplification',
+             'changed-count', 'changed-closed-loop', 'changed-artifacts',
+             'changed-simplification',
              'changed-solutions', 'changed-other',
              'added', 'removed', 'unchanged']
 
