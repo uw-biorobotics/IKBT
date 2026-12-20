@@ -23,6 +23,7 @@ import sympy as sp
 from ikbtbasics.kin_cl import *
 from ikbtfunctions.helperfunctions import *
 import ikbtbasics.numeric_ik as nik   # joint_symbols():  joints in chain order
+import ikbtfunctions.atan2_check as a2c   # atan2_chk:  branches whose atan2 arguments disagree
 from ikbtbasics.ik_classes import *     # special classes for Inverse kinematics in sympy
 #
 
@@ -303,6 +304,17 @@ def sqrt_dc(x):
 #   Output python code to   evaluate the inverse kinematic equations
 #
 
+#  Written into a module only when its closed form uses it:
+#  ikbtfunctions/atan2_check.py explains when that is.
+ATAN2_CHK_DEF = f'''
+#  atan2 whose arguments must be k*sin and k*cos of ONE angle:  NaN when
+#  y^2 + x^2 is not k2, which means this branch does not exist at T (its two
+#  arguments came from different equations, evaluated on a wrong root).
+def atan2_chk(y, x, k2):
+    return atan2(y, x) if abs(y * y + x * x - k2) <= {a2c.ATAN2_CHK_TOL!r} * k2 else float('nan')
+'''
+
+
 def output_python_code(Robot, groups, known=None, free=None):
     """Write the generated python IK for `Robot`.
 
@@ -375,6 +387,9 @@ def sqrt_dc(x):
 
     importString = importString.replace('**Robot**', Robot.name)
     print(importString, file=f)
+    if any(isinstance(a, a2c.atan2_chk) for row in Robot.FinalEqnMatrix
+           for e in row for a in sp.preorder_traversal(sp.sympify(e.RHS))):
+        print(ATAN2_CHK_DEF, file=f)
 
     # parameter Declarations (a_3, d_5, etc).
     tmp = '\n'
@@ -529,8 +544,10 @@ def sqrt_dc(x):
             #  One `if` covers every right-hand side, so a RHS holding both
             #  an asin and an atan2 cannot pick up two assignments.
             has_dc = bool(sp.sympify(rhs).atoms(sp.asin, sp.acos))
+            #  endswith:  a transform may prefix the method ('th_2 eliminated and
+            #  algebra');  the solver is the last one named.
             if has_dc or re.search('atan', str(rhs)) \
-                    or node.solvemethod == 'algebra':
+                    or node.solvemethod.endswith('algebra'):
                 _say('  emit ', solEqnVer.LHS, ' = ', rhs)
                 print(indent + str(solEqnVer.LHS) + ' = '
                       + str(dc_rewrite(rhs)), file=f)

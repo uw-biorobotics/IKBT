@@ -310,6 +310,10 @@ class install_simplified(b3.Action):
 
         bb.set('Robot', R2)
         bb.set('unknowns', unks)
+        #  The one-variable branch ran before this one and failed;  its last
+        #  attempt's record (which joint it assumed known) would otherwise make
+        #  report_gen write a one-variable search for the simplified arm.
+        bb.set('onevar_source', None)
         bb.set('eqns_1u', L1)
         bb.set('eqns_2u', L2)
         bb.set('eqns_3pu', L3p)

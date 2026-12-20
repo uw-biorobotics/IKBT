@@ -113,11 +113,10 @@ class onevar_rank(b3.Action):
            freeze d_1                 1/9/104
            freeze th_4                0/12/103       <- dropped
 
-       SUM-OF-ANGLES VARIABLES are ordinary candidates (th_34 above).
-       Assuming th_3 + th_4 known is as legitimate a one-parameter family as
-       assuming a joint known, and it restocks as well;  what it costs is that
-       th_3 and th_4 must then still come out individually, which the solver
-       either manages or does not.  Nothing here has to decide that in advance.
+       SUM-OF-ANGLES VARIABLES ARE NOT CANDIDATES (th_34 above is skipped).
+       The generated search scans one JOINT over its range and puts the value
+       into the joint-solution-vector;  a sum such as th_3 + th_4 is not a
+       joint, so a solve that assumed it known could not be written out.
 
        Ranked on a FRESH reload, not on the blackboard's Robot:  the attempt
        that follows starts from a reload too (install_known), so this measures
@@ -176,7 +175,10 @@ class onevar_rank(b3.Action):
             triples = [[joints[j - 1] for j in t['axes']]
                        for t in pieper_triples(dh, pvals, len(joints))]
         else:
-            sets = [(str(u.symbol),) for u in unks]
+            #  joints only:  see "SUM-OF-ANGLES VARIABLES" above
+            with contextlib.redirect_stdout(io.StringIO()):
+                joints = [str(u.symbol) for u in robot_params(name)[4]]
+            sets = [(str(u.symbol),) for u in unks if str(u.symbol) in joints]
         index = {str(u.symbol): u.n for u in unks}
 
         counts = []

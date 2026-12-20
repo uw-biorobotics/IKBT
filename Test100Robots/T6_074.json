@@ -1,0 +1,24 @@
+{
+  "name": "T6_074",
+  "notes": ["Generated test robot:  6 joints, all revolute, generic rank m = 6, kr = 0.", "scripts/make_test100.py, seed 20261218.  Its DH structure matches no robot in Robot_Models/ and no other generated one.", "Lengths in meters;  the non-zero a and d add up to 2.0 m."],
+  "dh": [
+    ["0", "0", "d_1", "th_1"],
+    ["pi/2", "0", "d_2", "th_2"],
+    ["-pi/2", "0", "0", "th_3"],
+    ["-pi/2", "0", "d_4", "th_4"],
+    ["pi/2", "0", "0", "th_5"],
+    ["0", "a_5", "0", "th_6"]
+  ],
+  "vv": [1, 1, 1, 1, 1, 1],
+  "unknowns": ["th_1", "th_2", "th_3", "th_4", "th_5", "th_6"],
+  "params": ["a_5", "d_1", "d_2", "d_4"],
+  "pvals": {"d_1": 1.393, "d_2": 0.322, "d_4": 0.171, "a_5": 0.114},
+  "joint_limits": [
+    [-2.827433, 2.827433],
+    [-2.827433, 2.827433],
+    [-2.827433, 2.827433],
+    [-2.827433, 2.827433],
+    [-2.827433, 2.827433],
+    [-2.827433, 2.827433]
+  ]
+}

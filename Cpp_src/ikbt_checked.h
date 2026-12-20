@@ -82,6 +82,18 @@ inline double atan2_w(double y, double x, WatchBuf &w, int k)
     return (y != 0.0 || x != 0.0) ? std::atan2(y, x) : NaN;
 }
 
+//  atan2_chk (ikbt_types.h) guarded:  -inf when the two arguments disagree,
+//  which means no such branch;  otherwise as atan2_w.
+inline double atan2c_w(double y, double x, double k2, WatchBuf &w, int k)
+{
+    if (!(std::fabs(y * y + x * x - k2) <= ATAN2_CHK_TOL * k2)) {
+        w.v[k] = -std::numeric_limits<double>::infinity();
+        return NaN;
+    }
+    w.v[k] = std::hypot(y, x) / w.scale[k];
+    return (y != 0.0 || x != 0.0) ? std::atan2(y, x) : NaN;
+}
+
 //  1 - a^2 negative:  out of range, no such branch.
 inline double acos_w(double a, WatchBuf &w, int k)
 {
@@ -124,6 +136,7 @@ inline Cplx catan2(Cplx y, Cplx x)
 
 inline Cplx den_c(Cplx D, WatchBuf &, int) { return D != 0.0 ? D : Cplx(NaN, 0.0); }
 inline Cplx atan2_c(Cplx y, Cplx x, WatchBuf &, int) { return catan2(y, x); }
+inline Cplx atan2c_c(Cplx y, Cplx x, Cplx, WatchBuf &, int) { return catan2(y, x); }
 inline Cplx acos_c(Cplx a, WatchBuf &, int) { return std::acos(a); }
 inline Cplx asin_c(Cplx a, WatchBuf &, int) { return std::asin(a); }
 inline Cplx sqrt_c(Cplx u, WatchBuf &, int) { return std::sqrt(u); }
@@ -250,7 +263,9 @@ inline IKSolution slot(const CheckedArm &A, const Eigen::Matrix4d &T, int b,
     s.q = q_in;
     for (int k : A.slot_watches[b]) {
         const std::string &form = A.watches[k].form;
-        if ((form == "acos" || form == "asin" || form == "sqrt") && w.v[k] < 0.0)
+        //  "atan2" is negative only as atan2c_w's -inf
+        if ((form == "acos" || form == "asin" || form == "sqrt" || form == "atan2")
+            && w.v[k] < 0.0)
             s.exists = false;
     }
     if (!s.exists)

@@ -28,7 +28,7 @@ from ikbtfunctions.output_checked_python import (ACCEPT_REL, CLOSEST_ITER,
 from ikbtfunctions.output_cpp import section_banner
 from ikbtfunctions.output_cpp_common import ALLOWED_FUNCS, pose_unpack_cpp
 
-GUARD_NAMES = ('den_w', 'atan2_w', 'acos_w', 'asin_w', 'sqrt_w')
+GUARD_NAMES = ('den_w', 'atan2_w', 'atan2c_w', 'acos_w', 'asin_w', 'sqrt_w')
 
 
 def guarded_cpp(e):
@@ -47,7 +47,7 @@ def guarded_cpp(e):
     return src
 
 
-COMPLEX_NAMES = {'den_w': 'den_c', 'atan2_w': 'atan2_c', 'acos_w': 'acos_c',
+COMPLEX_NAMES = {'den_w': 'den_c', 'atan2_w': 'atan2_c', 'atan2c_w': 'atan2c_c', 'acos_w': 'acos_c',
                  'asin_w': 'asin_c', 'sqrt_w': 'sqrt_c'}
 
 

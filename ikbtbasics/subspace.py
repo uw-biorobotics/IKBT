@@ -48,6 +48,15 @@ MP_RANK_TOL = mpmath.mpf('1e-40')   # relative singular-value cut, 60 digits
 FLOAT_RANK_TOL = 1e-9               # relative singular-value cut, float64
 
 
+def _rational(v):
+    '''A number as the rational its decimal spells (0.0825 -> 33/400), so
+       that a length is exact.  A float length would make sympy's exact
+       rank() see round-off (1e-17) as non-zero and miss a singular arm.'''
+    if isinstance(v, (int, np.integer)):
+        return sp.Integer(int(v))
+    return sp.Rational(repr(float(v)))
+
+
 def _random_rational(rng):
     '''A generic rational of moderate size, never 0.'''
     return sp.Rational(int(rng.integers(1, 2000)), int(rng.integers(1, 2000))) \
@@ -96,7 +105,7 @@ class _Arm:
         self.dh, self.vv = dh, vv
         self.joints = joint_rows(dh, vv, joints)
         jsyms = {j[2] for j in self.joints}
-        num = {sp.Symbol(str(k)) if isinstance(k, str) else k: v
+        num = {sp.Symbol(str(k)) if isinstance(k, str) else k: _rational(v)
                for k, v in (pvals or {}).items() if not isinstance(v, str)}
         self.defaulted = []
         self.cells = []            # per row: 4 sympy expressions

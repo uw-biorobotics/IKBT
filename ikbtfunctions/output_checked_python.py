@@ -47,6 +47,7 @@ import re
 import sympy as sp
 
 import ikbtbasics.numeric_ik as nik
+import ikbtfunctions.atan2_check as a2c
 from ikbtfunctions.output_python import py_identifier
 from ikbtfunctions.output_numeric_common import (DIR_NAME, MODULE_HEADER,
                                                  POSE_ERROR_CORE)
@@ -77,6 +78,12 @@ class atan2_w(sp.Function):
     '''atan2(y, x), recording hypot(y, x)/scale.'''
 
 
+class atan2c_w(sp.Function):
+    '''atan2_chk(y, x, k2) (ikbtfunctions/atan2_check.py), recording
+       hypot(y, x)/scale like atan2_w, or -inf when y^2 + x^2 is not k2:
+       then the branch does not exist.'''
+
+
 class acos_w(sp.Function):
     '''acos(a), recording 1 - a^2.'''
 
@@ -89,7 +96,7 @@ class sqrt_w(sp.Function):
     '''sqrt(u), recording u/scale.'''
 
 
-GUARD_CLASSES = (den_w, atan2_w, acos_w, asin_w, sqrt_w)
+GUARD_CLASSES = (den_w, atan2_w, atan2c_w, acos_w, asin_w, sqrt_w)
 
 W = sp.Symbol('_w')                # the watch array, inside the generated code
 
@@ -146,7 +153,7 @@ class WatchCatalog:
             return self.mag(e.args[0])
         if isinstance(e, sqrt_w):
             return self.mag(e.args[0]) ** 0.5
-        if isinstance(e, (atan2_w, acos_w, asin_w)):
+        if isinstance(e, (atan2_w, atan2c_w, acos_w, asin_w, a2c.atan2_chk)):
             return float(sp.pi)
         return 1.0
 
@@ -193,6 +200,11 @@ class WatchCatalog:
                 b = den_w(b, W, k)
             return b ** p if p != 1 else b
         args = [self._rw(a, v) for a in e.args]
+        if isinstance(e, a2c.atan2_chk):
+            y, x, _ = e.args
+            k = self.add(v, 'atan2', f'{y} = 0 and {x} = 0',
+                         max(self.mag(y), self.mag(x)), sp.atan2(y, x))
+            return atan2c_w(args[0], args[1], args[2], W, k)
         if isinstance(e, sp.atan2) and not self.constant(e):
             y, x = e.args
             k = self.add(v, 'atan2', f'{y} = 0 and {x} = 0',
@@ -223,6 +235,15 @@ def den_w(D, w, k):
 
 
 def atan2_w(y, x, w, k):
+    w[k] = hypot(y, x) / SCALE[k]
+    return atan2(y, x) if (y != 0 or x != 0) else float('nan')
+
+
+def atan2c_w(y, x, k2, w, k):
+    #  -inf when the two arguments disagree:  no such branch
+    if not abs(y * y + x * x - k2) <= **ATAN2_CHK_TOL** * k2:
+        w[k] = float('-inf')
+        return float('nan')
     w[k] = hypot(y, x) / SCALE[k]
     return atan2(y, x) if (y != 0 or x != 0) else float('nan')
 
@@ -263,7 +284,7 @@ SOLVE_CORE = '''
 #
 #############################################################
 
-_DOMAIN = ('acos', 'asin', 'sqrt')
+_DOMAIN = ('acos', 'asin', 'sqrt', 'atan2')    # atan2:  atan2c_w's -inf
 
 
 def _wrap(d):
@@ -529,6 +550,10 @@ def _atan2_c(y, x, w, k):
     return _catan2(y, x)
 
 
+def _atan2c_c(y, x, k2, w, k):
+    return _catan2(y, x)
+
+
 def _acos_c(a, w, k):
     return cmath.acos(a)
 
@@ -771,8 +796,10 @@ def guarded_closed_form(Robot, known=None):
             seen.add(lhs)
             rhs = e.RHS
             has_dc = bool(sp.sympify(rhs).atoms(sp.asin, sp.acos))
+            #  endswith:  a transform may prefix the method ('th_2 eliminated and
+            #  algebra');  the solver is the last one named.
             if not (has_dc or re.search('atan', str(rhs))
-                    or node.solvemethod == 'algebra'):
+                    or node.solvemethod.endswith('algebra')):
                 continue
             g, ks = cat.rewrite(rhs, str(node.symbol))
             vwatch[lhs] = ks
@@ -898,7 +925,7 @@ def write_checked_module(Robot, dirname=DIR_NAME):
         p('SCALE = [w[3] for w in WATCHES]')
         p('#  Which watch values each branch depends on.')
         p(f'SLOT_WATCHES = {slot_watches!r}')
-        p(GUARDS)
+        p(GUARDS.replace('**ATAN2_CHK_TOL**', repr(a2c.ATAN2_CHK_TOL)))
         p()
         p(f'def _ikin_dc_{ident}(T):')
         p('    """The guarded closed form:  (B rows in JOINT_NAMES order, watch values)."""')
@@ -922,6 +949,7 @@ def write_checked_module(Robot, dirname=DIR_NAME):
         p('    their complex continuations;  the body is the same text."""')
         p('    sin, cos, sqrt, atan2 = cmath.sin, cmath.cos, cmath.sqrt, _catan2')
         p('    den_w, atan2_w, acos_w, asin_w, sqrt_w = _den_c, _atan2_c, _acos_c, _asin_c, _sqrt_c')
+        p('    atan2c_w = _atan2c_c')
         for a in (1, 2, 3):
             for b in (1, 2, 3):
                 p(f'    r_{a}{b} = float(T[{a-1}, {b-1}])')

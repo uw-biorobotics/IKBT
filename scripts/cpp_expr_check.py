@@ -295,19 +295,27 @@ DOMAIN_CASES = [
     ('sqrt inside the domain', 'sqrt_dc(2.0)',              'std::sqrt(2.0)'),
     ('exactly at the edge',    'acos_dc(1.0)',              'std::acos(1.0)'),
     ('exactly at -1',          'asin_dc(-1.0)',             'std::asin(-1.0)'),
+    #  atan2_chk (ikbtfunctions/atan2_check.py):  NaN when y^2 + x^2 != k2
+    ('atan2_chk consistent',   'atan2_chk(0.6, -0.8, 1)',   'atan2_chk(0.6, -0.8, 1)'),
+    ('atan2_chk scaled',       'atan2_chk(0.3, 0.4, 0.25)', 'atan2_chk(0.3, 0.4, 0.25)'),
+    ('atan2_chk disagrees',    'atan2_chk(0.6, 0.9, 1)',    'atan2_chk(0.6, 0.9, 1)'),
+    ('atan2_chk NaN argument', 'atan2_chk(sqrt_dc(-1.0), 0.5, 1)',
+                               'atan2_chk(std::sqrt(-1.0), 0.5, 1)'),
 ]
 
 
 def _emitted_helpers():
-    """acos_dc / asin_dc exactly as output_python writes them into a module."""
+    """acos_dc / asin_dc / atan2_chk exactly as output_python writes them."""
 
     import ikbtfunctions.output_python as op
 
     src = op.importString
     start = src.index('def acos_dc')
     ns = {'acos': math.acos, 'asin': math.asin, 'cos': math.cos,
-          'sqrt': math.sqrt, 'pi': math.pi, 'float': float}
+          'sqrt': math.sqrt, 'pi': math.pi, 'float': float,
+          'atan2': math.atan2, 'abs': abs}
     exec(compile(src[start:], '<emitted>', 'exec'), ns)
+    exec(compile(op.ATAN2_CHK_DEF, '<emitted>', 'exec'), ns)
     return ns
 
 

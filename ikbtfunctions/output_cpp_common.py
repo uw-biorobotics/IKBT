@@ -101,12 +101,15 @@ def expr_cpp(e):
        is a superset, and the C++11 printer's output is what every
        expression check was measured against.'''
 
-    src = sp.cxxcode(sp.sympify(e), standard='c++11')
+    #  atan2_chk (ikbtfunctions/atan2_check.py) is ikbt::atan2_chk in
+    #  Cpp_src/ikbt_types.h, found unqualified from namespace ikbt::<Robot>.
+    src = sp.cxxcode(sp.sympify(e), standard='c++11',
+                     user_functions={'atan2_chk': 'atan2_chk'})
     if 'Not supported' in src or '// Not supported' in src:
         raise ValueError('cannot express in C++: %s' % str(e)[:120])
     for f in sp.sympify(e).atoms(sp.Function):
         nm = type(f).__name__
-        if nm not in ALLOWED_FUNCS:
+        if nm not in ALLOWED_FUNCS and nm != 'atan2_chk':
             raise ValueError('generated C++ would need %s(), which is not in '
                              'the shared list of allowed functions' % nm)
     return src

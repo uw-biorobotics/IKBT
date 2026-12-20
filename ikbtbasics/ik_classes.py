@@ -344,7 +344,13 @@ class Robot:
                 LHS = sp.var(self.solListMatrix[row][col])   # this row's version name
                 #  WHICH solution of u this row uses -- recorded by
                 #  create_solution_set(), not guessed from row % nsolutions.
-                thisSol = u.solutions[self.solIdxMatrix[row][col]]
+                sidx = self.solIdxMatrix[row][col]
+                thisSol = u.solutions[sidx]
+                #  The atan2s that need a consistency check (symbolic path
+                #  only;  ikbtfunctions/atan2_check.py, set by emit_outputs).
+                chk = getattr(self, 'atan2_checks', {}).get((u.name, sidx))
+                if chk:
+                    thisSol = thisSol.xreplace(chk)
                 RHS = thisSol.subs(subdict) # substitute versions for this row
                 thiseqn = kc.kequation(LHS,RHS)
                 eqns_row.append(thiseqn)

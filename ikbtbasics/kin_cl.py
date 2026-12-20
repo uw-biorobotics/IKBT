@@ -48,8 +48,10 @@ sp.var('x')
 #  Kinematic Equation class
 class kequation:
     def __init__(self,LHS=x,RHS=x):
-        self.LHS = LHS
-        self.RHS = RHS
+        #  sympify:  a transform can hand over a plain python 0 or 1, and the
+        #  leaves call .has() / .subs() on both sides.
+        self.LHS = sp.sympify(LHS)
+        self.RHS = sp.sympify(RHS)
         self.string = str(LHS) + ' = '+ str(RHS)
 
     def prt(self):

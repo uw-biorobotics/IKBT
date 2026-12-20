@@ -1,0 +1,24 @@
+{
+  "name": "T6_039",
+  "notes": ["Generated test robot:  6 joints, one prismatic joint (joint 5), generic rank m = 6, kr = 0.", "scripts/make_test100.py, seed 20261218.  Its DH structure matches no robot in Robot_Models/ and no other generated one.", "Lengths in meters;  the non-zero a and d add up to 2.0 m."],
+  "dh": [
+    ["0", "0", "0", "th_1"],
+    ["0", "a_1", "0", "th_2"],
+    ["-pi/2", "a_2", "0", "th_3"],
+    ["-pi/2", "a_3", "d_4", "th_4"],
+    ["-pi/2", "0", "d_5", "0"],
+    ["pi/2", "a_5", "d_6", "th_6"]
+  ],
+  "vv": [1, 1, 1, 1, 0, 1],
+  "unknowns": ["th_1", "th_2", "th_3", "th_4", "d_5", "th_6"],
+  "params": ["a_1", "a_2", "a_3", "a_5", "d_4", "d_6"],
+  "pvals": {"a_1": 0.513, "a_2": 0.428, "a_3": 0.223, "d_4": 0.054, "a_5": 0.544, "d_6": 0.238},
+  "joint_limits": [
+    [-2.827433, 2.827433],
+    [-2.827433, 2.827433],
+    [-2.827433, 2.827433],
+    [-2.827433, 2.827433],
+    [-0.5, 0.5],
+    [-2.827433, 2.827433]
+  ]
+}

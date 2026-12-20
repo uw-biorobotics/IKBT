@@ -79,6 +79,8 @@ from ikbtfunctions.solution_keys import TestSolver036
 from ikbtbasics.subspace import TestSolver037
 from ikbtleaves.redundancy import TestSolver038
 from ikbtbasics.nullspace import TestSolver039
+from ikbtleaves.cs_elim_transform import TestSolver043
+from ikbtleaves.cs_quad_solver import TestSolver044
 
 
 import b3 as b3          # behavior trees
@@ -415,6 +417,8 @@ if __name__ == '__main__':
     suite3.addTest(TestSolver038())   # redundancy.py     # the rank gate and its leaves
     suite3.addTest(TestSolver041())   # ik_classes.py     # sums of angles of any length
     suite3.addTest(TestSolver042())   # output_redundant_python.py # the redundant search
+    suite3.addTest(TestSolver043())   # cs_elim_transform.py # remove y from two equations in cos y, sin y
+    suite3.addTest(TestSolver044())   # cs_quad_solver.py # p c^2 + q c s + r s^2 + k = 0
     suite3.addTest(TestSolver039())   # nullspace.py      # null space, guards, merits
     suite1.addTest(TestSolver009())   # helperfunctions.py
 

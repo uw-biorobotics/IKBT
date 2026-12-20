@@ -26,6 +26,29 @@ from ikbtbasics.ik_classes import *     # special classes for Inverse kinematics
 import b3 as b3          # behavior trees     
  
 
+def _plain_sum(d, thx, thy, sgn, unknowns):
+    '''True when a match d of sin/cos(thx + sgn*thy) is a plain sum of two
+       joint variables, th_i + th_j.
+
+       A DIFFERENCE, th_1 - th_2, is left alone:  an arm with two anti-parallel
+       axes (alpha = pi) produces one.  The generated code reads a variable
+       named th_12 as th_1 + th_2, so naming a difference that way would give
+       wrong code.  The equation keeps its two unknowns, and the tree goes on
+       to other equations or to its other paths.'''
+    if not d:
+        return False
+    joints = {u.symbol for u in unknowns}
+    return d.get(sgn) == 1 and d.get(thx) in joints and d.get(thy) in joints
+
+
+def _sum_name(th_x, th_y, unknowns):
+    '''The sum-of-angles variable for th_x + th_y, named as
+       ik_classes.sum_of_angles_sub() names it:  th_ and the chain positions,
+       in order (th_2 + th_3 -> th_23).'''
+    n = {u.symbol: u.n for u in unknowns}
+    return sp.Symbol('th_' + ''.join(sorted(str(n[th_x]) + str(n[th_y]))))
+
+
 class sum_id(b3.Action):   ##  we should change this name since its a transform
 
     def tick(self, tick):
@@ -75,20 +98,18 @@ class sum_id(b3.Action):   ##  we should change this name since its a transform
                         while len(sub_sin) > 0 and not found:
                             sin_expr = sub_sin.pop()
                             d = sin_expr.match(sp.sin(thx + sgn * thy))
-                            if d[thx] != 0 and d[sgn] != 0 and d[thy] != 0: #has to be joint variable
-                                found = True
+                            found = _plain_sum(d, thx, thy, sgn, unknowns)
 
                             
                         while len(sub_cos) > 0 and not found:
                             cos_expr = sub_cos.pop()
                             d = cos_expr.match(sp.cos(thx + sgn * thy))
-                            if d[thx] != 0 and d[sgn] != 0 and d[thy] != 0:
-                                found = True
+                            found = _plain_sum(d, thx, thy, sgn, unknowns)
                             
                         if found:
                             print('- - - - - - - - >>>> test: found:', expr)
                             success_flag = True
-                            th_xy = find_xy(d[thx], d[thy])
+                            th_xy = _sum_name(d[thx], d[thy], unknowns)
                             #if not exists in the unknown list (this requires proper hashing), create variable
                             if th_xy not in unkn_sums_sym:
                                 print("found NEW 'joint' (updated) (sumofangle) variable: ")
@@ -99,7 +120,7 @@ class sum_id(b3.Action):   ##  we should change this name since its a transform
                                 # extract subscripts from SOA variables to get combined variable
                                 #   ([3:] eliminates 'th_' from string name)
                                 #print('test: .n ',str(d[thx])[3:], str(d[thy])[3:])
-                                newjoint.n = int(str(d[thx])[3:]+str(d[thy])[3:]) # store new subscript
+                                newjoint.n = int(str(th_xy)[3:])    # its index string, e.g. 23
                                 #newjoint.joint_eq = d[thx] + d[sgn] * d[thy]
                                 alreadyThere = False
                                 for u in unknowns:

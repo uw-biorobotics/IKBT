@@ -212,8 +212,17 @@ first: one whose definition in `Robot.kequation_aux_list` has a transcendental-f
 mentioning only solved joints), `rank_leaf` (when two methods solved a variable, keeps the one with
 fewer solutions and dependencies), `updateL` (re-scans the equations), `comp_detect` (termination),
 `sum_id` (spots sum-of-angles terms), `sub_transform` / `x2y2_transform` (equation transforms; the
-latter is Craig eqn 4.65), and `disambiguate`, which runs once after the symbolic loop and tries to
-replace a pair of solutions by the one that the unused equations select.
+latter is Craig eqn 4.65), `cs_elim_transform` (below), and `disambiguate`, which runs once after
+the symbolic loop and tries to replace a pair of solutions by the one that the unused equations
+select.
+
+`cs_elim_transform` takes two equations in x and y that are both linear in cos y and sin y, solves
+them for cos y and sin y (Cramer's rule), and uses cos² + sin² = 1 to leave one equation in x. It
+keeps the result only if it is linear in cos x, sin x, or a quadratic form p c² + q cs + r s² + k
+(no linear terms), which `cs_quad_solver` solves through tan x. Test robots T6_080, T6_044 and
+T6_054 solve in closed form because of it. It is last in the solver Priority, but it fires on any
+variable that no other leaf can solve on that pass, so it can also change robots that already solved
+(Planar4R). It rejects a result of degree 4 in cos x, sin x, which T6_056 and T6_067 need.
 
 `pieper_geom_report` (`ikbtleaves/hybrid_ik.py`) checks Pieper's condition (three consecutive axes
 parallel or meeting at a point: sufficient, not necessary, for a closed form). `simplified_arm`
@@ -225,7 +234,8 @@ Method from Friedman et al., Applied Bionics and Biomechanics, 2010; its arm is 
 removed from the `unknowns` list, so it becomes a parameter everywhere, and the rest is solved
 symbolically. The robot itself is unchanged, which is why this path runs before hybrid: its answers
 are exact for the real arm. `onevar_rank` picks which unknown to assume (the one that gives the most
-one-unknown equations); up to 3 candidates are tried, reloading the robot each time.
+one-unknown equations); up to 3 candidates are tried, reloading the robot each time. Candidates are
+joints only, never a sum of angles such as th_34: the search scans one joint over its range.
 
 The result is a **conditional** closed form, correct only at the right value of the assumed
 variable. So it is written as `IK_conditional<R>.py` (never `IK_equations<R>.py`, which means an
@@ -295,6 +305,14 @@ The checked module carries its own guarded copy of the closed form (`guarded_clo
 by both languages). Each guard records a **watch value**, how far its formula is from breaking;
 below `WATCH_TOL` (1e-8) the row is marked `degenerate`. The report lists every such condition in
 its *Degenerate conditions* section.
+
+**A branch that does not exist comes back as NaN.** Besides an arccosine out of range, this
+happens at an `atan2(y, x)` whose two arguments came from different equations: on a wrong root of
+an earlier variable, y² + x² is no longer k² and the row misses T (test robot T4_002, whose th_2
+has two arcsine roots but whose arm has one solution). After a symbolic solve,
+`ikbtfunctions/atan2_check.py` finds such atan2s numerically and writes them as
+`atan2_chk(y, x, k2)`, NaN when y² + x² ≠ k2; an arm without them keeps its code. Not on the
+one-variable or hybrid paths, where the closed form is evaluated away from its own solutions.
 
 **One key table for every path**: `ikbtfunctions/solution_keys.py` defines the dict keys and the
 warning codes (`warnings` holds codes such as `fk_check_failed`, never free text). C++ returns

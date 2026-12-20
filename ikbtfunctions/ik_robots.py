@@ -90,12 +90,22 @@ class RobotModelError(Exception):
        The message is written for the user and says what to change.'''
 
 
+#  A second folder of robots beside Robot_Models/:  the 100 generated test arms
+#  (scripts/make_test100.py).  They load by name like any other robot;  a name
+#  in Robot_Models/ wins if both folders have it.
+EXTRA_MODEL_DIRS = ('Test100Robots',)
+
+
 def _model_files():
-    '''{robot name: path} for every .json in Robot_Models/.'''
-    if not os.path.isdir(MODEL_DIR):
-        return {}
-    return {f[:-5]: os.path.join(MODEL_DIR, f)
-            for f in sorted(os.listdir(MODEL_DIR)) if f.endswith('.json')}
+    '''{robot name: path} for every .json in Robot_Models/ and the folders
+       in EXTRA_MODEL_DIRS beside it.'''
+    out = {}
+    root = os.path.dirname(MODEL_DIR)
+    for d in [os.path.join(root, e) for e in EXTRA_MODEL_DIRS] + [MODEL_DIR]:
+        if os.path.isdir(d):
+            out.update({f[:-5]: os.path.join(d, f)
+                        for f in sorted(os.listdir(d)) if f.endswith('.json')})
+    return dict(sorted(out.items()))
 
 
 #  Every robot that has a file, in name order.  Any of them runs by name

@@ -70,6 +70,8 @@ from ikbtleaves.onevar_ik       import onevar_rank, install_known
 from ikbtleaves.redundancy      import (subspace_rank, load_kinematics,
                                         is_square, is_redundant, numeric_only)
 from ikbtleaves.clear_state     import clear_state
+from ikbtleaves.cs_elim_transform import cs_elim_transform
+from ikbtleaves.cs_quad_solver  import cs_quad_id, cs_quad_solve
 
 
 def find(node, name):
@@ -111,8 +113,8 @@ def build_worktools(tag='', leaf_debug=False, solver_debug=False):
        which strategy owns a variable, and a strategy placed last can only fire
        where everything before it has failed.  The list is
 
-           Priority[algSol, Simu_Eqn_Sol, sc_tan, sacSol,
-                    parallelTriple, invariantGen]
+           Priority[algSol, Simu_Eqn_Sol, sc_tan, sacSol, csQuadSol,
+                    parallelTriple, invariantGen, csElim]
 
        Simu_Eqn_Sol sits ahead of sc_tan (BH, 2026-09-03) because sc_tan's
        arcsin branch was winning variables that simu_solver can pin exactly.
@@ -247,8 +249,25 @@ def build_worktools(tag='', leaf_debug=False, solver_debug=False):
     #  they have all failed -- never, on a robot that solves cleanly.
     invariantGen.enabled = True
 
-    worktools = b3.Priority([algSol, Simu_Eqn_Sol, sc_tan, sacSol,
-                             parallelTriple, invariantGen])
+    ###  p cos^2 + q cos sin + r sin^2 + k = 0 in one unknown (cs_elim writes
+    #  these).  Declines any equation with linear terms, so it cannot take a
+    #  variable from the leaves ahead of it.
+    csQuadID = cs_quad_id()
+    csQuadID.Name = 'Cos Sin Quadratic ID' + tag
+    csQuadSolver = cs_quad_solve()
+    csQuadSolver.Name = 'Cos Sin Quadratic Solver' + tag
+    csQuadSol = b3.Sequence([csQuadID, csQuadSolver])
+    csQuadSol.Name = 'Cos Sin Quadratic ID+Solve' + tag
+
+    ###  Two equations in x and y, both linear in cos y and sin y:  remove y,
+    #  leaving one equation in x (test robots T6_080, T6_044).  LAST, so a
+    #  robot that already solves never reaches it.
+    csElim = cs_elim_transform()
+    csElim.Name = 'Cos Sin Elimination Transform' + tag
+    csElim.BHdebug = leaf_debug
+
+    worktools = b3.Priority([algSol, Simu_Eqn_Sol, sc_tan, sacSol, csQuadSol,
+                             parallelTriple, invariantGen, csElim])
     worktools.Name = 'Work Tools' + tag
     return worktools
 

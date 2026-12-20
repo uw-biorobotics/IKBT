@@ -1,0 +1,26 @@
+{
+  "name": "T7_084",
+  "notes": ["Generated test robot:  7 joints, one prismatic joint (joint 4), generic rank m = 6, kr = 1.", "scripts/make_test100.py, seed 20261218.  Its DH structure matches no robot in Robot_Models/ and no other generated one.", "Lengths in meters;  the non-zero a and d add up to 2.0 m."],
+  "dh": [
+    ["0", "0", "d_1", "th_1"],
+    ["pi/2", "0", "0", "th_2"],
+    ["0", "a_2", "0", "th_3"],
+    ["pi", "a_3", "d_4", "0"],
+    ["pi/2", "0", "0", "th_5"],
+    ["-pi/2", "0", "0", "th_6"],
+    ["-pi/2", "a_6", "d_7", "th_7"]
+  ],
+  "vv": [1, 1, 1, 0, 1, 1, 1],
+  "unknowns": ["th_1", "th_2", "th_3", "d_4", "th_5", "th_6", "th_7"],
+  "params": ["a_2", "a_3", "a_6", "d_1", "d_7"],
+  "pvals": {"d_1": 0.601, "a_2": 0.276, "a_3": 0.373, "a_6": 0.202, "d_7": 0.548},
+  "joint_limits": [
+    [-2.827433, 2.827433],
+    [-2.827433, 2.827433],
+    [-2.827433, 2.827433],
+    [-0.5, 0.5],
+    [-2.827433, 2.827433],
+    [-2.827433, 2.827433],
+    [-2.827433, 2.827433]
+  ]
+}

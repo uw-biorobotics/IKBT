@@ -260,6 +260,18 @@ inline void add_warning(IKSolution &s, const std::string &code)
     s.warnings.push_back(code);
 }
 
+//  atan2 whose arguments must be k*sin and k*cos of ONE angle:  NaN when
+//  y^2 + x^2 is not k2, which means this branch does not exist at T (its two
+//  arguments came from different equations, evaluated on a wrong root).  The
+//  python twin and the tolerance:  ikbtfunctions/atan2_check.py.
+const double ATAN2_CHK_TOL = 1e-6;
+
+inline double atan2_chk(double y, double x, double k2)
+{
+    return std::fabs(y * y + x * x - k2) <= ATAN2_CHK_TOL * k2
+        ? std::atan2(y, x) : std::numeric_limits<double>::quiet_NaN();
+}
+
 }   // namespace ikbt
 
 #endif   // IKBT_TYPES_H

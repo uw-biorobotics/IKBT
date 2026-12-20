@@ -37,6 +37,7 @@ import ikbtfunctions.output_numeric_common as onc
 import ikbtfunctions.output_checked_python as ocp
 import ikbtfunctions.degenerate_conditions as dcond
 import ikbtfunctions.texwidth as texwidth
+import ikbtfunctions.atan2_check as a2c
 
 #  Messages from the report-fitting pass ("2 equations too wide, shortening:").
 #  ikSolver.py turns this on with PERFORMANCE_OUTPUT.
@@ -206,6 +207,9 @@ def emit_outputs(R, unks):
     #  The code is written from FinalEqnMatrix, which the report builds;
     #  build it here first (make_LHS_versions() starts from scratch, so the
     #  report's own call rebuilds the same thing).
+    #  Mark the atan2s whose two arguments can disagree (a branch that does
+    #  not exist);  make_LHS_versions() writes them as atan2_chk.
+    R.atan2_checks = a2c.find_checks(R)
     R.make_LHS_versions()
     op.output_python_code(R, R.solutionSet)
     R.ik_mode_sections = []
