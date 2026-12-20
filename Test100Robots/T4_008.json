@@ -3,14 +3,14 @@
   "notes": ["Generated test robot:  4 joints, all revolute, generic rank m = 4, kr = 0.", "scripts/make_test100.py, seed 20261218.  Its DH structure matches no robot in Robot_Models/ and no other generated one.", "Lengths in meters;  the non-zero a and d add up to 2.0 m."],
   "dh": [
     ["0", "0", "d_1", "th_1"],
-    ["pi", "a_1", "0", "th_2"],
-    ["0", "a_2", "0", "th_3"],
-    ["-pi/2", "0", "0", "th_4"]
+    ["pi/2", "a_1", "0", "th_2"],
+    ["pi/2", "0", "0", "th_3"],
+    ["0", "a_3", "0", "th_4"]
   ],
   "vv": [1, 1, 1, 1],
   "unknowns": ["th_1", "th_2", "th_3", "th_4"],
-  "params": ["a_1", "a_2", "d_1"],
-  "pvals": {"d_1": 0.578, "a_1": 0.858, "a_2": 0.564},
+  "params": ["a_1", "a_3", "d_1"],
+  "pvals": {"d_1": 1.421, "a_1": 0.412, "a_3": 0.167},
   "joint_limits": [
     [-2.827433, 2.827433],
     [-2.827433, 2.827433],

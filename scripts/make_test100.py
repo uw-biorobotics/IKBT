@@ -10,9 +10,10 @@
 #   - Its DH STRUCTURE differs from every robot in Robot_Models/ and from every
 #     other generated robot.  The structure of a row is:  the joint type
 #     (revolute, prismatic), the class of alpha (0;  +-pi/2;  a non-zero
-#     multiple of pi), and whether a and the constant d are zero.  So an arm
-#     with alpha = pi where another has +-pi/2 is a different robot, but one
-#     that only flips the sign of a pi/2 is not.
+#     multiple of pi, which counts as 0 before a revolute joint), and whether
+#     a and the constant d are zero.  So an arm with alpha = 0 where another
+#     has +-pi/2 is a different robot, but one that only flips the sign of a
+#     pi/2 is not.
 #   - Every alpha is a multiple of pi/2.  The first row's alpha_0 and a_0 are
 #     0:  a non-zero value there only moves the base frame.
 #   - The constant lengths (every non-zero a and d) add up to 2.0 m, each at
@@ -27,9 +28,14 @@
 #     in {0, pi} with a = 0 (Craig's convention:  row i holds alpha_{i-1} and
 #     a_{i-1}, the twist and distance from axis i-1 to axis i).  Two joints
 #     on one line move the hand the same way, so the arm is really one joint
-#     short:  T7_087's th_6 and th_7 were such a pair.  Applied for now only
-#     to the joint counts in NO_COLINEAR_DOF, so the robots of the other
-#     counts come out as they did before the rule.
+#     short.
+#   - No alpha = pi before a revolute joint (the row of a revolute joint has
+#     alpha in {0, +-pi/2}).  alpha = pi and alpha = 0 give the same arm up to
+#     the sign convention of the next joint, but pi makes the FK hold a
+#     difference of angles (th_1 - th_2), which the sum-of-angles scan does not
+#     turn into one variable, so such arms stall.  It also
+#     keeps two arms that differ only by that convention from counting as two
+#     DH structures.  The row of a prismatic joint may keep pi.
 #   - joint_limits:  revolute +-0.9 pi, prismatic +-0.5 m.  Only the
 #     redundant solver uses limits.
 #
@@ -65,7 +71,6 @@ P_A = 0.45                 # chance that a (rows 2...n) is non-zero
 P_D = 0.40                 # chance that a constant d is non-zero
 ROT_LIMIT = 0.9 * np.pi
 PRIS_LIMIT = 0.5
-NO_COLINEAR_DOF = (7, 8)   # joint counts held to the co-linear-axes rule
 
 
 def alpha_class(alpha):
@@ -79,7 +84,9 @@ def alpha_class(alpha):
 
 def signature(dh, vv, pvals, unknowns):
     '''The DH structure of an arm:  one tuple per row,
-       (joint type, alpha class, a non-zero, constant d non-zero).'''
+       (joint type, alpha class, a non-zero, constant d non-zero).
+       Before a revolute joint, alpha = pi counts as 0:  the two differ only
+       by the sign convention of that joint's angle.'''
     unk = set(unknowns)
     rows = []
     for r in range(dh.shape[0]):
@@ -91,7 +98,8 @@ def signature(dh, vv, pvals, unknowns):
         else:
             kind = 'F'                               # a fixed row
         val = lambda e: float(e.subs(pvals)) if not (e.free_symbols & unk) else 0.0
-        rows.append((kind, alpha_class(al.subs(pvals)),
+        ac = alpha_class(al.subs(pvals))
+        rows.append((kind, '0' if kind == 'R' and ac == 'P' else ac,
                      abs(val(a)) > 1e-12,
                      kind != 'P' and abs(val(d)) > 1e-12))
     return tuple(rows)
@@ -123,10 +131,12 @@ def lengths(rng, k):
 def candidate(rng, n):
     '''One random arm of n joints, as a robot-file dict (no name yet).'''
     pris = int(rng.integers(n)) if rng.random() < P_PRISMATIC else None
-    names = [p for p, _ in ALPHAS]
-    probs = [w for _, w in ALPHAS]
     dh, unknowns, cells = [], [], []
     for i in range(1, n + 1):
+        allowed = [(p, w) for p, w in ALPHAS
+                   if not (p == 'pi' and i - 1 != pris)]
+        names = [p for p, _ in allowed]
+        probs = np.array([w for _, w in allowed]) / sum(w for _, w in allowed)
         alpha = '0' if i == 1 else names[rng.choice(len(names), p=probs)]
         a = f'a_{i-1}' if i > 1 and rng.random() < P_A else '0'
         if i - 1 == pris:
@@ -172,7 +182,7 @@ def make_all():
             c = candidate(rng, n)
             if c is None:
                 continue
-            if n in NO_COLINEAR_DOF and colinear_rows(c):
+            if colinear_rows(c):
                 continue
             dh, pvals, unks = as_sympy(c)
             sig = signature(dh, c['vv'], pvals, unks)
