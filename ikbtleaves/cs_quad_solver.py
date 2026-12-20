@@ -3,8 +3,8 @@
 #   cs_quad_solver --  solve  p cos^2 x + q cos x sin x + r sin^2 x + k = 0
 #   for x  (p, q, r, k known).
 #
-#   cs_elim_transform writes such equations (test robot T6_044, after
-#   eliminating th_5).  Writing k as k (cos^2 x + sin^2 x) makes the equation
+#   cs_elim_transform writes such equations (for example after
+#   eliminating th_5 from c5 = r13 s1 - r23 c1 and a5 s5 = Px s1 - Py c1).  Writing k as k (cos^2 x + sin^2 x) makes the equation
 #   homogeneous:
 #
 #        (p + k) cos^2 x + q cos x sin x + (r + k) sin^2 x = 0

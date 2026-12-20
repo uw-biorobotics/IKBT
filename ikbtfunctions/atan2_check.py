@@ -9,7 +9,7 @@
 #   from inconsistent values, y^2 + x^2 is something else, and atan2 still
 #   returns an angle.  The row then misses T by centimeters or more.
 #
-#   Example, test robot T4_002 (4 joints):  sin(th_2) comes from an arcsine,
+#   Example, a 4-joint arm:  sin(th_2) comes from an arcsine,
 #   so th_2 has two roots;  then
 #
 #       th_3 = atan2(-Pz/a_3, (|P|^2 - ...(th_2)...) / (2 a_3 (a_1 cos(th_2) + a_2)))

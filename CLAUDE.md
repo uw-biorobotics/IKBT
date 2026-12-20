@@ -252,8 +252,8 @@ formula is from breaking, and below `WATCH_TOL` (1e-8) the row is marked `degene
 
 **A branch that does not exist comes back as NaN.** Besides an arccosine out of range, this
 happens at an `atan2(y, x)` whose two arguments came from different equations: on a wrong root of
-an earlier variable, y² + x² is no longer k² and the row misses T (test robot T4_002, whose th_2
-has two arcsine roots but whose arm has one solution). After a symbolic solve,
+an earlier variable, y² + x² is no longer k² and the row misses T (a 4-joint arm whose th_2
+has two arcsine roots but which has one solution). After a symbolic solve,
 `ikbtfunctions/atan2_check.py` finds such atan2s numerically and writes them as
 `atan2_chk(y, x, k2)`, NaN when y² + x² ≠ k2; an arm without them keeps its code. Not on the
 one-variable or hybrid paths, where the closed form is evaluated away from its own solutions.

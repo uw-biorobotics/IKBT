@@ -22,11 +22,11 @@
 #
 #   - C1 = C2 = 0 (both equations homogeneous in cos y, sin y).  Each fixes
 #     tan y, so they agree exactly when D = 0:  the new equation is D = 0.
-#     Test robot T6_080:   r33 c2 + (r13 c1 + r23 s1) s2 = 0  and
+#     For example:  r33 c2 + (r13 c1 + r23 s1) s2 = 0  and
 #     -Pz c2 + (a1 - Px c1 - Py s1) s2 = 0  give an equation linear in c1, s1.
 #   - Otherwise (1), kept only when it is linear in cos x, sin x, or a
 #     quadratic form  p c^2 + q c s + r s^2 + k = 0  (no linear terms), which
-#     cs_quad_solver solves.  T6_044:  c5 = r13 s1 - r23 c1  and
+#     cs_quad_solver solves.  For example, c5 = r13 s1 - r23 c1  and
 #     a5 s5 = Px s1 - Py c1  give  a5^2 (r13 s1 - r23 c1)^2 + (Px s1 - Py c1)^2
 #     = a5^2.  Craig's x^2 + y^2 step (eq. 4.65) is the special case
 #     A1 = B2 = 1, A2 = B1 = 0.
@@ -41,10 +41,13 @@
 
 import unittest
 
+import numpy as np
+
 import sympy as sp
 
 import b3 as b3
 import ikbtbasics.kin_cl as kc
+import ikbtbasics.eqn_sanity as _eqsan
 from ikbtfunctions.helperfunctions import count_unknowns, get_unknowns
 from ikbtleaves.two_eqn_m7 import split_sums
 
@@ -97,10 +100,47 @@ def classify(expr, x):
     return None
 
 
-def eliminate(e1, e2, y, x):
+def harmonics(expr, x, R, n=16):
+    '''The harmonics of x present in expr, as a set of integers, read
+       numerically at the probe joint-poses of the real arm (eqn_sanity):
+       every other symbol gets its value there, expr is sampled at n points
+       of x around the circle, and the FFT says which multiples of x it
+       contains.  None if expr cannot be evaluated.
+
+       A polynomial of degree d in cos x, sin x has harmonics 0 ... d only,
+       so this classifies an equation without expanding it:  {} is an
+       identity (zero for every x), a subset of {0, 1} is linear, of {0, 2}
+       a quadratic form with no linear terms;  anything else is out of
+       cs_elim's reach (degree 4 and up, or a mix).'''
+    xs = 2 * np.pi * np.arange(n) / n
+    found = set()
+    try:
+        for pose, truth in _eqsan._probes(R):
+            sub = dict(pose)
+            for nm, val in truth.items():
+                if nm != str(x):
+                    sub[sp.Symbol(nm)] = val
+            f = sp.lambdify(x, expr.subs(sub), 'numpy')
+            v = np.array([complex(f(t)) for t in xs])
+            if not np.all(np.isfinite(v)):
+                return None
+            F = np.abs(np.fft.fft(v)) / n
+            tol = 1e-9 * (1 + np.max(np.abs(v)))
+            found |= {min(k, n - k) for k in range(n) if F[k] > tol}
+    except Exception:
+        return None
+    return found
+
+
+def eliminate(e1, e2, y, x, says_something=None):
     '''The equation in x alone that two equations linear in cos(y), sin(y)
        leave once y is removed, classified as in classify(), or None.
-       e1 and e2 are expressions, each equal to zero.'''
+       e1 and e2 are expressions, each equal to zero.
+
+       says_something(expr), if given, is asked before the result is
+       expanded;  if it answers False the result is None.  The leaf passes
+       a numeric check (harmonics()):  expanding a large result costs
+       seconds to minutes, the check a fraction of a second.'''
     c1 = cs_coeffs(e1, y)
     c2 = cs_coeffs(e2, y)
     if c1 is None or c2 is None:
@@ -113,7 +153,10 @@ def eliminate(e1, e2, y, x):
     if C1 == 0 and C2 == 0:
         new = D
     else:
-        new = sp.expand((C1*B2 - C2*B1)**2 + (A1*C2 - A2*C1)**2 - D**2)
+        new = (C1*B2 - C2*B1)**2 + (A1*C2 - A2*C1)**2 - D**2
+    if says_something is not None and not says_something(new):
+        return None
+    new = sp.expand(new)
     if new == 0 or not new.has(x):
         return None
     return classify(new, x)
@@ -125,6 +168,17 @@ class cs_elim_transform(b3.Action):
        SUCCESS  a new one-unknown equation in the current unknown was appended
        FAILURE  no pair of two-unknown equations eliminates to a usable one, or
                 every pair that does has already been used
+
+       Before a result is expanded, harmonics() reads its shape numerically
+       at probe joint-poses of the real arm, and two kinds are skipped:
+       - an identity (true for every x) determines nothing.  Such results are
+         common once the solvable joints are done, because the leftover
+         equations are related through the rotation matrix (its rows are unit
+         vectors);  on a 7-joint arm, adding one per pass
+         used up the loop's 20 idle passes at about two minutes each.
+       - a result of degree 4 or more in cos x, sin x, which classify() would
+         reject after expanding it:  on a 7-joint arm that expansion took
+         over ten minutes for one pair.
 
        x is the current unknown (curr_unk);  y is any other unsolved unknown
        that shares two equations with it in eqns_2u.  Each pair is used once:
@@ -166,7 +220,17 @@ class cs_elim_transform(b3.Action):
                     done.add(key)
                     e1 = eqs[i].RHS - eqs[i].LHS
                     e2 = eqs[j].RHS - eqs[j].LHS
-                    got = eliminate(e1, e2, y, x)
+                    why = []
+                    def says_something(expr):
+                        h = harmonics(expr, x, R)
+                        if h is None or h <= {0, 1} and h or h <= {0, 2} and h:
+                            return True
+                        why.append('an identity' if not h else
+                                   f'harmonics {sorted(h)} of {x} (degree too high)')
+                        return False
+                    got = eliminate(e1, e2, y, x, says_something)
+                    if why:
+                        print(f'cs_elim: eliminating {y} gave {why[0]} -- skipped')
                     if got is None or count_unknowns(unknowns, got[1]) != 1:
                         continue
                     kind, expr = got
@@ -201,6 +265,8 @@ class TestSolver043(unittest.TestCase):
         self.test_ceB_scaled_squares_give_quad()
         self.test_ceC_rejects_y_outside_cos_sin()
         self.test_ceD_leaf_emits_one_equation_once()
+        self.test_ceE_leaf_skips_an_identity()
+        self.test_ceF_harmonics_read_the_shape()
 
     def setUp(self):
         self.th_1, self.th_2, self.th_5 = sp.symbols('th_1 th_2 th_5')
@@ -208,7 +274,7 @@ class TestSolver043(unittest.TestCase):
          self.a1, self.a5) = sp.symbols('r_13 r_23 r_33 Px Py Pz a_1 a_5')
 
     def test_ceA_homogeneous_pair_gives_linear(self):
-        '''T6_080's pair:  both homogeneous in cos th_2, sin th_2, so the result
+        '''A pair, both homogeneous in cos th_2, sin th_2, so the result
            is D = 0, linear in cos th_1, sin th_1.'''
         c1, s1 = sp.cos(self.th_1), sp.sin(self.th_1)
         c2, s2 = sp.cos(self.th_2), sp.sin(self.th_2)
@@ -228,7 +294,7 @@ class TestSolver043(unittest.TestCase):
         self.assertLess(abs(float(new.subs(vals))), 1e-9)
 
     def test_ceB_scaled_squares_give_quad(self):
-        '''T6_044's pair:  c5 = r13 s1 - r23 c1,  a5 s5 = Px s1 - Py c1.'''
+        '''A pair whose squares add up:  c5 = r13 s1 - r23 c1,  a5 s5 = Px s1 - Py c1.'''
         c1, s1 = sp.cos(self.th_1), sp.sin(self.th_1)
         e1 = sp.cos(self.th_5) - (self.r13*s1 - self.r23*c1)
         e2 = self.a5*sp.sin(self.th_5) - (self.Px*s1 - self.Py*c1)
@@ -270,6 +336,57 @@ class TestSolver043(unittest.TestCase):
         self.assertEqual(count_unknowns([u1, u2], new.RHS), 1)
         #  the same pair is not used twice
         self.assertEqual(tree.tick('cs_elim again', bb), b3.FAILURE)
+
+    def test_ceE_leaf_skips_an_identity(self):
+        '''A result that is true for every x is not emitted.  Wrist has no
+           lengths, so Px = Py = 0 at every joint-pose, and eliminating B from
+           cos B = cos A + Px, sin B = sin A + Py leaves
+           2 Px cos A + 2 Py sin A + Px^2 + Py^2 = 0:  not zero as a formula,
+           but true for every A on this arm.  The same pair with lengths that
+           are not zero is a real equation and is emitted.'''
+        import contextlib, io
+        from ikbtleaves.onevar_ik import fresh_problem
+        with contextlib.redirect_stdout(io.StringIO()):
+            R, unks = fresh_problem('Wrist')
+        uA = [u for u in unks if str(u.symbol) == 'A'][0]
+        uB = [u for u in unks if str(u.symbol) == 'B'][0]
+        A, B, Px, Py = uA.symbol, uB.symbol, sp.Symbol('Px'), sp.Symbol('Py')
+        kind, res = eliminate(sp.cos(B) - sp.cos(A) - Px,
+                              sp.sin(B) - sp.sin(A) - Py, B, A)
+        self.assertEqual(kind, 'linear')           # classify alone accepts it
+
+        def run(e1, e2):
+            n0 = len(R.kequation_aux_list)
+            bb = b3.Blackboard()
+            for k, v in (('Robot', R), ('unknowns', unks), ('curr_unk', uA),
+                         ('eqns_2u', [kc.kequation(0, e1), kc.kequation(0, e2)])):
+                bb.set(k, v)
+            tree = b3.BehaviorTree()
+            tree.root = cs_elim_transform()
+            return tree.tick('cs_elim', bb), len(R.kequation_aux_list) - n0
+
+        st, added = run(sp.cos(B) - sp.cos(A) - Px, sp.sin(B) - sp.sin(A) - Py)
+        self.assertEqual((st, added), (b3.FAILURE, 0), ' an identity was emitted')
+        #  r_13 is not a constant on Wrist:  now the result says something about A
+        r13 = sp.Symbol('r_13')
+        st, added = run(sp.cos(B) - sp.cos(A) - r13, sp.sin(B) - sp.sin(A))
+        self.assertEqual((st, added), (b3.SUCCESS, 1), ' a real equation was skipped')
+
+    def test_ceF_harmonics_read_the_shape(self):
+        '''harmonics() tells linear, quadratic form, degree 4 and identity
+           apart without expanding:  r_13 and r_23 take their values at
+           Wrist's probe joint-poses.'''
+        import contextlib, io
+        from ikbtleaves.onevar_ik import fresh_problem
+        with contextlib.redirect_stdout(io.StringIO()):
+            R, unks = fresh_problem('Wrist')
+        A = [u.symbol for u in unks if str(u.symbol) == 'A'][0]
+        r13, r23 = sp.symbols('r_13 r_23')
+        c, s = sp.cos(A), sp.sin(A)
+        self.assertEqual(harmonics(r13*c + r23*s + 1, A, R), {0, 1})
+        self.assertEqual(harmonics((r13*c + r23*s)**2 - 1, A, R), {0, 2})
+        self.assertEqual(harmonics((r13*c**2 + s)**2, A, R), {0, 1, 2, 3, 4})
+        self.assertEqual(harmonics(c**2 + s**2 - 1, A, R), set())
 
 
 if __name__ == '__main__':

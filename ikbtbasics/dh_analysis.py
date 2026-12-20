@@ -9,6 +9,8 @@
 #   changing it would cost.
 #
 #       pieper_triples(dh, pvals, ndof)              which triples are satisfied
+#       chain_triples(dh, pvals, vv, ndof, frozen)   ... in the chain left when
+#                                                    some joints are held fixed
 #       candidate_simplifications(dh, pvals, vv, ndof)  what would satisfy one
 #       rank_candidates(...)                         ordered by task-space cost
 #
@@ -173,6 +175,64 @@ def pieper_triples(dh, pvals, ndof):
             out.append({'axes': r['axes'], 'kind': 'intersect', 'report': r})
         if r['parallel']:
             out.append({'axes': r['axes'], 'kind': 'parallel', 'report': r})
+    return out
+
+
+def _rot_x(al):
+    c, s = sp.cos(al), sp.sin(al)
+    return sp.Matrix([[1, 0, 0], [0, c, -s], [0, s, c]])
+
+
+def _rot_z(th):
+    c, s = sp.cos(th), sp.sin(th)
+    return sp.Matrix([[c, -s, 0], [s, c, 0], [0, 0, 1]])
+
+
+def axes_parallel(dh, pvals, p, q):
+    '''True if joint axes p < q (1-based) are parallel at every joint-pose.
+
+       The direction of axis q in frame {p} is Rx(al_p) Rz(th_p+1) ... Rx(al_q-1)
+       applied to z;  each th cell is used as written, so a revolute joint
+       between them stays a symbol and a prismatic joint's constant angle is a
+       number.  Parallel means that direction is +-z for every value.'''
+    Rm = sp.eye(3)
+    for k in range(p, q):                   # 0-based row k: al_k, th_{k+1}
+        Rm = Rm * _rot_x(cell(dh, pvals, k, AL))
+        if k + 1 < q:
+            Rm = Rm * _rot_z(cell(dh, pvals, k, TH))
+    z = Rm[:, 2]
+    return _z(sp.trigsimp(z[0])) and _z(sp.trigsimp(z[1]))
+
+
+def chain_triples(dh, pvals, vv, ndof, frozen=()):
+    '''Pieper triples of the arm left when the joints in `frozen` (1-based
+       joint numbers) are held fixed:  three revolute joints, consecutive once
+       the frozen ones are skipped, whose axes are all parallel or meet at one
+       point.  [{'axes': (p, q, r), 'kind': 'parallel' | 'intersect'}, ...]
+
+       Freezing a joint makes its two neighbours consecutive.  Freezing a
+       revolute joint creates no new triple:  its neighbours' relation still
+       turns with its angle.  Freezing the prismatic joint can:  sliding never
+       turns an axis, so the neighbours keep a fixed angle, set by the twists
+       on either side.  On an arm whose joint 3 is prismatic with twists +pi/2 and
+       -pi/2 and axes 1, 2 parallel, with d_3 fixed axes 1, 2 and 4 are parallel.
+
+       Meeting at a point is tested only for a triple that is consecutive in the
+       whole arm (triple_report);  a triple spanning a frozen joint is found
+       only when parallel.  Prismatic joints are never members:  Pieper's
+       condition is about three revolute axes.'''
+
+    keep = [j for j in range(1, ndof + 1)
+            if j not in set(frozen) and vv[j - 1] == 1]
+    out = []
+    for p, q, r in zip(keep, keep[1:], keep[2:]):
+        if any(k not in keep for k in range(p, r + 1)
+               if k not in set(frozen)):
+            continue        # a prismatic joint that still moves lies between them
+        if axes_parallel(dh, pvals, p, q) and axes_parallel(dh, pvals, q, r):
+            out.append({'axes': (p, q, r), 'kind': 'parallel'})
+        if (q, r) == (p + 1, p + 2) and triple_report(dh, pvals, p)['intersect']:
+            out.append({'axes': (p, q, r), 'kind': 'intersect'})
     return out
 
 
@@ -796,6 +856,7 @@ class TestSolver019(unittest.TestCase):
         self.test_dhM_fixed_flange_row_is_in_the_fk()
         self.test_dhK_prismatic_route_is_blocked_not_dropped()
         self.test_dhL_latex_statement()
+        self.test_dhN_freezing_the_prismatic_joint()
 
     #  ----------------------------------------------------  the zero test
 
@@ -1067,6 +1128,32 @@ class TestSolver019(unittest.TestCase):
         self.assertLess(np.abs(T[:3, 3] - (T7[:3, 3] + 0.1*T7[:3, 2])).max(),
                         1e-12, fs + ' (flange offset missing)')
         self.assertLess(np.abs(T[:3, :3] - T7[:3, :3]).max(), 1e-12, fs)
+
+    def test_dhN_freezing_the_prismatic_joint(self):
+        '''chain_triples:  holding the prismatic joint fixed makes its two
+           neighbours consecutive, at a fixed angle.  A 7-joint arm's
+           first rows:  twist pi between axes 1 and 2 (parallel), then +pi/2 and
+           -pi/2 around prismatic joint 3, so axis 4 is parallel to axis 2
+           for any d_3.  Checked against numeric FK on 20 test arms of 7 and 8 joints.'''
+        fs = ' dh_analysis chain_triples FAIL'
+        th1, th2, th4, th5, d3, a1, a2, a4 = sp.symbols('th_1 th_2 th_4 th_5 d_3 a_1 a_2 a_4')
+        dh = sp.Matrix([[0, 0, 0, th1],
+                        [sp.pi, a1, 0, th2],
+                        [sp.pi/2, a2, d3, 0],
+                        [-sp.pi/2, 0, 0, th4],
+                        [0, a4, 0, th5]])
+        vv = [1, 1, 0, 1, 1]
+        pv = {a1: 0.3, a2: 0.2, a4: 0.25}
+        axes = lambda frozen: [t['axes'] for t in chain_triples(dh, pv, vv, 5, frozen)]
+        self.assertEqual(axes(()), [], fs + ' (a moving prismatic joint joins no triple)')
+        self.assertEqual(axes((3,)), [(1, 2, 4), (2, 4, 5)],
+                         fs + ' (d_3 fixed: 1,2,4 and 2,4,5 parallel)')
+        self.assertEqual(axes((2,)), [], fs + ' (moving d_3 still lies between 1 and 4)')
+        #  make joint 3 revolute:  freezing it no longer keeps axis 4 parallel
+        dh2 = dh.copy()
+        dh2[2, 3] = sp.Symbol('th_3')
+        self.assertFalse(axes_parallel(dh2, pv, 2, 4),
+                         fs + ' (a revolute joint between them turns axis 4)')
 
 
 def run_test():

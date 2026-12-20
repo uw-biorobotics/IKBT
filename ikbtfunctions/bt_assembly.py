@@ -260,7 +260,7 @@ def build_worktools(tag='', leaf_debug=False, solver_debug=False):
     csQuadSol.Name = 'Cos Sin Quadratic ID+Solve' + tag
 
     ###  Two equations in x and y, both linear in cos y and sin y:  remove y,
-    #  leaving one equation in x (test robots T6_080, T6_044).  LAST, so a
+    #  leaving one equation in x.  LAST, so a
     #  robot that already solves never reaches it.
     csElim = cs_elim_transform()
     csElim.Name = 'Cos Sin Elimination Transform' + tag

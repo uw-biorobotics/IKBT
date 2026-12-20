@@ -70,8 +70,12 @@ def rank_by_restock(counts, min_new=1, limit=None, by_three=False):
        Rank variables by:  most new 1-unknown equations, then most 2-unknown, then the
        SIMPLEST of those equations (count_ops), then chain position.
 
-       by_three (redundant arms only):  when NO candidate gives a 1-unknown
-       equation, the equation counts say little (RailPanda8:  the three sets
+       by_three (redundant arms only):  a free set whose remaining arm keeps a
+       Pieper triple (`triple`) comes first, even if another set gives more
+       1-unknown equations:  a 7-joint arm with prismatic joint 3 and
+       axes 1, 2, 4 parallel has a closed form only with d_3 free, but th_2 free
+       gives one more 1-unknown equation.  When NO candidate gives a
+       1-unknown equation, the equation counts say little (RailPanda8:  the three sets
        with the most 3-unknown equations all free th_3 and solve nothing),
        so rank by the shape of the arm that is left, then by 3-unknown
        equations:
@@ -84,8 +88,13 @@ def rank_by_restock(counts, min_new=1, limit=None, by_three=False):
        Panda7 picks th_7 (left:  the 6-joint Panda, shoulder triple (1,2,3)).
        RailPanda8 tries th_7,th_8 and then d_1,th_8 (left:  Panda again).'''
 
-    usable = [c for c in counts if c['n1'] >= min_new]
-    usable.sort(key=lambda c: (-c['n1'], -c['n2'], c['ops'], c['index']))
+    if by_three and any(c['n1'] >= min_new for c in counts):
+        usable = [c for c in counts if c['n1'] >= min_new or c.get('triple')]
+        usable.sort(key=lambda c: (-c.get('triple', False), -c['n1'], -c['n2'],
+                                   c['ops'], c['index']))
+    else:
+        usable = [c for c in counts if c['n1'] >= min_new]
+        usable.sort(key=lambda c: (-c['n1'], -c['n2'], c['ops'], c['index']))
     if not usable and by_three:
         usable = [c for c in counts if c.get('n3', 0) > 0]
         usable.sort(key=lambda c: (-c.get('triple', False), -c.get('ends', False),
@@ -167,13 +176,15 @@ class onevar_rank(b3.Action):
         if self.free:
             sub = bb.get('subspace') or {}
             sets = [tuple(s) for s in sub.get('admissible', [])]
-            #  the arm's Pieper triples, as joint-name triples (rank_by_restock)
-            from ikbtbasics.dh_analysis import pieper_triples
+            #  for each free set, does the arm left keep a Pieper triple?
+            #  (rank_by_restock).  Freezing the prismatic joint can create one.
+            from ikbtbasics.dh_analysis import chain_triples
             with contextlib.redirect_stdout(io.StringIO()):
-                dh, _, _, pvals, joints = robot_params(name)
+                dh, vv, _, pvals, joints = robot_params(name)
             joints = [str(u.symbol) for u in joints]   # the joints, in chain order
-            triples = [[joints[j - 1] for j in t['axes']]
-                       for t in pieper_triples(dh, pvals, len(joints))]
+            def keeps_triple(names):
+                frozen = [joints.index(nm) + 1 for nm in names if nm in joints]
+                return bool(chain_triples(dh, pvals, vv, len(joints), frozen))
         else:
             #  joints only:  see "SUM-OF-ANGLES VARIABLES" above
             with contextlib.redirect_stdout(io.StringIO()):
@@ -188,7 +199,7 @@ class onevar_rank(b3.Action):
             #  positions of the joints left unknown (free=True only)
             left = [i for i, j in enumerate(joints) if j not in names] if self.free else []
             counts.append({
-                'triple': self.free and any(not set(t) & set(names) for t in triples),
+                'triple': self.free and keeps_triple(names),
                 'ends':   bool(left) and left[-1] - left[0] + 1 == len(left),
                 'robot':  name,
                 'symbol': ','.join(names),
@@ -425,6 +436,18 @@ class TestSolver028(unittest.TestCase):
         self.assertEqual([d['symbol'] for d in rank_by_restock(c, by_three=True)],
                          ['th_7,th_8', 'd_1,th_8', 'th_5,th_6', 'th_3,th_6'],
                          fs + ' (Pieper triple, then chain ends, then n3)')
+
+        #  A 7-joint arm with prismatic joint 3:  th_2 free gives a 1-unknown equation, but only d_3
+        #  free leaves a Pieper triple (axes 1, 2, 4 parallel), so d_3 goes
+        #  first, and is kept although it gives no 1-unknown equation
+        c = self.synthetic(('th_2', 1, 6, 5, 2), ('th_4', 0, 4, 0, 4),
+                           ('d_3', 0, 3, 0, 3))
+        for d, tri in zip(c, (False, False, True)):
+            d['triple'] = tri
+        self.assertEqual([d['symbol'] for d in rank_by_restock(c, by_three=True)],
+                         ['d_3', 'th_2'], fs + ' (a set keeping a triple goes first)')
+        self.assertEqual([d['symbol'] for d in rank_by_restock(c)], ['th_2'],
+                         fs + ' (square arm: triple not consulted)')
 
     def test_ovC_rank_leaf_measures_a_real_robot(self):
         '''End to end on Wrist:  every unknown measured, best first, and the
