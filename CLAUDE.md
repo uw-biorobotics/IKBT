@@ -196,7 +196,9 @@ change robots that already solved (Planar4R).
 
 `pieper_geom_report` (`ikbtleaves/hybrid_ik.py`) checks Pieper's condition (three consecutive axes
 parallel or meeting at a point: sufficient, not necessary, for a closed form). `simplified_arm`
-ranks the DH changes that would create such a triple, cheapest first by task-space displacement.
+ranks the DH changes that would create such a triple, cheapest first by task-space displacement,
+except that axes meeting in the middle of the chain go last (they need a quartic, which IKBT lacks).
+The hybrid path stops if the winner moves the end-effector more than 0.15 L_reach.
 
 ### The one-variable path (`ikbtleaves/onevar_ik.py`, `output_onevar_python.py`, `Cpp_src/ikbt_search.h`)
 

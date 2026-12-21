@@ -44,16 +44,19 @@ CORE_HEADERS = ['ikbt_types.h', 'ikbt_pose_error.h', 'ikbt_dls.h']
 
 #  Phase I needs a seed NEAR the answer:  the goal pose comes from the TRUE arm,
 #  which the approximate arm often cannot quite reach.  So the approximate arm's
-#  closed form, as written into the hybrid .cpp, calls these clamped versions
-#  instead of returning NaN.  (output_hybrid_python.SEED_CLAMPS_PY is the
+#  closed form, as written into the hybrid .cpp, calls these, which clamp
+#  only while ikin_approx() has seed_clamping on (when no branch is finite).  (output_hybrid_python.SEED_CLAMPS_PY is the
 #  python twin.)
 SEED_CLAMPS_CPP = '''
 //  Phase I wants a seed NEAR the answer:  the goal pose comes from the TRUE
-//  arm, which the approximate arm often cannot quite reach, so its closed
-//  form below clamps these three instead of returning NaN.
-inline double seed_acos(double x) { return std::acos(std::min(1.0, std::max(-1.0, x))); }
-inline double seed_asin(double x) { return std::asin(std::min(1.0, std::max(-1.0, x))); }
-inline double seed_sqrt(double x) { return std::sqrt(std::max(0.0, x)); }
+//  arm, which the approximate arm often cannot quite reach.  When no branch is
+//  finite, ikin_approx() solves again with seed_clamping on, and these three
+//  clamp instead of returning NaN.  Off, they are std::acos, asin and sqrt.
+//  (A flag shared by every caller:  not for use from several threads at once.)
+inline bool seed_clamping = false;
+inline double seed_acos(double x) { return std::acos(seed_clamping ? std::min(1.0, std::max(-1.0, x)) : x); }
+inline double seed_asin(double x) { return std::asin(seed_clamping ? std::min(1.0, std::max(-1.0, x)) : x); }
+inline double seed_sqrt(double x) { return std::sqrt(seed_clamping ? std::max(0.0, x) : x); }
 '''
 
 
@@ -145,7 +148,15 @@ _PHASES = '''
 //  or call refine_all().
 inline std::vector<Eigen::VectorXd> ikin_approx(const Eigen::Matrix4d &T)
 {
-    return ikin_**DIDENT**(T);
+    std::vector<Eigen::VectorXd> rows = ikin_**DIDENT**(T);
+    for (const Eigen::VectorXd &r : rows)
+        if (r.allFinite())
+            return rows;
+    //  T is just out of the approximate arm's reach:  clamp, for seeds
+    seed_clamping = true;
+    rows = ikin_**DIDENT**(T);
+    seed_clamping = false;
+    return rows;
 }
 
 

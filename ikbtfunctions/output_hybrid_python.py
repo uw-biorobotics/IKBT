@@ -308,8 +308,19 @@ def ikin_**IDENT**_approx(T):
        THESE ARE SEEDS, NOT ANSWERS.  Pass the one you want to
        refine_seed_**IDENT**(), or all of them to refine_all_**IDENT**()."""
 
-    rows = approx_ik.ikin_**DIDENT**(np.matrix(np.asarray(T, dtype=float)))
-    return [np.asarray(row, dtype=float).flatten() for row in rows]
+    def solve():
+        rows = approx_ik.ikin_**DIDENT**(np.matrix(np.asarray(T, dtype=float)))
+        return [np.asarray(row, dtype=float).flatten() for row in rows]
+
+    rows = solve()
+    if not any(np.all(np.isfinite(r)) for r in rows):
+        #  T is just out of the approximate arm's reach:  clamp, for seeds
+        _use(_CLAMPED)
+        try:
+            rows = solve()
+        finally:
+            _use(_EXACT)
+    return rows
 '''.replace('**IDENT**', ident).replace('**DIDENT**', dident), file=f)
 
         #####################################################################
@@ -492,17 +503,25 @@ if __name__ == '__main__':
 #  comes from the TRUE arm, which the approximate arm often cannot quite reach:
 #  an arccos or arcsin argument lands just outside [-1, 1], or a square root
 #  just below 0, and the branch would be NaN with nothing for Phase II to
-#  refine.  The hybrid module's private copy of the approximate arm's closed
-#  form gets these clamped versions;  the IK_equations file itself is unchanged
-#  and exact.  (output_cpp_hybrid.SEED_CLAMPS_CPP is the C++ twin.)
+#  refine.  So when no branch is finite, Phase I solves again with these
+#  clamped versions swapped into the hybrid module's private copy of the
+#  approximate arm's closed form.  Only then:  a branch that is NaN while
+#  others are finite does not exist on the true arm either, and a clamped seed
+#  for it would stall in Phase II (Raven-II).  The IK_equations file itself is
+#  unchanged and exact.  (output_cpp_hybrid.SEED_CLAMPS_CPP is the C++ twin.)
 SEED_CLAMPS_PY = '''
 #  Phase I needs a seed NEAR the answer, not an exact branch:  the goal pose
 #  comes from the TRUE arm, which the approximate arm often cannot quite reach.
-#  So this private copy of its closed form clamps arccos, arcsin and sqrt
-#  instead of returning NaN;  the IK_equations file itself is unchanged.
-approx_ik.acos_dc = lambda x: np.arccos(min(1.0, max(-1.0, x)))
-approx_ik.asin_dc = lambda x: np.arcsin(min(1.0, max(-1.0, x)))
-approx_ik.sqrt_dc = lambda x: np.sqrt(max(0.0, x))
+#  When no branch is finite, ikin_*_approx() solves again with arccos, arcsin
+#  and sqrt clamped, on this private copy;  the IK_equations file is unchanged.
+_EXACT = (approx_ik.acos_dc, approx_ik.asin_dc, approx_ik.sqrt_dc)
+_CLAMPED = (lambda x: np.arccos(min(1.0, max(-1.0, x))),
+            lambda x: np.arcsin(min(1.0, max(-1.0, x))),
+            lambda x: np.sqrt(max(0.0, x)))
+
+
+def _use(fns):
+    approx_ik.acos_dc, approx_ik.asin_dc, approx_ik.sqrt_dc = fns
 '''
 
 
@@ -666,15 +685,22 @@ class TestSolver024(unittest.TestCase):
             expr_py(sp.sinh(x))
 
     def test_hgD_phase_one_clamps_python(self):
-        '''Phase I's private copy of the approximate closed form clamps:
+        '''Phase I's private copy of the approximate closed form is exact
+           until it is switched to clamping, and exact again after.  Clamped,
            an argument just outside the domain gives the boundary value, not
            NaN, and one inside gives the exact value.'''
         import math
         import types
         import numpy as np
         fs = ' hybrid Phase I clamp (python) FAIL'
-        fake = types.SimpleNamespace(acos_dc=None, asin_dc=None, sqrt_dc=None)
-        exec(SEED_CLAMPS_PY, {'approx_ik': fake, 'np': np})
+        exact = (math.acos, math.asin, math.sqrt)
+        fake = types.SimpleNamespace(acos_dc=exact[0], asin_dc=exact[1],
+                                     sqrt_dc=exact[2])
+        ns = {'approx_ik': fake, 'np': np}
+        exec(SEED_CLAMPS_PY, ns)
+        self.assertEqual((fake.acos_dc, fake.asin_dc, fake.sqrt_dc), exact,
+                         fs + ' (clamped before it was asked to)')
+        ns['_use'](ns['_CLAMPED'])
         self.assertEqual(fake.acos_dc(1.0 + 1e-6), 0.0, fs)
         self.assertEqual(fake.acos_dc(-1.2), math.pi, fs)
         self.assertEqual(fake.asin_dc(1.3), math.pi / 2, fs)
@@ -684,10 +710,14 @@ class TestSolver024(unittest.TestCase):
             self.assertEqual(fake.acos_dc(x), math.acos(x), fs)
             self.assertEqual(fake.asin_dc(x), math.asin(x), fs)
         self.assertEqual(fake.sqrt_dc(2.25), 1.5, fs)
+        ns['_use'](ns['_EXACT'])
+        self.assertEqual((fake.acos_dc, fake.asin_dc, fake.sqrt_dc), exact,
+                         fs + ' (exact functions not restored)')
 
     def test_hgE_phase_one_clamps_cpp(self):
         '''The C++ twin:  seed_calls() sends acos, asin and sqrt (and nothing
-           else) to the clamped versions, and those compile and clamp.  The
+           else) to the clamped versions, and those compile, return NaN out of
+           domain while seed_clamping is off, and clamp while it is on.  The
            compile is skipped where there is no g++.'''
         import shutil
         import subprocess
@@ -701,7 +731,9 @@ class TestSolver024(unittest.TestCase):
             return
         prog = ('#include <cmath>\n#include <algorithm>\n#include <cstdio>\n'
                 + SEED_CLAMPS_CPP +
-                '\nint main() { std::printf("%.17g %.17g %.17g %.17g\\n", '
+                '\nint main() { std::printf("%d\\n", (int) std::isnan(seed_acos(1.000001)));'
+                ' seed_clamping = true;'
+                ' std::printf("%.17g %.17g %.17g %.17g\\n", '
                 'seed_acos(1.000001), seed_asin(-1.3), seed_sqrt(-1e-9), '
                 'seed_acos(0.3)); return 0; }\n')
         with tempfile.TemporaryDirectory() as d:
@@ -713,8 +745,9 @@ class TestSolver024(unittest.TestCase):
                                  check=True).stdout.split()
         import math
         got = [float(v) for v in out]
-        self.assertEqual(got[:3], [0.0, -math.pi / 2, 0.0], fs)
-        self.assertAlmostEqual(got[3], math.acos(0.3), places=15, msg=fs)
+        self.assertEqual(got[0], 1.0, fs + ' (clamps while seed_clamping is off)')
+        self.assertEqual(got[1:4], [0.0, -math.pi / 2, 0.0], fs)
+        self.assertAlmostEqual(got[4], math.acos(0.3), places=15, msg=fs)
 
 
 if __name__ == '__main__':

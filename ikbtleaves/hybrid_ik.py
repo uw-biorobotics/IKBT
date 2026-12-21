@@ -104,6 +104,13 @@ class pieper_geom_report(b3.Action):
         return b3.SUCCESS
 
 
+def middle_intersect(c, ndof):
+    '''True for a candidate whose triple meets at a point and includes
+       neither the first axis nor the last:  see simplified_arm.'''
+    axes = tuple(c['axes'])
+    return c['kind'] == 'intersect' and axes[0] != 1 and axes[-1] != ndof
+
+
 class simplified_arm(b3.Action):
     """Rank the DH changes that would give this arm a Pieper triple, cheapest
        first, and put the ranked list on the blackboard.
@@ -120,7 +127,20 @@ class simplified_arm(b3.Action):
 
        Ranking is by task-space displacement (see dh_analysis.rank_candidates),
        which is what puts zeroing a length and snapping an angle in comparable
-       units.  `seed` is fixed so the choice is reproducible for testing."""
+       units, with one exception:  a triple of axes meeting at a point in the
+       MIDDLE of the chain goes after every other candidate.  Pieper's analysis
+       leaves a degree-4 equation for such an arm, and IKBT has no quartic
+       solver, so its simplified arm does not solve;  a triple at either end
+       (axes 1, 2, 3 or the last three) does.  `seed` is fixed so the choice is
+       reproducible for testing.
+
+       The winner must also be CLOSE to the true arm:  its largest end-effector
+       position error over the sampled joint-poses (the same joint values fed
+       to both arms) must be at most max_seed_error * L_reach.  Phase I's
+       answers are seeds for damped least squares on the true arm, and from
+       seeds much further off it stalls in the wrong place.  Raven-II's
+       simplification is 0.05 L_reach;  on the generated test arms, whose
+       lengths are each a large share of the total, 0.15 to 1.1."""
 
     def __init__(self):
         super(simplified_arm, self).__init__()
@@ -133,6 +153,7 @@ class simplified_arm(b3.Action):
         self.n_samples = 200
         self.seed = 0
         self.w_rot = None          # None -> dh_analysis uses L_reach
+        self.max_seed_error = 0.15  # x L_reach:  the largest position error allowed
 
     def tick(self, tick):
         bb = tick.blackboard
@@ -162,6 +183,7 @@ class simplified_arm(b3.Action):
         #  entries that would change nothing are kept by rank_candidates for
         #  reporting;  they are not something we can act on.
         usable = [c for c in ranked if c.get('dh_simp') is not None and c['edits']]
+        usable.sort(key=lambda c: middle_intersect(c, M.ndof))   # stable:  cost order kept
         bb.set('simplification_candidates', usable)
 
         if not usable:
@@ -170,11 +192,18 @@ class simplified_arm(b3.Action):
             return b3.FAILURE
 
         choice = usable[0]
-        bb.set('simplification_choice', choice)
-
-        print('\n', self.Name, ':', getattr(R, 'name', '?'), '-- cheapest of',
+        print('\n', self.Name, ':', getattr(R, 'name', '?'), '-- best of',
               len(usable), 'candidates is', da.describe_edits(choice),
               '(axes %s, cost %.3f)' % (choice['axes'], choice['cost']))
+
+        L = da.L_reach(M.DH, M.pvals)
+        worst = choice['metric']['max_dp']
+        if worst > self.max_seed_error * L:
+            print(f'{self.Name} : its end-effector is up to {worst / L:.3f} L_reach '
+                  f'from the true arm\'s (limit {self.max_seed_error} L_reach, '
+                  f'L_reach = {L:.3f}):  too far for seeds -- no hybrid solution.')
+            return b3.FAILURE
+        bb.set('simplification_choice', choice)
 
         if self.BHdebug:
             print('   %-9s %-13s %-30s %10s' % ('axes', 'route', 'edits', 'cost'))
@@ -367,6 +396,8 @@ class TestSolver018(unittest.TestCase):
         self.test_hybH_simplified_arm_ranks_cheapest_first()
         self.test_hybI_simplified_arm_fails_with_nothing_to_simplify()
         self.test_hybJ_every_triple_qualifies_closes_the_branch()
+        self.test_hybK_end_triples_before_middle_ones()
+        self.test_hybL_too_far_from_the_true_arm_fails()
 
     #  ------------------------------------------------  pieper_geom_report
 
@@ -518,10 +549,11 @@ class TestSolver018(unittest.TestCase):
 
     #  ------------------------------------------------  simplified_arm
 
-    def tick_simplify(self, bb, n=20):
+    def tick_simplify(self, bb, n=20, max_seed_error=float('inf')):
         node = simplified_arm()
         node.n_samples = n                 # small: these tests check logic, not
         node.seed = 1                      # statistics
+        node.max_seed_error = max_seed_error   # off unless a test is about it
         t = b3.BehaviorTree()
         t.root = node
         return t.tick('testing simplified_arm', bb)
@@ -545,7 +577,8 @@ class TestSolver018(unittest.TestCase):
         self.assertEqual(bb.get('simplification_candidates'), [], fs)
 
     def test_hybH_simplified_arm_ranks_cheapest_first(self):
-        """A no-triple arm gets a ranked candidate list, cheapest first."""
+        """A no-triple arm gets a ranked candidate list, cheapest first
+           (within each group:  see hybK)."""
         fs = ' simplified_arm FAIL'
         R = TestSolver018.robot(self.no_triple_table(), {}, 'Plain')
         bb = b3.Blackboard()
@@ -557,8 +590,9 @@ class TestSolver018(unittest.TestCase):
         cands = bb.get('simplification_candidates')
         self.assertTrue(cands, fs + ' (no candidates on the blackboard)')
 
-        costs = [c['cost'] for c in cands]
-        self.assertEqual(costs, sorted(costs), fs + ' (not sorted by cost)')
+        for grp in (False, True):
+            costs = [c['cost'] for c in cands if middle_intersect(c, 6) == grp]
+            self.assertEqual(costs, sorted(costs), fs + ' (not sorted by cost)')
 
         choice = bb.get('simplification_choice')
         self.assertIs(choice, cands[0], fs + ' (choice is not the cheapest)')
@@ -626,6 +660,37 @@ class TestSolver018(unittest.TestCase):
                          fs + ' (nothing to simplify must close the branch)')
         self.assertEqual(bb.get('simplification_candidates'), [], fs)
         self.assertIsNone(bb.get('simplification_choice'), fs)
+
+    def test_hybK_end_triples_before_middle_ones(self):
+        """Every candidate whose axes meet at a point in the middle of the
+           chain (2, 3, 4 or 3, 4, 5 on a 6-joint arm) comes after all the
+           others, even when it is cheaper."""
+        fs = ' simplified_arm end-triple FAIL'
+        R = TestSolver018.robot(self.no_triple_table(), {}, 'Plain')
+        bb = b3.Blackboard()
+        bb.set('Robot', R)
+        bb.set('unknowns', [TestSolver018.unk(i) for i in range(1, 7)])
+        bb.set('pieper_triples', [])
+        self.assertEqual(self.tick_simplify(bb), b3.SUCCESS, fs)
+        flags = [middle_intersect(c, 6) for c in bb.get('simplification_candidates')]
+        self.assertIn(True, flags, fs + ' (test arm has no middle triple)')
+        self.assertEqual(flags, sorted(flags), fs + ' (a middle triple ranks early)')
+        self.assertFalse(middle_intersect(bb.get('simplification_choice'), 6), fs)
+
+    def test_hybL_too_far_from_the_true_arm_fails(self):
+        """The best candidate is used only if the simplified arm's end
+           effector stays within max_seed_error * L_reach of the true arm's."""
+        fs = ' simplified_arm seed-error limit FAIL'
+        R = TestSolver018.robot(self.no_triple_table(), {}, 'Plain')
+        for limit, want in ((1e-6, b3.FAILURE), (10.0, b3.SUCCESS)):
+            bb = b3.Blackboard()
+            bb.set('Robot', R)
+            bb.set('unknowns', [TestSolver018.unk(i) for i in range(1, 7)])
+            bb.set('pieper_triples', [])
+            self.assertEqual(self.tick_simplify(bb, max_seed_error=limit), want,
+                             fs + ' (limit %g)' % limit)
+            self.assertEqual(bb.get('simplification_choice') is None,
+                             want == b3.FAILURE, fs)
 
 
 def run_test():
