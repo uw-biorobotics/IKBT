@@ -55,8 +55,11 @@
 #   - joint_limits:  revolute +-0.9 pi, prismatic +-0.5 m.  Only the
 #     redundant solver uses limits.
 #
-#   The random generator has a fixed seed, so the same 100 files come back
-#   every time.  Names are T<n>_<k>:  n joints, k = 001 ... 100.
+#   Each run makes a batch of 100 with a batch tag, 6 random hex digits, that
+#   is also the random seed:  names are T<n>_<k>_<tag> (n joints, k = 001 ...
+#   100), so batches never share a name, and `--tag 3fa2b1` makes that batch
+#   again.  The first batch had no tag and seed 20261218 (`--seed 20261218
+#   --tag ''`).
 #
 #   Copyright 2026 University of Washington
 #
@@ -69,6 +72,7 @@ import io
 import json
 import os
 import sys
+import uuid
 
 import numpy as np
 import sympy as sp
@@ -76,7 +80,6 @@ import sympy as sp
 from ikbtfunctions import ik_robots
 from ikbtbasics.subspace import generic_rank
 
-SEED = 20261218
 OUT_DIR = 'Test100Robots'
 DOF_COUNTS = [(4, 10), (5, 10), (6, 60), (7, 10), (8, 10)]
 TOTAL_LEN = 2.0            # m, sum of the non-zero constant a and d
@@ -217,8 +220,8 @@ def as_sympy(c):
     return dh, pvals, [sp.Symbol(u) for u in c['unknowns']]
 
 
-def make_all():
-    rng = np.random.default_rng(SEED)
+def make_all(seed, tag):
+    rng = np.random.default_rng(seed)
     taken = existing_signatures()
     robots, k, tries = [], 0, 0
     for n, count in DOF_COUNTS:
@@ -239,7 +242,7 @@ def make_all():
                 continue                 # rank-deficient, or the two ranks disagree
             k += 1
             made += 1
-            name = f'T{n}_{k:03d}'
+            name = f'T{n}_{k:03d}' + (f'_{tag}' if tag else '')
             taken[sig] = name
             pris = c.pop('prismatic')
             kind = ('one prismatic joint (joint %d)' % (pris + 1)) if pris is not None \
@@ -247,7 +250,7 @@ def make_all():
             model = {'name': name,
                      'notes': [f'Generated test robot:  {n} joints, {kind}, '
                                f'generic rank m = {r["m"]}, kr = {r["kr"]}.',
-                               f'scripts/make_test100.py, seed {SEED}.  Its DH structure '
+                               f'scripts/make_test100.py, batch {tag or "(none)"}, seed {seed}.  Its DH structure '
                                'matches no robot in Robot_Models/ and no other generated one.',
                                'Lengths in meters;  the non-zero a and d add up to 2.0 m.'],
                      **c}
@@ -277,8 +280,13 @@ def write_json(model, path):
 def main(argv=None):
     ap = argparse.ArgumentParser(description='Write 100 random test robots to Test100Robots/.')
     ap.add_argument('--check', action='store_true', help='list, write nothing')
+    ap.add_argument('--tag', default=uuid.uuid4().hex[:6],
+                    help='batch tag, hex (default:  a new random one)')
+    ap.add_argument('--seed', type=int, help='random seed (default:  the tag as a hex number)')
     a = ap.parse_args(argv)
-    robots, tries = make_all()
+    seed = a.seed if a.seed is not None else int(a.tag, 16)
+    robots, tries = make_all(seed, a.tag)
+    print(f'batch {a.tag or "(none)"}, seed {seed}')
     print(f'{len(robots)} robots from {tries} random candidates')
     if a.check:
         for m in robots:
