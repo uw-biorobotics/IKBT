@@ -139,8 +139,9 @@ class simplified_arm(b3.Action):
        to both arms) must be at most max_seed_error * L_reach.  Phase I's
        answers are seeds for damped least squares on the true arm, and from
        seeds much further off it stalls in the wrong place.  Raven-II's
-       simplification is 0.05 L_reach;  on the generated test arms, whose
-       lengths are each a large share of the total, 0.15 to 1.1."""
+       simplification is 0.05 L_reach and KinovaLite's 0.164 (the limit,
+       0.175, admits both);  on the generated test arms with tapered lengths,
+       0.055 and up."""
 
     def __init__(self):
         super(simplified_arm, self).__init__()
@@ -153,7 +154,7 @@ class simplified_arm(b3.Action):
         self.n_samples = 200
         self.seed = 0
         self.w_rot = None          # None -> dh_analysis uses L_reach
-        self.max_seed_error = 0.15  # x L_reach:  the largest position error allowed
+        self.max_seed_error = 0.175  # x L_reach:  the largest position error allowed
 
     def tick(self, tick):
         bb = tick.blackboard

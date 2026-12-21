@@ -144,8 +144,9 @@ WARNING_CODES = [
      'the seed could not be refined (it has the wrong number of joints, or '
      'refinement raised an error):  q is all NaN'),
     ('not_converged',         ('hybrid',),
-     'damped least squares stopped with fk_error above tol:  the true arm '
-     'may not reach T from this seed, or at all'),
+     'damped least squares stopped with fk_error above tol:  the search got '
+     'lost, or the true arm does not reach T from this seed.  q is all NaN;  '
+     'fk_error says how close it came'),
     ('dls_stopped_short',     ('closest',),
      'damped least squares stopped at its iteration or damping limit before '
      'reaching a minimum:  fk_error is where it stopped'),

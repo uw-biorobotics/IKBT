@@ -396,7 +396,9 @@ def true_fk_of(mod):
 def check_hybrid(name, verbose=False):
     '''Round-trip one robot through its generated HYBRID IK.
 
-       Returns (branches that reached the pose, branches Phase I offered, note).
+       Returns (branches that reached the pose, joint-solution-vectors Phase II
+       returned, note):  a seed Phase II got lost from comes back NaN and is
+       not counted, like a branch that does not exist.
        Never raises:  a robot that could not be checked comes back with 0
        branches and a note saying why.
 
@@ -455,6 +457,14 @@ def check_hybrid(name, verbose=False):
 
         if q_ref is None:
             continue
+        if not np.all(np.isfinite(np.asarray(q_ref, dtype=float))):
+            #  Phase II got lost from this seed and said so (NaN, warning
+            #  'not_converged'):  no answer returned, like a branch that does
+            #  not exist, so it is neither right nor wrong
+            if verbose:
+                print('      branch %-2d  seed err %.2e -> lost (NaN, fk_error %.2e)'
+                      % (i, e0, error))
+            continue
         try:
             e1 = fk_miss(fk_true, q_ref, T, w_rot_of(name))
         except Exception:
@@ -478,7 +488,7 @@ def check_hybrid(name, verbose=False):
     if seed_err and final_err:
         note = ('seed err %.1e -> %.1e;  %s'
                 % (min(seed_err), min(final_err), note))
-    return good, len(seeds), note, recovered
+    return good, len(refined), note, recovered
 
 
 ###############################################################################

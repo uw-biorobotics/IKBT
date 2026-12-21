@@ -544,7 +544,7 @@ code & method & meaning \\
 \code{degenerate_target} & one-variable & T is near a degenerate condition of the closed form that is the same at every value of the assumed variable (watch says which):  the search loses precision there and can miss postures, so the list may be incomplete (repair=True searches again just off T);  when nothing was found, this is the one dict, with exists False \\
 \code{no_seed} & hybrid, closest & no finite seed for this branch at T (hybrid:  the simplified arm's branch does not exist there;  closest:  the closed form is undefined even in complex arithmetic):  exists is False and q is all NaN \\
 \code{bad_seed} & hybrid & the seed could not be refined (it has the wrong number of joints, or refinement raised an error):  q is all NaN \\
-\code{not_converged} & hybrid & damped least squares stopped with \code{fk_error} above tol:  the true arm may not reach T from this seed, or at all \\
+\code{not_converged} & hybrid & damped least squares stopped with \code{fk_error} above tol:  the search got lost, or the true arm does not reach T from this seed.  \code{q} is all NaN;  \code{fk_error} says how close it came \\
 \code{dls_stopped_short} & closest & damped least squares stopped at its iteration or damping limit before reaching a minimum:  \code{fk_error} is where it stopped \\
 \code{duplicate} & closest & the same joint-solution-vector as an earlier dictionary in the list \\
 \bottomrule
@@ -767,7 +767,7 @@ no \file{FK_numeric<R>.py} after a symbolic solve
   & same cause:  FK needs every parameter to have a value.  The IK is still
     fine. \\\hline
 hybrid:  \code{'not_converged'} warning
-  & the real arm does not reach $T$ from that starting joint-pose.  Try
+  & the search did not reach $T$ from that starting joint-pose, so \code{q} is NaN.  Try
     another, or the arm's current joint-pose;  if none converges, $T$ may be
     unreachable. \\\hline
 one-variable:  \code{'completeness_unproven'} warning

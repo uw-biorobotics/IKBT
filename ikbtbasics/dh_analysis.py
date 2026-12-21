@@ -550,7 +550,13 @@ def candidate_simplifications(dh, pvals, vv, ndof):
 
          'parallel'      snap al_j and al_j1 each to a multiple of pi.
 
-       Already-satisfied triples are skipped -- there is nothing to simplify.'''
+       Already-satisfied triples are skipped -- there is nothing to simplify.
+
+       Axes meeting at a point decouple position from orientation only when
+       all three joints are revolute (a spherical wrist), so a triple with a
+       prismatic joint gets no 'intersect' candidate:  it is recorded as
+       blocked.  On test robot arms with a prismatic joint 6, making (4, 5, 6)
+       meet gave a simplified arm with no equation in one unknown.'''
 
     cands = []
     for j in joint_triples(ndof):
@@ -582,8 +588,16 @@ def candidate_simplifications(dh, pvals, vv, ndof):
                           'blocked': blocked,
                           'dh_simp': apply_edits(dh, edits)})
 
+        #  --- intersect:  only for three revolute joints
+        prismatic = any(vv[k - 1] == 0 for k in (j, j+1, j+2))
+        if prismatic:
+            cands.append({'axes': (j, j+1, j+2), 'kind': 'intersect',
+                          'route': 'zero_offsets', 'edits': [], 'n_edits': 0,
+                          'magnitude': None, 'undecidable': rep['undecidable'],
+                          'blocked': 'a prismatic joint cannot be part of a wrist',
+                          'dh_simp': None})
         #  --- intersect, by zeroing the offsets
-        if d_is_joint:
+        elif d_is_joint:
             #  recorded rather than dropped:  "this arm cannot be fixed this way"
             #  is a finding, and silently omitting the route looks like a bug.
             cands.append({'axes': (j, j+1, j+2), 'kind': 'intersect',
@@ -601,6 +615,8 @@ def candidate_simplifications(dh, pvals, vv, ndof):
         #  --- intersect, by making one pair collinear
         for route, (r_al, al, nm) in (('collinear_hi', (j+1, al_j1, 'al_%d' % (j+1))),
                                       ('collinear_lo', (j,   al_j,  'al_%d' % j))):
+            if prismatic:
+                break
             if _z(sp.sin(al)):
                 continue                      # already collinear on that side
             try:
@@ -654,11 +670,22 @@ def rank_candidates(dh, pvals, vv, ndof, n=200, seed=0, w_rot=None):
 
        Task-space displacement is the ranking key because it is the only thing
        that puts zeroing a length and snapping an angle in the same units, and
-       it is cheap enough to run inside a BT leaf.  Blocked candidates (nothing to change, or a
-       prismatic joint variable in the way) are kept but sort last.'''
+       it is cheap enough to run inside a BT leaf.  Blocked candidates (nothing to change, a
+       prismatic joint variable in the way, or a simplified arm of lower
+       generic rank than the true one) are kept but sort last.'''
+
+    from ikbtbasics.subspace import generic_rank
+    joints = [dh[r, TH] if vv[r] else dh[r, D] for r in range(ndof)]
+    m_true = generic_rank(dh, vv, pvals, joints)['m']
 
     scored = []
     for c in candidate_simplifications(dh, pvals, vv, ndof):
+        if c['dh_simp'] is not None and c['edits'] and \
+                generic_rank(c['dh_simp'], vv, pvals, joints)['m'] < m_true:
+            #  e.g. a twist of 0 and the offset a set to 0:  two axes on one
+            #  line, and the simplified arm has a joint fewer than it seems
+            c['blocked'] = 'the simplified arm loses rank (co-linear axes)'
+            c['dh_simp'] = None
         if c['dh_simp'] is None or not c['edits']:
             c['metric'] = None
             c['cost'] = float('inf')
@@ -857,6 +884,8 @@ class TestSolver019(unittest.TestCase):
         self.test_dhK_prismatic_route_is_blocked_not_dropped()
         self.test_dhL_latex_statement()
         self.test_dhN_freezing_the_prismatic_joint()
+        self.test_dhO_no_wrist_with_a_prismatic_joint()
+        self.test_dhP_no_simplified_arm_of_lower_rank()
 
     #  ----------------------------------------------------  the zero test
 
@@ -1128,6 +1157,48 @@ class TestSolver019(unittest.TestCase):
         self.assertLess(np.abs(T[:3, 3] - (T7[:3, 3] + 0.1*T7[:3, 2])).max(),
                         1e-12, fs + ' (flange offset missing)')
         self.assertLess(np.abs(T[:3, :3] - T7[:3, :3]).max(), 1e-12, fs)
+
+    def test_dhO_no_wrist_with_a_prismatic_joint(self):
+        '''Axes meeting at a point decouple position from orientation only for
+           three revolute joints:  with joint 6 prismatic, no 'intersect'
+           candidate for a triple holding it is usable;  each is recorded as
+           blocked, with the reason.'''
+        fs = ' dh_analysis prismatic-wrist FAIL'
+        dh = _table(sp.pi/2, sp.Rational(1, 10), sp.Rational(1, 5))
+        dh[5, TH] = 0
+        dh[5, D] = sp.Symbol('d_6')            # joint 6 prismatic
+        vv = [1, 1, 1, 1, 1, 0]
+        cands = [c for c in candidate_simplifications(dh, {}, vv, 6)
+                 if 6 in c['axes'] and c['kind'] == 'intersect']
+        self.assertTrue(cands, fs + ' (the triple (4, 5, 6) was not reported)')
+        for c in cands:
+            self.assertIsNone(c['dh_simp'], fs + ' (a usable wrist with joint 6)')
+            self.assertIn('prismatic', c['blocked'], fs + ' (say why)')
+        #  the triples of three revolute joints still get candidates
+        self.assertTrue([c for c in candidate_simplifications(dh, {}, vv, 6)
+                         if c['axes'] == (1, 2, 3) and c['dh_simp'] is not None], fs)
+
+    def test_dhP_no_simplified_arm_of_lower_rank(self):
+        '''A simplification that puts two axes on one line (twist 0 and the
+           offset a set to 0) leaves an arm with a joint fewer than it seems:
+           rank_candidates blocks every candidate whose simplified arm has a
+           lower generic rank than the true arm.  Here twist 0 between axes 5
+           and 6:  zeroing a_5 makes them co-linear.'''
+        from ikbtbasics.subspace import generic_rank
+        fs = ' dh_analysis rank-drop FAIL'
+        dh = _table(sp.pi/2, sp.Rational(1, 10), sp.Rational(1, 5))
+        dh[5, AL] = 0
+        vv = [1] * 6
+        joints = [dh[r, TH] for r in range(6)]
+        m = generic_rank(dh, vv, {}, joints)['m']
+        ranked = rank_candidates(dh, {}, vv, 6, n=20, seed=1)
+        lost = [c for c in ranked if c['blocked'] and 'rank' in c['blocked']]
+        self.assertTrue(lost, fs + ' (no candidate was blocked for rank)')
+        for c in ranked:
+            if c['dh_simp'] is not None:
+                self.assertEqual(generic_rank(c['dh_simp'], vv, {}, joints)['m'],
+                                 m, fs + ' (a usable candidate loses rank)')
+                self.assertLess(c['cost'], float('inf'), fs)
 
     def test_dhN_freezing_the_prismatic_joint(self):
         '''chain_triples:  holding the prismatic joint fixed makes its two

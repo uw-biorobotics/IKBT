@@ -210,8 +210,11 @@ inline IKSolution refine_seed(const Eigen::Matrix4d &T, const Eigen::VectorXd &q
     s.iterations = r.iterations;
     s.fk_error = pose_error(fk(s.q), T, W_ROT).metric;
     s.cond_J = cond(s.q);
-    if (!(s.fk_error <= tol))
+    if (!(s.fk_error <= tol)) {
+        //  lost:  NaN, like a branch that does not exist;  fk_error stays
         add_warning(s, "not_converged");
+        s.q = Eigen::VectorXd::Constant(NDOF, std::numeric_limits<double>::quiet_NaN());
+    }
     return s;
 }
 

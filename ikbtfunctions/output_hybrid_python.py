@@ -364,9 +364,11 @@ def refine_seed_**IDENT**(T, q_seed, tol=REFINE_TOL, max_iter=100):
        (refine_all_**IDENT**() sets it).  A seed with NaN is a branch that
        does not exist at T:  exists is False and q is all NaN.
 
-       CONVERGED MEANS fk_error <= tol;  otherwise warnings says so.  A large
-       error is a real answer:  the true arm may not reach T from this seed,
-       or at all.
+       CONVERGED MEANS fk_error <= tol.  Otherwise q is all NaN and warnings
+       holds 'not_converged':  the search got lost (a seed from a branch of
+       the approximate arm that the true arm does not have near T), or the
+       true arm does not reach T from this seed.  fk_error still says how
+       close it came.
 
        REFINEMENT STAYS IN THE BASIN OF ITS SEED, which is the whole reason
        this takes a seed rather than choosing one:  the branches are different
@@ -396,7 +398,9 @@ def refine_seed_**IDENT**(T, q_seed, tol=REFINE_TOL, max_iter=100):
     out['iterations'] = int(r['iterations'])
     out['fk_error'], out['cond_J'] = _measure_**IDENT**(out['q'], T)
     if not out['fk_error'] <= tol:
+        #  lost:  NaN, like a branch that does not exist;  fk_error stays
         _warn(out, 'not_converged')
+        out['q'] = np.full(NDOF, np.nan)
     return out
 
 
