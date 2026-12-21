@@ -64,7 +64,9 @@
 #     slots     every mode returns exactly B dicts
 #     parity    checked mode's slot b is symbolic mode's row b, NaN only
 #               where a guard fired (exists False, or a joint undefined)
-#     flagged   every symbolic row that misses T carries a warning
+#               or the row misses T (misses_target)
+#     flagged   every symbolic row that misses T carries a warning, and its
+#               checked slot is NaN (a finite checked q always reaches T)
 #     unsound   a repaired-mode slot that misses T with no warning, or an
 #               alternate that misses T
 #     trigger   targets at which repaired mode ran its repair:  on random
@@ -489,9 +491,11 @@ def check_generated(arm, T, c):
             c['parity'] += not (np.all(np.isfinite(r))
                                 and np.max(np.abs(q - r)) < scale)
         else:
-            c['parity'] += s['exists'] and not s['undefined']
+            #  NaN needs a reason:  no branch, an undefined joint, or a miss
+            c['parity'] += (s['exists'] and not s['undefined']
+                            and 'misses_target' not in s['warnings'])
         if np.all(np.isfinite(r)) and arm.fk_err(r, T) >= TOL:
-            c['flagged'] += not s['warnings']
+            c['flagged'] += not s['warnings'] or bool(np.all(np.isfinite(q)))
 
     c['trigger'] += any(s['degenerate'] for s in checked) or \
         not any(arm._mod_ok(s['q'], T) for s in checked)
@@ -502,9 +506,9 @@ def check_generated(arm, T, c):
             if not np.all(np.isfinite(q)):
                 continue
             if not arm._mod_ok(q, T):
-                #  A slot repair could not mend (a spurious branch, away from
-                #  any degenerate condition) stays, and must say so;  an
-                #  alternate exists only because it reproduced T.
+                #  A slot that misses T is NaN (misses_target), so a finite
+                #  one here is unsound;  an alternate exists only because it
+                #  reproduced T.
                 c['unsound'] += v is not s or not v['warnings']
             elif not any(arm.same(q, f) for f in out):
                 out.append(q)

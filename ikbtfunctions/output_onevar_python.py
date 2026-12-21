@@ -758,7 +758,7 @@ def _as_solution_**IDENT**(s, T, n, settled):
            'watch': [], 'warnings': [],
            'known_value': float(s['known_value']), 'n_samples': int(n)}
     if not settled:
-        _warn(out, 'completeness_unproven')
+        _warn(out, 'may_be_incomplete')
     #  A root found by polishing beside a break of the closed form says
     #  which break, in `watch`, and is marked `degenerate`:  it sits near a
     #  condition where the formula, not necessarily the arm, fails.
@@ -879,6 +879,7 @@ def _warn_target_**IDENT**(T, out, n):
         s['degenerate'] = True
         s['watch'] = s['watch'] + [dict(w) for w in near]
         _warn(s, 'degenerate_target')
+        _warn(s, 'may_be_incomplete')    # the search can miss postures here
     return out
 
 
@@ -918,13 +919,14 @@ def solve_**IDENT**(T, n_samples=N_SAMPLES, tol=None, refine_iters=80,
 
        max_samples is where the checking gives up.  The solutions returned
        there are still SOUND -- every one of them reaches T to within tol --
-       but their completeness is once again unproven:  each carries a
-       warning saying so.  Raise it for a pose whose count looks wrong.
+       but their completeness is once again unproven:  each carries the
+       warning may_be_incomplete.  Raise it for a pose whose count looks wrong.
 
        [] means no solution was FOUND, which is not quite "unreachable".
-       Near a degenerate condition of T alone every dict carries the warning
-       degenerate_target and the condition in watch, and where nothing was
-       found the list holds one dict with exists False saying so.
+       Near a degenerate condition of T alone every dict carries the warnings
+       degenerate_target and may_be_incomplete and the condition in watch,
+       and where nothing was found the list holds one dict with exists False
+       saying so.
 
        repair=True:  there, the search is run again at a target moved
        PERTURB off T and its roots polished back onto T, which recovers

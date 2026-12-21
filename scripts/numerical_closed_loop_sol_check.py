@@ -459,7 +459,7 @@ def check_hybrid(name, verbose=False):
             continue
         if not np.all(np.isfinite(np.asarray(q_ref, dtype=float))):
             #  Phase II got lost from this seed and said so (NaN, warning
-            #  'not_converged'):  no answer returned, like a branch that does
+            #  'misses_target'):  no answer returned, like a branch that does
             #  not exist, so it is neither right nor wrong
             if verbose:
                 print('      branch %-2d  seed err %.2e -> lost (NaN, fk_error %.2e)'

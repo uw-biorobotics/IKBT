@@ -358,8 +358,7 @@ inline SearchConfig search_config(int n_samples = N_SAMPLES)
 //  share one), known_value the assumed variable's value there, n_samples
 //  the grid resolution the search settled at.  fk_error is RE-MEASURED from
 //  the q returned.  A root found when the ladder reached MAX_SAMPLES
-//  carries a warning:  the answer was still changing, so completeness is
-//  unproven.  as_solution() makes one root into one IKSolution.
+//  carries the warning may_be_incomplete:  the answer was still changing.  as_solution() makes one root into one IKSolution.
 inline IKSolution as_solution(const Eigen::Matrix4d &T, const SearchRoot &r)
 {
     IKSolution s;
@@ -371,7 +370,7 @@ inline IKSolution as_solution(const Eigen::Matrix4d &T, const SearchRoot &r)
     s.known_value = r.known_value;
     s.n_samples = r.n_samples;
     if (!r.settled)
-        add_warning(s, "completeness_unproven");
+        add_warning(s, "may_be_incomplete");
     //  A root polished beside a break of the closed form says which
     //  break, and is marked degenerate:  it sits near a condition where
     //  the formula, not necessarily the arm, fails.
@@ -468,6 +467,7 @@ inline std::vector<IKSolution> solve(const Eigen::Matrix4d &T, bool repair = fal
         s.degenerate = true;
         s.watch.insert(s.watch.end(), near.begin(), near.end());
         add_warning(s, "degenerate_target");
+        add_warning(s, "may_be_incomplete");    // the search can miss postures here
     }
     return out;
 }

@@ -350,9 +350,17 @@ def _annotate(s, repair=None):
         _warn(s, 'undefined')
     e = s['fk_error']
     if s['exists'] and not s['undefined'] and not (e < ACCEPT_TOL):
-        _warn(s, 'fk_check_failed')
+        _warn(s, 'misses_target')
     if s['cond_J'] > SINGULAR_COND:
         _warn(s, 'arm_singular')
+
+
+def _blank_missed(s):
+    """A branch that misses T comes back as NaN, so a finite q always
+       reaches T;  fk_error and the warning say how far it missed."""
+    if 'misses_target' in s['warnings']:
+        s['q'] = np.full(NDOF, np.nan)
+        s['cond_J'] = float('nan')
 
 
 def _perturb_T(T, rng, eps):
@@ -473,15 +481,17 @@ def solve_**IDENT**(T, repair=False):
        in branch order.
 
        repair=False  CHECKED mode.  Slot b holds the closed form's own vector
-                     b, NaN only where a guard found it undefined or its
-                     branch does not exist, with how far to trust it.
+                     b, with how far to trust it.  It is NaN where a guard
+                     found it undefined, where its branch does not exist,
+                     and where it misses T (warning misses_target):  a
+                     finite q always reaches T.
        repair=True   REPAIRED mode.  At a degenerate target (a watch value
                      below WATCH_TOL), or where no branch is right, a wrong
                      or undefined slot is replaced by a polished vector that
                      passes the FK check, found by perturb-and-polish on the
                      true arm.  A branch that is wrong away from any
                      degenerate condition (a spurious branch of the closed
-                     form) is left alone, with its warning.
+                     form) stays NaN, with its warning.
 
        Each dict:
 **KEYS**
@@ -493,6 +503,8 @@ def solve_**IDENT**(T, repair=False):
     if repair and (any(s['degenerate'] for s in slots)
                    or not any(_ok(s['q'], T) for s in slots)):
         _place(T, slots, _repair(T, slots))
+    for s in slots:
+        _blank_missed(s)
     return slots
 '''
 

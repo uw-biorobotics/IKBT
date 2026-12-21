@@ -365,7 +365,7 @@ def refine_seed_**IDENT**(T, q_seed, tol=REFINE_TOL, max_iter=100):
        does not exist at T:  exists is False and q is all NaN.
 
        CONVERGED MEANS fk_error <= tol.  Otherwise q is all NaN and warnings
-       holds 'not_converged':  the search got lost (a seed from a branch of
+       holds 'misses_target':  the search got lost (a seed from a branch of
        the approximate arm that the true arm does not have near T), or the
        true arm does not reach T from this seed.  fk_error still says how
        close it came.
@@ -399,7 +399,7 @@ def refine_seed_**IDENT**(T, q_seed, tol=REFINE_TOL, max_iter=100):
     out['fk_error'], out['cond_J'] = _measure_**IDENT**(out['q'], T)
     if not out['fk_error'] <= tol:
         #  lost:  NaN, like a branch that does not exist;  fk_error stays
-        _warn(out, 'not_converged')
+        _warn(out, 'misses_target')
         out['q'] = np.full(NDOF, np.nan)
     return out
 
@@ -422,7 +422,11 @@ def refine_all_**IDENT**(T, seeds=None, tol=REFINE_TOL, max_iter=100):
        seeds defaults to ikin_**IDENT**_approx(T), all B rows, so entry b is
        branch b of the approximate arm's closed form;  a row with NaN comes
        back with exists False.  Pass your own seeds to avoid re-solving
-       Phase I, or to score candidates of your own."""
+       Phase I, or to score candidates of your own.
+
+       If any entry has no q (no seed, or its refinement missed T), every
+       entry carries the warning may_be_incomplete:  the true arm may have
+       a posture that this list does not."""
 
     if seeds is None:
         seeds = ikin_**IDENT**_approx(T)
@@ -440,6 +444,11 @@ def refine_all_**IDENT**(T, seeds=None, tol=REFINE_TOL, max_iter=100):
                  'q_seed': np.asarray(q_seed, dtype=float), 'iterations': 0}
         r['branch'] = b
         out.append(r)
+    #  A seed that gave no q may be a posture the true arm has:  say so in
+    #  every entry, so one look tells the caller the list may be short.
+    if not all(np.all(np.isfinite(r['q'])) for r in out):
+        for r in out:
+            _warn(r, 'may_be_incomplete')
     return out
 '''.replace('**IDENT**', ident).replace('**KEYS**', '\n'.join(
             docstring_lines(path='hybrid'))), file=f)

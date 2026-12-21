@@ -181,9 +181,9 @@ inline std::vector<Eigen::VectorXd> ikin_approx(const Eigen::Matrix4d &T)
 //  closed form (refine_all() sets it).  A seed with NaN is a branch that does
 //  not exist at T:  exists is false and q is all NaN.
 //
-//  CONVERGED MEANS fk_error <= tol;  otherwise `warnings` says so.  A large
-//  error is a real result:  the true arm may not reach T from this seed, or
-//  at all.
+//  CONVERGED MEANS fk_error <= tol.  Otherwise q is all NaN and `warnings`
+//  holds misses_target:  the search got lost, or the true arm does not reach
+//  T from this seed.  fk_error still says how close it came.
 //
 //  Refinement stays in the basin of the seed it is given, which is why this
 //  takes a seed rather than choosing one.
@@ -212,7 +212,7 @@ inline IKSolution refine_seed(const Eigen::Matrix4d &T, const Eigen::VectorXd &q
     s.cond_J = cond(s.q);
     if (!(s.fk_error <= tol)) {
         //  lost:  NaN, like a branch that does not exist;  fk_error stays
-        add_warning(s, "not_converged");
+        add_warning(s, "misses_target");
         s.q = Eigen::VectorXd::Constant(NDOF, std::numeric_limits<double>::quiet_NaN());
     }
     return s;
@@ -230,16 +230,24 @@ inline IKSolution refine_seed(const Eigen::Matrix4d &T, const Eigen::VectorXd &q
 /////////////////////////////////////////////////////////////
 
 //  Entry b is refine_seed() from row b of ikin_approx(T), with branch = b.
+//  If any entry has no q (no seed, or its refinement missed T), every entry
+//  carries the warning may_be_incomplete:  the true arm may have a posture
+//  that this list does not.
 inline std::vector<IKSolution> refine_all(const Eigen::Matrix4d &T,
                                           double tol = REFINE_TOL,
                                           int max_iter = 100)
 {
     const std::vector<Eigen::VectorXd> seeds = ikin_approx(T);
     std::vector<IKSolution> out;
+    bool short_list = false;
     for (size_t b = 0; b < seeds.size(); ++b) {
         out.push_back(refine_seed(T, seeds[b], tol, max_iter));
         out.back().branch = (int) b;
+        short_list = short_list || !out.back().q.allFinite();
     }
+    if (short_list)
+        for (IKSolution &s : out)
+            add_warning(s, "may_be_incomplete");
     return out;
 }
 '''

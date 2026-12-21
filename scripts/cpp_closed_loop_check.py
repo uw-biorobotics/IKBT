@@ -915,9 +915,9 @@ def check_hybrid(name, n_poses=3, seed=19, verbose=False):
 #    parity     checked mode's slot b is python checked mode's slot b:  the
 #               same q (NaN in the same places), exists, undefined, and
 #               degenerate.  The two run the same guarded closed form.
-#    flagged    every finite checked slot that misses T carries a warning
-#    unsound    a repaired slot that misses T with no warning, or an
-#               alternate that misses T
+#    flagged    no checked slot is finite and misses T (it is NaN, with
+#               misses_target)
+#    unsound    a finite repaired slot, or an alternate, that misses T
 #    missing    a regular target whose generating q0 repaired mode did not
 #               return;  none:  a singular target with no valid vector
 #
@@ -1060,8 +1060,8 @@ def check_degenerate(name, seed=0, verbose=False):
             c['parity'] += bad
             if bad and verbose:
                 print(f'      parity {fam} slot q C++ {s["q"]}  python {pq}')
-            if np.all(np.isfinite(s['q'])) and not ok(s['q']):
-                c['flagged'] += s['n_warnings'] == 0
+            #  a slot that misses T must be NaN (misses_target), never finite
+            c['flagged'] += bool(np.all(np.isfinite(s['q'])) and not ok(s['q']))
 
         valid = []
         for s in rp:
@@ -1084,7 +1084,7 @@ def check_degenerate(name, seed=0, verbose=False):
     for fam, c in rows.items():
         for k, what in (('slots', 'targets where a mode did not return B slots'),
                         ('parity', 'checked slots that differ from python'),
-                        ('flagged', 'wrong checked slots with no warning'),
+                        ('flagged', 'checked slots that are finite but miss T'),
                         ('unsound', 'repaired vectors that miss T unflagged'),
                         ('missing', 'regular targets whose q0 repaired mode lost'),
                         ('none', 'singular targets with no valid repaired vector')):

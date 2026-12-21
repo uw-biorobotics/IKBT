@@ -249,9 +249,19 @@ inline void annotate(const CheckedArm &A, IKSolution &s, const char *repair = nu
     if (!s.undefined.empty())
         add_warning(s, "undefined");
     if (s.exists && s.undefined.empty() && !(s.fk_error < A.accept_tol))
-        add_warning(s, "fk_check_failed");
+        add_warning(s, "misses_target");
     if (s.cond_J > A.singular_cond)
         add_warning(s, "arm_singular");
+}
+
+//  A branch that misses T comes back as NaN, so a finite q always reaches T;
+//  fk_error and the warning say how far it missed.
+inline void blank_missed(IKSolution &s)
+{
+    if (std::find(s.warnings.begin(), s.warnings.end(), "misses_target") != s.warnings.end()) {
+        s.q = Eigen::VectorXd::Constant(s.q.size(), NaN);
+        s.cond_J = NaN;
+    }
 }
 
 //  One branch of the guarded closed form, as an IKSolution.
@@ -470,14 +480,16 @@ inline void place(const CheckedArm &A, const Eigen::Matrix4d &T,
 //  order.
 //
 //    repair = false   CHECKED mode.  Slot b holds the closed form's own
-//                     vector b, NaN only where a guard found it undefined or
-//                     its branch does not exist, with how far to trust it.
+//                     vector b, with how far to trust it.  It is NaN where a
+//                     guard found it undefined, where its branch does not
+//                     exist, and where it misses T (warning misses_target):
+//                     a finite q always reaches T.
 //    repair = true    REPAIRED mode.  At a degenerate target (a watch value
 //                     below watch_tol), or where no branch is right, a wrong
 //                     or undefined slot is replaced by a polished vector that
 //                     passes the FK check.  A branch that is wrong away from
 //                     any degenerate condition (a spurious branch of the
-//                     closed form) is left alone, with its warning.
+//                     closed form) stays NaN, with its warning.
 inline std::vector<IKSolution> checked_solve(const CheckedArm &A, const Eigen::Matrix4d &T,
                                              bool repair = false)
 {
@@ -496,6 +508,8 @@ inline std::vector<IKSolution> checked_solve(const CheckedArm &A, const Eigen::M
         if (degenerate || !any_ok)
             place(A, T, slots, checked_detail::repair(A, T, slots));
     }
+    for (IKSolution &s : slots)
+        blank_missed(s);
     return slots;
 }
 

@@ -314,8 +314,11 @@ for s in ck.solve_Puma(T, repair=True):   # one dict per branch, branch order
   the same away from a degenerate condition (the repair does not run) and up to
   a few hundred ms in Python (a few ms in C++) at one.
 \item \textbf{\code{warnings}} is \code{[]} for a branch you can use;  otherwise
-  warning codes, such as \code{'fk_check_failed'} or \code{'degenerate'}
-  (Section~\ref{sec:warnings}).  Every key is in Section~\ref{sec:keys}.
+  warning codes, such as \code{'misses_target'} or \code{'degenerate'}
+  (Section~\ref{sec:warnings}).  A finite \code{q} from \code{solve} always
+  reaches $T$:  a branch that misses it comes back as NaN, with
+  \code{'misses_target'} and \code{fk_error} saying by how much.  Only the
+  bare \code{ikin_<R>(T)} returns the closed form unchecked.  Every key is in Section~\ref{sec:keys}.
 \item The report's \emph{Degenerate conditions} section lists, for your robot,
   every condition under which the formula degenerates, and says whether each one
   is a singularity of the arm or only of the formula.
@@ -380,7 +383,7 @@ for s in ov.solve_C_Arm(T):  # one dict per joint-pose found
   miss joint-poses or find none.  Every dict then holds
   \code{'degenerate_target'}, with the condition in \code{watch};  where
   nothing was found, the list holds one dict saying so, with \code{exists}
-  False.  \code{solve_<R>(T, repair=True)} (C++ \code{solve(T, true)}) fixes
+  False.  They also hold \code{'may_be_incomplete'}.  \code{solve_<R>(T, repair=True)} (C++ \code{solve(T, true)}) fixes
   this:  it searches again at a target moved $10^{-7}$ off the condition and
   polishes each joint-pose found there back onto $T$ on the real arm;  those
   dicts have \code{source} \code{'repaired'}.  On ArmRobo exactly at
@@ -389,7 +392,7 @@ for s in ov.solve_C_Arm(T):  # one dict per joint-pose found
   nothing.
 \item If the search reached \code{MAX_SAMPLES}, it was still finding new
   solutions when it stopped, and each dict's \code{warnings} holds
-  \code{'completeness_unproven'}:  every
+  \code{'may_be_incomplete'}:  every
   returned one is still correct, but some may be missing.  Raise \code{max_samples} for that end-effector-pose:
   \code{solve_C_Arm(T, max_samples=16384)}.
 \item \code{ikin_<R>_given(T, value)}, in \file{IK_conditional<R>.py}, is the
@@ -412,12 +415,14 @@ approx = hy.ikin_Raven_II_approx(T)  # one approximate joint-pose per posture,
 seed = next(q for q in approx if np.all(np.isfinite(q)))  # pick a posture
 r = hy.refine_seed_Raven_II(T, seed)  # numerical refinement on the true arm
 if not r['warnings']:                # converged:  r['fk_error'] <= 1e-9
-                                     # (else ['not_converged'])
+                                     # (else ['misses_target'], q NaN)
     r['q']                           # puts the REAL arm at T
 
 for r in hy.refine_all_Raven_II(T):  # every posture, refined;  entry b from row b
     r['branch'], r['exists'], r['q'], r['fk_error'], r['iterations']
 \end{lstlisting}
+If any entry of \code{refine_all} has no \code{q}, every entry holds
+\code{'may_be_incomplete'}:  the true arm may have a posture the list lacks.
 
 \begin{itemize}
 \item \textbf{Solutions of the  approximate arms are not answers.}
@@ -535,16 +540,15 @@ code & method & meaning \\
 \midrule
 \code{degenerate} & checked, repaired & a watch value of this branch is below \code{WATCH_TOL}:  the formula is at or near a degenerate condition, and watch says which \\
 \code{undefined} & checked, repaired & a formula is undefined at T (a division by zero, atan2(0, 0)):  the joints named in undefined are NaN \\
-\code{fk_check_failed} & checked, repaired & q is finite, but its forward kinematics misses T by more than \code{ACCEPT_TOL}:  a branch that never reaches T, or one a degenerate condition made wrong (repaired mode replaces it there) \\
+\code{misses_target} & checked, repaired, hybrid & the forward kinematics of this branch misses T by more than the tolerance (symbolic:  \code{ACCEPT_TOL}, a branch of the closed form that never reaches T, or one a degenerate condition made wrong, which repaired mode replaces;  hybrid:  tol, the refinement got lost or the true arm does not reach T from this seed).  \code{q} is all NaN;  \code{fk_error} says by how much it missed \\
 \code{repaired_wrong} & checked, repaired & q was found by repair:  the closed form's own vector for this branch failed the forward kinematics check \\
 \code{repaired_undefined} & checked, repaired & q was found by repair:  the closed form's own vector for this branch was undefined \\
 \code{repaired_alternate} & checked, repaired & in alternates:  a further joint-solution-vector that repair found from a seed of this branch \\
 \code{arm_singular} & checked, repaired, one-variable, closest, redundant & \code{cond_J} is above \code{SINGULAR_COND}:  the arm is singular at q, which is one of a continuum of joint-solution-vectors \\
-\code{completeness_unproven} & one-variable & the search reached \code{MAX_SAMPLES} before two successive resolutions agreed:  every root returned reaches T, but one may be missing \\
-\code{degenerate_target} & one-variable & T is near a degenerate condition of the closed form that is the same at every value of the assumed variable (watch says which):  the search loses precision there and can miss postures, so the list may be incomplete (repair=True searches again just off T);  when nothing was found, this is the one dict, with exists False \\
+\code{may_be_incomplete} & one-variable, hybrid & set in every dict of the call:  every finite q reaches T, but a joint-solution-vector may be missing from the list (one-variable:  the search reached \code{MAX_SAMPLES} before two successive resolutions agreed, or T is near a degenerate condition;  hybrid:  a seed gave no q) \\
+\code{degenerate_target} & one-variable & T is near a degenerate condition of the closed form that is the same at every value of the assumed variable (watch says which):  the search loses precision there and can miss postures, so \code{may_be_incomplete} is set too (repair=True searches again just off T);  when nothing was found, this is the one dict, with exists False \\
 \code{no_seed} & hybrid, closest & no finite seed for this branch at T (hybrid:  the simplified arm's branch does not exist there;  closest:  the closed form is undefined even in complex arithmetic):  exists is False and q is all NaN \\
 \code{bad_seed} & hybrid & the seed could not be refined (it has the wrong number of joints, or refinement raised an error):  q is all NaN \\
-\code{not_converged} & hybrid & damped least squares stopped with \code{fk_error} above tol:  the search got lost, or the true arm does not reach T from this seed.  \code{q} is all NaN;  \code{fk_error} says how close it came \\
 \code{dls_stopped_short} & closest & damped least squares stopped at its iteration or damping limit before reaching a minimum:  \code{fk_error} is where it stopped \\
 \code{duplicate} & closest & the same joint-solution-vector as an earlier dictionary in the list \\
 \bottomrule
@@ -755,7 +759,7 @@ every row of \code{ikin_<R>()} contains NaN
 some rows contain NaN
   & normal:  a row whose \code{acos}/\code{asin}/\code{sqrt} argument leaves its
     domain at this end-effector-pose is a posture that does not exist there. \\\hline
-a finite row that does not reach $T$, at a ``special'' $T$ (tool straight down, axes aligned)
+\code{ikin}:  a finite row that does not reach $T$, at a ``special'' $T$ (tool straight down, axes aligned)
   & a degenerate condition of the closed form.  Use \code{solve_<R>(T,
     repair=True)};  the report's \emph{Degenerate conditions} section lists
     them. \\\hline
@@ -766,12 +770,17 @@ g++ dies on ``\code{XXXXX}'' in the C++ compile
 no \file{FK_numeric<R>.py} after a symbolic solve
   & same cause:  FK needs every parameter to have a value.  The IK is still
     fine. \\\hline
-hybrid:  \code{'not_converged'} warning
+hybrid:  \code{'misses_target'} warning
   & the search did not reach $T$ from that starting joint-pose, so \code{q} is NaN.  Try
     another, or the arm's current joint-pose;  if none converges, $T$ may be
     unreachable. \\\hline
-one-variable:  \code{'completeness_unproven'} warning
-  & the search has not settled;  raise \code{max_samples}. \\\hline
+\code{'may_be_incomplete'} warning
+  & every finite \code{q} is right, but one may be missing.  One-variable:  raise
+    \code{max_samples} (or \code{repair=True} with \code{'degenerate_target'});
+    hybrid:  refine from another joint-pose, such as the arm's current one. \\\hline
+checked:  \code{'misses_target'} warning
+  & that branch of the closed form does not reach $T$ (a spurious root), so
+    \code{q} is NaN.  The other branches are unaffected. \\\hline
 one-variable:  \code{'degenerate_target'} warning
   & $T$ is at or near a degenerate condition of $T$ alone (\code{watch} names it):
     the list may be incomplete.  Call again with \code{repair=True}. \\\hline

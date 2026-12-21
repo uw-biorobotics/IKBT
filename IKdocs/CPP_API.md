@@ -280,7 +280,7 @@ int main()
             printf("  branch %d  %-9s fk_error %.1e", sol.branch,
                    sol.source.c_str(), sol.fk_error);
             if (!sol.warnings.empty())
-                printf("  <- %s", sol.warnings[0].c_str());   // a code:  fk_check_failed, ...
+                printf("  <- %s", sol.warnings[0].c_str());   // a code:  misses_target, ...
             printf("\n");
         }
     }
@@ -312,7 +312,8 @@ repaired mode
 Away from a degenerate condition, checked mode costs one FK and one `cond()` per branch, and
 repaired mode does nothing more. Repair runs only at a degenerate target or where no branch is
 right, and costs about a millisecond. A branch the closed form gets wrong away from any degenerate
-condition (a spurious branch) is left alone, with its `fk_check_failed` warning.
+condition (a spurious branch) comes back as NaN, with its `misses_target` warning and `fk_error`
+saying by how much it missed: a finite `q` from `solve()` always reaches T.
 
 ### 2e. The closest end-effector-pose (MiniDD, a target it cannot reach)
 
@@ -397,7 +398,7 @@ int main()
         return 1;
     }
     for (const ikbt::IKSolution &s : sols) {
-        for (const std::string &w : s.warnings)       // codes:  completeness_unproven, ...
+        for (const std::string &w : s.warnings)       // codes:  may_be_incomplete, ...
             printf("WARNING %s: %s\n", w.c_str(), ikbt::warning_meaning(w).c_str());
         if (!s.exists)                  // degenerate_target, and nothing found
             continue;
@@ -477,7 +478,7 @@ int main()
     //  PHASE IIa -- correct it against the TRUE arm.
     const ikbt::IKSolution r = Raven::refine_seed(T, seeds[pick]);
     if (!r.warnings.empty()) {
-        printf("%s\n", r.warnings[0].c_str());     // e.g. not_converged
+        printf("%s\n", r.warnings[0].c_str());     // e.g. misses_target
         return 1;
     }
     for (int j = 0; j < r.q.size(); ++j)
@@ -1047,8 +1048,8 @@ application program without a stray `main()`.
 **Five robots return some rows that do not reach T** — DZhang, Mackler13, MiniDD, Panda,
 Parkman13. The defect is the solver's, not the generator's: branches `disambiguate` could not
 resolve stay in the solution, and they are spurious at every target. Python returns the same rows.
-`ikin()` cannot tell them apart; `solve(T)` can: a spurious row's `IKSolution` has a large
-`fk_error` and the warning `fk_check_failed`. If you are working with one of these, call `solve()`.
+`ikin()` cannot tell them apart; `solve(T)` can: a spurious row's `IKSolution` has q all NaN, a
+large `fk_error` and the warning `misses_target`. If you are working with one of these, call `solve()`.
 
 ---
 

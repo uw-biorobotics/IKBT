@@ -196,10 +196,13 @@ inline const std::vector<std::pair<std::string, std::string> > &warning_codes()
         {"undefined",
          "a formula is undefined at T (a division by zero, atan2(0, 0)):  "
          "the joints named in undefined are NaN"},
-        {"fk_check_failed",
-         "q is finite, but its forward kinematics misses T by more than "
-         "ACCEPT_TOL:  a branch that never reaches T, or one a degenerate "
-         "condition made wrong (repaired mode replaces it there)"},
+        {"misses_target",
+         "the forward kinematics of this branch misses T by more than the "
+         "tolerance (symbolic:  ACCEPT_TOL, a branch of the closed form that"
+         " never reaches T, or one a degenerate condition made wrong, which "
+         "repaired mode replaces;  hybrid:  tol, the refinement got lost or "
+         "the true arm does not reach T from this seed).  q is all NaN;  "
+         "fk_error says by how much it missed"},
         {"repaired_wrong",
          "q was found by repair:  the closed form's own vector for this "
          "branch failed the forward kinematics check"},
@@ -212,15 +215,19 @@ inline const std::vector<std::pair<std::string, std::string> > &warning_codes()
         {"arm_singular",
          "cond_J is above SINGULAR_COND:  the arm is singular at q, which is"
          " one of a continuum of joint-solution-vectors"},
-        {"completeness_unproven",
-         "the search reached MAX_SAMPLES before two successive resolutions "
-         "agreed:  every root returned reaches T, but one may be missing"},
+        {"may_be_incomplete",
+         "set in every dict of the call:  every finite q reaches T, but a "
+         "joint-solution-vector may be missing from the list (one-variable:"
+         "  the search reached MAX_SAMPLES before two successive resolutions"
+         " agreed, or T is near a degenerate condition;  hybrid:  a seed "
+         "gave no q)"},
         {"degenerate_target",
          "T is near a degenerate condition of the closed form that is the "
          "same at every value of the assumed variable (watch says which):  "
-         "the search loses precision there and can miss postures, so the "
-         "list may be incomplete (repair=True searches again just off T);  "
-         "when nothing was found, this is the one dict, with exists False"},
+         "the search loses precision there and can miss postures, so "
+         "may_be_incomplete is set too (repair=True searches again just off "
+         "T);  when nothing was found, this is the one dict, with exists "
+         "False"},
         {"no_seed",
          "no finite seed for this branch at T (hybrid:  the simplified arm's"
          " branch does not exist there;  closest:  the closed form is "
@@ -229,10 +236,6 @@ inline const std::vector<std::pair<std::string, std::string> > &warning_codes()
         {"bad_seed",
          "the seed could not be refined (it has the wrong number of joints, "
          "or refinement raised an error):  q is all NaN"},
-        {"not_converged",
-         "damped least squares stopped with fk_error above tol:  the search "
-         "got lost, or the true arm does not reach T from this seed.  q is all "
-         "NaN;  fk_error says how close it came"},
         {"dls_stopped_short",
          "damped least squares stopped at its iteration or damping limit "
          "before reaching a minimum:  fk_error is where it stopped"},

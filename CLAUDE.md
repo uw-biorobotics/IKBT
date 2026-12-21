@@ -261,7 +261,7 @@ has two arcsine roots but which has one solution). After a symbolic solve,
 one-variable or hybrid paths, where the closed form is evaluated away from its own solutions.
 
 **One key table for every path**: `ikbtfunctions/solution_keys.py` defines the dict keys and the
-warning codes (`warnings` holds codes such as `fk_check_failed`, never free text). C++ returns
+warning codes (`warnings` holds codes such as `misses_target`, never free text). C++ returns
 `ikbt::IKSolution` with the same members. `TestSolver036` holds the C++ struct, the C++ code table
 and the USER_MANUAL tables to it, so change them together.
 
