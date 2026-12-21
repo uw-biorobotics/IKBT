@@ -18,6 +18,22 @@
 #     0:  a non-zero value there only moves the base frame.
 #   - The constant lengths (every non-zero a and d) add up to 2.0 m, each at
 #     least MIN_LEN.
+#   - The lengths near the tip are short:  those in the last two rows (the
+#     offsets among the last three axes;  for 4 and 5 joints, the last row
+#     only) add up to at most WRIST_SHARE of the total, each at least
+#     WRIST_MIN_LEN.  Real arms are built this way:  the first joints position
+#     a compact wrist, which sets the orientation (Craig, Introduction to
+#     Robotics, chapter on mechanism design;  Pieper's 1968 thesis);  every
+#     joint carries the mass of everything beyond it, so length near the tip
+#     costs torque everywhere (Siciliano et al., Robotics:  Modelling,
+#     Planning and Control);  and wrist offsets shrink the dexterous
+#     workspace.  Of the arms in Robot_Models/, the industrial ones have no
+#     wrist offsets at all, Raven-II, Panda7 and RR7 put 3 to 7 percent of
+#     their length there, UR5 15.  Only the size of a length changes, not
+#     whether it is zero, so the symbolic and one-variable paths see the same
+#     arm;  what it changes is how near the arm is to one the hybrid path can
+#     simplify.  The random draws are the same as without this rule:  the
+#     tip lengths are scaled down afterwards and the others scaled up.
 #   - At most one prismatic joint.
 #   - Joint counts:  4 joints, 10 robots;  5, 10;  6, 60;  7, 10;  8, 10.
 #   - The generic Jacobian rank m (ikbtbasics/subspace.py) is min(n, 6):  an
@@ -65,6 +81,8 @@ OUT_DIR = 'Test100Robots'
 DOF_COUNTS = [(4, 10), (5, 10), (6, 60), (7, 10), (8, 10)]
 TOTAL_LEN = 2.0            # m, sum of the non-zero constant a and d
 MIN_LEN = 0.05             # m, the shortest non-zero length
+WRIST_SHARE = 0.10         # the most of TOTAL_LEN in the last two rows
+WRIST_MIN_LEN = 0.01       # m, the shortest non-zero length there
 P_PRISMATIC = 1 / 3        # chance that a robot has one prismatic joint
 ALPHAS = [('0', 0.30), ('pi/2', 0.25), ('-pi/2', 0.25), ('pi', 0.20)]
 P_A = 0.45                 # chance that a (rows 2...n) is non-zero
@@ -128,6 +146,34 @@ def lengths(rng, k):
     return [float(x) for x in v]
 
 
+def tip_rows(n):
+    '''The 1-based DH rows whose lengths count as near the tip.'''
+    return {n - 1, n} if n >= 6 else {n}
+
+
+def taper(pvals, n):
+    '''Scale the lengths in tip_rows(n) down to WRIST_SHARE of TOTAL_LEN at
+       most (each at least WRIST_MIN_LEN), and the others up to fill the
+       rest, in mm steps.  Row of a cell (Craig):  a_k is in row k + 1,
+       d_k in row k.  Unchanged if every length or none is near the tip.'''
+    row = lambda c: int(c[2:]) + (1 if c[0] == 'a' else 0)
+    tip = [c for c in pvals if row(c) in tip_rows(n)]
+    arm = [c for c in pvals if c not in tip]
+    w_sum = sum(pvals[c] for c in tip)
+    if not tip or not arm or w_sum <= WRIST_SHARE * TOTAL_LEN:
+        return pvals
+    out = dict(pvals)
+    k = WRIST_SHARE * TOTAL_LEN / w_sum
+    for c in tip:
+        out[c] = max(WRIST_MIN_LEN, np.floor(pvals[c] * k * 1000) / 1000)   # down:  stay within
+    rest = round(TOTAL_LEN - sum(out[c] for c in tip), 3)
+    k = rest / sum(pvals[c] for c in arm)
+    for c in arm:
+        out[c] = round(pvals[c] * k, 3)
+    out[arm[-1]] = round(rest - sum(out[c] for c in arm[:-1]), 3)
+    return out
+
+
 def candidate(rng, n):
     '''One random arm of n joints, as a robot-file dict (no name yet).'''
     pris = int(rng.integers(n)) if rng.random() < P_PRISMATIC else None
@@ -150,7 +196,7 @@ def candidate(rng, n):
         cells += [c for c in (a, d) if c != '0' and c not in unknowns]
     if len(cells) < 2:
         return None
-    pvals = dict(zip(cells, lengths(rng, len(cells))))
+    pvals = taper(dict(zip(cells, lengths(rng, len(cells)))), n)
     limits = [[-PRIS_LIMIT, PRIS_LIMIT] if u.startswith('d_') else
               [-round(ROT_LIMIT, 6), round(ROT_LIMIT, 6)] for u in unknowns]
     return {'dh': dh, 'vv': [0 if i - 1 == pris else 1 for i in range(1, n + 1)],
