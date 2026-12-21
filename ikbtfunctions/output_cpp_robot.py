@@ -244,7 +244,15 @@ def write_hybrid_cpp(R, solution_groups, R_true, true_name, derived_name,
         fk_body_cpp(R.Mech, derived_name, f, jacobian=False, owner=true_name)
 
     def derived_ik(f):
-        oc.output_cpp_code(R, solution_groups, f, owner=true_name)
+        #  The approximate arm's closed form serves only as Phase I, whose
+        #  goal pose comes from the TRUE arm and is often just out of the
+        #  approximate arm's reach.  A seed need only be near the answer, so
+        #  arccos, arcsin and sqrt are clamped here instead of giving NaN (the
+        #  python Phase I does the same).
+        buf = StringIO()
+        oc.output_cpp_code(R, solution_groups, buf, owner=true_name)
+        print(och.SEED_CLAMPS_CPP, file=f)
+        f.write(och.seed_calls(buf.getvalue()))
 
     def true_fk(f):
         print(oc.section_banner('the TRUE arm:  forward kinematics and Jacobian'),

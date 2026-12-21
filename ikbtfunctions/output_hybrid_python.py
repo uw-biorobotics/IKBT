@@ -247,7 +247,7 @@ def _sibling(filename, modname):
               "    # approximate arm, closed form" % (derived_name, dident), file=f)
         print("true_fk = _sibling('FK_numeric%s.py', 'hybrid_fk_%s')"
               "        # TRUE arm, FK and Jacobian" % (true_name, ident), file=f)
-        print('', file=f)
+        print(SEED_CLAMPS_PY, file=f)
 
         print('''
 #############################################################
@@ -488,6 +488,24 @@ if __name__ == '__main__':
     return path
 
 
+#  Phase I needs a seed NEAR the answer, not an exact branch.  The goal pose
+#  comes from the TRUE arm, which the approximate arm often cannot quite reach:
+#  an arccos or arcsin argument lands just outside [-1, 1], or a square root
+#  just below 0, and the branch would be NaN with nothing for Phase II to
+#  refine.  The hybrid module's private copy of the approximate arm's closed
+#  form gets these clamped versions;  the IK_equations file itself is unchanged
+#  and exact.  (output_cpp_hybrid.SEED_CLAMPS_CPP is the C++ twin.)
+SEED_CLAMPS_PY = '''
+#  Phase I needs a seed NEAR the answer, not an exact branch:  the goal pose
+#  comes from the TRUE arm, which the approximate arm often cannot quite reach.
+#  So this private copy of its closed form clamps arccos, arcsin and sqrt
+#  instead of returning NaN;  the IK_equations file itself is unchanged.
+approx_ik.acos_dc = lambda x: np.arccos(min(1.0, max(-1.0, x)))
+approx_ik.asin_dc = lambda x: np.arcsin(min(1.0, max(-1.0, x)))
+approx_ik.sqrt_dc = lambda x: np.sqrt(max(0.0, x))
+'''
+
+
 #####################################################################
 #
 #   Test code
@@ -513,6 +531,8 @@ class TestSolver024(unittest.TestCase):
         self.test_hgA_generated_fk_matches_the_library()
         self.test_hgB_generated_refine_matches_the_library()
         self.test_hgC_expr_py_refuses_what_it_cannot_emit()
+        self.test_hgD_phase_one_clamps_python()
+        self.test_hgE_phase_one_clamps_cpp()
 
     _puma_M = None                 # loaded once, shared by every test below
 
@@ -644,6 +664,57 @@ class TestSolver024(unittest.TestCase):
         with self.assertRaises(ValueError, msg=fs + ' (accepted a sympy-only '
                                'function the module cannot call)'):
             expr_py(sp.sinh(x))
+
+    def test_hgD_phase_one_clamps_python(self):
+        '''Phase I's private copy of the approximate closed form clamps:
+           an argument just outside the domain gives the boundary value, not
+           NaN, and one inside gives the exact value.'''
+        import math
+        import types
+        import numpy as np
+        fs = ' hybrid Phase I clamp (python) FAIL'
+        fake = types.SimpleNamespace(acos_dc=None, asin_dc=None, sqrt_dc=None)
+        exec(SEED_CLAMPS_PY, {'approx_ik': fake, 'np': np})
+        self.assertEqual(fake.acos_dc(1.0 + 1e-6), 0.0, fs)
+        self.assertEqual(fake.acos_dc(-1.2), math.pi, fs)
+        self.assertEqual(fake.asin_dc(1.3), math.pi / 2, fs)
+        self.assertEqual(fake.asin_dc(-1.0 - 1e-9), -math.pi / 2, fs)
+        self.assertEqual(fake.sqrt_dc(-1e-9), 0.0, fs)
+        for x in (-0.7, 0.0, 0.3, 1.0):
+            self.assertEqual(fake.acos_dc(x), math.acos(x), fs)
+            self.assertEqual(fake.asin_dc(x), math.asin(x), fs)
+        self.assertEqual(fake.sqrt_dc(2.25), 1.5, fs)
+
+    def test_hgE_phase_one_clamps_cpp(self):
+        '''The C++ twin:  seed_calls() sends acos, asin and sqrt (and nothing
+           else) to the clamped versions, and those compile and clamp.  The
+           compile is skipped where there is no g++.'''
+        import shutil
+        import subprocess
+        import tempfile
+        from ikbtfunctions.output_cpp_hybrid import SEED_CLAMPS_CPP, seed_calls
+        fs = ' hybrid Phase I clamp (C++) FAIL'
+        body = 'x = std::acos(a) + std::asin(b) + std::sqrt(c) + std::atan2(d, e);'
+        self.assertEqual(seed_calls(body), 'x = seed_acos(a) + seed_asin(b) + '
+                         'seed_sqrt(c) + std::atan2(d, e);', fs)
+        if shutil.which('g++') is None:
+            return
+        prog = ('#include <cmath>\n#include <algorithm>\n#include <cstdio>\n'
+                + SEED_CLAMPS_CPP +
+                '\nint main() { std::printf("%.17g %.17g %.17g %.17g\\n", '
+                'seed_acos(1.000001), seed_asin(-1.3), seed_sqrt(-1e-9), '
+                'seed_acos(0.3)); return 0; }\n')
+        with tempfile.TemporaryDirectory() as d:
+            src, exe = d + '/t.cpp', d + '/t'
+            with open(src, 'w') as f:
+                f.write(prog)
+            subprocess.run(['g++', '-std=c++17', src, '-o', exe, '-lm'], check=True)
+            out = subprocess.run([exe], capture_output=True, text=True,
+                                 check=True).stdout.split()
+        import math
+        got = [float(v) for v in out]
+        self.assertEqual(got[:3], [0.0, -math.pi / 2, 0.0], fs)
+        self.assertAlmostEqual(got[3], math.acos(0.3), places=15, msg=fs)
 
 
 if __name__ == '__main__':

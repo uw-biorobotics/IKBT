@@ -42,6 +42,29 @@ from ikbtfunctions.output_cpp_common import cpp_identifier, name_table_cpp
 CORE_HEADERS = ['ikbt_types.h', 'ikbt_pose_error.h', 'ikbt_dls.h']
 
 
+#  Phase I needs a seed NEAR the answer:  the goal pose comes from the TRUE arm,
+#  which the approximate arm often cannot quite reach.  So the approximate arm's
+#  closed form, as written into the hybrid .cpp, calls these clamped versions
+#  instead of returning NaN.  (output_hybrid_python.SEED_CLAMPS_PY is the
+#  python twin.)
+SEED_CLAMPS_CPP = '''
+//  Phase I wants a seed NEAR the answer:  the goal pose comes from the TRUE
+//  arm, which the approximate arm often cannot quite reach, so its closed
+//  form below clamps these three instead of returning NaN.
+inline double seed_acos(double x) { return std::acos(std::min(1.0, std::max(-1.0, x))); }
+inline double seed_asin(double x) { return std::asin(std::min(1.0, std::max(-1.0, x))); }
+inline double seed_sqrt(double x) { return std::sqrt(std::max(0.0, x)); }
+'''
+
+
+def seed_calls(body):
+    '''The approximate arm's C++ closed form with acos, asin and sqrt sent to
+       the clamped versions in SEED_CLAMPS_CPP.'''
+    for fn in ('acos', 'asin', 'sqrt'):
+        body = body.replace(f'std::{fn}(', f'seed_{fn}(')
+    return body
+
+
 def write_hybrid_top_cpp(M_true, true_name, derived_name, edits_text,
                          cost_text, f):
     '''Emit the two-phase section of the true arm's <Robot>.cpp.
