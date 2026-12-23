@@ -4,9 +4,6 @@
  "complaints": {
   "DZhang": [
    "1 of 2 returned joint vectors miss the target"
-  ],
-  "Parkman13": [
-   "1 of 2 returned joint vectors miss the target"
   ]
  },
  "n_robots": 35,
@@ -42,7 +39,7 @@
    "redundant": null,
    "solution_set_error": null,
    "status": "solved",
-   "wall_s": 40.04,
+   "wall_s": 41.39,
    "written": [
     "checked",
     "cpp_robot",
@@ -85,7 +82,7 @@
    "redundant": null,
    "solution_set_error": null,
    "status": "solved (onevar)",
-   "wall_s": 43.88,
+   "wall_s": 39.66,
    "written": [
     "cond",
     "cpp_robot",
@@ -127,7 +124,7 @@
    "redundant": null,
    "solution_set_error": null,
    "status": "solved (onevar)",
-   "wall_s": 39.89,
+   "wall_s": 29.97,
    "written": [
     "cond",
     "cpp_robot",
@@ -165,7 +162,7 @@
    "redundant": null,
    "solution_set_error": null,
    "status": "solved",
-   "wall_s": 6.85,
+   "wall_s": 5.94,
    "written": [
     "checked",
     "cpp_robot",
@@ -203,7 +200,7 @@
    "redundant": null,
    "solution_set_error": null,
    "status": "solved",
-   "wall_s": 24.67,
+   "wall_s": 23.78,
    "written": [
     "checked",
     "cpp_robot",
@@ -240,7 +237,7 @@
    "redundant": null,
    "solution_set_error": null,
    "status": "solved",
-   "wall_s": 2.69,
+   "wall_s": 2.47,
    "written": [
     "checked",
     "cpp_robot",
@@ -283,7 +280,7 @@
    "redundant": null,
    "solution_set_error": null,
    "status": "solved (onevar)",
-   "wall_s": 36.7,
+   "wall_s": 34.28,
    "written": [
     "cond",
     "cpp_robot",
@@ -321,7 +318,7 @@
    "redundant": null,
    "solution_set_error": null,
    "status": "solved",
-   "wall_s": 28.35,
+   "wall_s": 27.03,
    "written": [
     "checked",
     "cpp_robot",
@@ -359,7 +356,7 @@
    "redundant": null,
    "solution_set_error": null,
    "status": "solved",
-   "wall_s": 29.67,
+   "wall_s": 27.79,
    "written": [
     "checked",
     "cpp_robot",
@@ -398,7 +395,7 @@
    "redundant": null,
    "solution_set_error": null,
    "status": "solved",
-   "wall_s": 28.3,
+   "wall_s": 25.28,
    "written": [
     "checked",
     "cpp_robot",
@@ -436,7 +433,7 @@
    "redundant": null,
    "solution_set_error": null,
    "status": "solved",
-   "wall_s": 34.75,
+   "wall_s": 33.4,
    "written": [
     "checked",
     "cpp_robot",
@@ -473,7 +470,7 @@
    "redundant": null,
    "solution_set_error": null,
    "status": "solved",
-   "wall_s": 7.22,
+   "wall_s": 5.93,
    "written": [
     "checked",
     "cpp_robot",
@@ -514,7 +511,7 @@
    "redundant": null,
    "solution_set_error": null,
    "status": "solved",
-   "wall_s": 17.8,
+   "wall_s": 14.22,
    "written": [
     "checked",
     "cpp_robot",
@@ -554,7 +551,7 @@
    "redundant": null,
    "solution_set_error": null,
    "status": "solved",
-   "wall_s": 44.76,
+   "wall_s": 42.12,
    "written": [
     "checked",
     "cpp_robot",
@@ -594,7 +591,7 @@
    "redundant": null,
    "solution_set_error": null,
    "status": "solved",
-   "wall_s": 40.58,
+   "wall_s": 40.65,
    "written": [
     "checked",
     "cpp_robot",
@@ -637,7 +634,7 @@
    "redundant": null,
    "solution_set_error": null,
    "status": "solved (onevar)",
-   "wall_s": 56.54,
+   "wall_s": 56.08,
    "written": [
     "cond",
     "cpp_robot",
@@ -677,7 +674,7 @@
    "redundant": null,
    "solution_set_error": null,
    "status": "solved",
-   "wall_s": 42.84,
+   "wall_s": 42.43,
    "written": [
     "checked",
     "cpp_robot",
@@ -720,7 +717,7 @@
    "redundant": null,
    "solution_set_error": null,
    "status": "solved (onevar)",
-   "wall_s": 79.93,
+   "wall_s": 77.94,
    "written": [
     "cond",
     "cpp_robot",
@@ -758,7 +755,7 @@
    "redundant": null,
    "solution_set_error": null,
    "status": "solved",
-   "wall_s": 9.89,
+   "wall_s": 9.24,
    "written": [
     "checked",
     "cpp_robot",
@@ -795,7 +792,7 @@
    "redundant": null,
    "solution_set_error": null,
    "status": "solved",
-   "wall_s": 24.34,
+   "wall_s": 23.74,
    "written": [
     "checked",
     "cpp_robot",
@@ -833,7 +830,7 @@
    "redundant": null,
    "solution_set_error": null,
    "status": "solved",
-   "wall_s": 8.56,
+   "wall_s": 8.21,
    "written": [
     "checked",
     "cpp_robot",
@@ -873,7 +870,7 @@
    "redundant": null,
    "solution_set_error": null,
    "status": "solved",
-   "wall_s": 61.33,
+   "wall_s": 63.07,
    "written": [
     "checked",
     "cpp_robot",
@@ -910,7 +907,7 @@
    "redundant": null,
    "solution_set_error": null,
    "status": "solved",
-   "wall_s": 4.36,
+   "wall_s": 4.26,
    "written": [
     "checked",
     "cpp_robot",
@@ -949,7 +946,7 @@
    "redundant": null,
    "solution_set_error": null,
    "status": "solved",
-   "wall_s": 56.17,
+   "wall_s": 53.8,
    "written": [
     "checked",
     "cpp_robot",
@@ -966,7 +963,7 @@
     "note": "probe recovered",
     "path": "symbolic",
     "recovered": true,
-    "total": 2
+    "total": 1
    },
    "codegen_run": true,
    "error": null,
@@ -988,7 +985,7 @@
    "redundant": null,
    "solution_set_error": null,
    "status": "solved",
-   "wall_s": 36.41,
+   "wall_s": 34.97,
    "written": [
     "checked",
     "cpp_robot",
@@ -1036,7 +1033,7 @@
    },
    "solution_set_error": null,
    "status": "solved (redundant)",
-   "wall_s": 45.21,
+   "wall_s": 40.14,
    "written": [
     "cond",
     "cpp_robot",
@@ -1089,7 +1086,7 @@
    },
    "solution_set_error": null,
    "status": "solved (redundant)",
-   "wall_s": 123.72,
+   "wall_s": 106.65,
    "written": [
     "cond",
     "cpp_robot",
@@ -1129,7 +1126,7 @@
    "redundant": null,
    "solution_set_error": null,
    "status": "solved",
-   "wall_s": 41.99,
+   "wall_s": 42.57,
    "written": [
     "checked",
     "cpp_robot",
@@ -1180,7 +1177,7 @@
    "redundant": null,
    "solution_set_error": null,
    "status": "solved (hybrid)",
-   "wall_s": 75.81,
+   "wall_s": 68.61,
    "written": [
     "cpp_robot",
     "fk",
@@ -1220,7 +1217,7 @@
    "redundant": null,
    "solution_set_error": null,
    "status": "solved",
-   "wall_s": 6.61,
+   "wall_s": 6.04,
    "written": [
     "checked",
     "cpp_robot",
@@ -1259,7 +1256,7 @@
    "redundant": null,
    "solution_set_error": null,
    "status": "solved",
-   "wall_s": 34.62,
+   "wall_s": 32.83,
    "written": [
     "checked",
     "cpp_robot",
@@ -1298,7 +1295,7 @@
    "redundant": null,
    "solution_set_error": null,
    "status": "solved",
-   "wall_s": 31.63,
+   "wall_s": 30.8,
    "written": [
     "checked",
     "cpp_robot",
@@ -1340,7 +1337,7 @@
    "redundant": null,
    "solution_set_error": null,
    "status": "solved",
-   "wall_s": 144.36,
+   "wall_s": 142.4,
    "written": [
     "checked",
     "cpp_robot",
@@ -1379,7 +1376,7 @@
    "redundant": null,
    "solution_set_error": null,
    "status": "solved",
-   "wall_s": 19.73,
+   "wall_s": 18.89,
    "written": [
     "checked",
     "cpp_robot",
@@ -1415,7 +1412,7 @@
    "redundant": null,
    "solution_set_error": null,
    "status": "solved",
-   "wall_s": 24.31,
+   "wall_s": 23.15,
    "written": [
     "checked",
     "cpp_robot",
